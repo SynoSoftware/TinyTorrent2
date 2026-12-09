@@ -528,7 +528,10 @@ public enum TorrentState
     // Finished but for files deleted or moved outside TinyTorrent, which wait
     // for the person's answer, also while the other files upload.
     FilesMissing,
+    // The person paused it before it finished.
     Paused,
+    // The person paused it, or a seeding limit ended it, after it finished.
+    Stopped,
     AllPaused,
     Checking,
     WaitingCheck,

@@ -265,7 +265,7 @@ internal sealed partial class Acquisition
             var paths = await Run(
                     connection =>
                     {
-                        var result = new List<(string Path, string Language)>();
+                        var result = new List<(string Path, string Language, string[] Origins)>();
                         using var command = connection.CreateCommand();
                         command.CommandText = """
                             SELECT s.path,s.origin,s.language,
@@ -302,7 +302,13 @@ internal sealed partial class Acquisition
                                 group.Any(row => membership.Contains(row.Origin))
                                 && group.All(row => row.Disk || membership.Contains(row.Origin))
                             )
-                                result.Add((group.Key, group.First().Language));
+                                result.Add(
+                                    (
+                                        group.Key,
+                                        group.First().Language,
+                                        group.Select(row => row.Origin).ToArray()
+                                    )
+                                );
                         return result.ToArray();
                     },
                     _lifetime.Token
@@ -320,12 +326,23 @@ internal sealed partial class Acquisition
     }
 
     // Queues the accepted deletion for the worker, so Delete files never waits
-    // for subtitle work in progress.
-    internal void Delete(Deletion deletion, DeletionMode mode)
+    // for subtitle work in progress. A subtitle of a torrent in permanent is
+    // deleted permanently, as that torrent's files are: the Recycle Bin would
+    // delete it permanently anyway when its drive has none.
+    internal void Delete(Deletion deletion, IReadOnlySet<string> permanent)
     {
         lock (_deletions)
             foreach (var path in deletion.Paths)
-                _deletions.Add((path.Path, path.Language, deletion.Origins, mode));
+                _deletions.Add(
+                    (
+                        path.Path,
+                        path.Language,
+                        deletion.Origins,
+                        path.Origins.Any(permanent.Contains)
+                            ? DeletionMode.Permanent
+                            : DeletionMode.Recycle
+                    )
+                );
         Wake();
     }
 
@@ -415,7 +432,8 @@ internal sealed partial class Acquisition
     );
 }
 
+// Paths holds each subtitle with the origins its sources name.
 internal sealed record Deletion(
     IReadOnlySet<string> Origins,
-    (string Path, string Language)[] Paths
+    (string Path, string Language, string[] Origins)[] Paths
 );

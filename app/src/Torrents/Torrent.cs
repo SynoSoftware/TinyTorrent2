@@ -56,10 +56,10 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
             : (double)Uploaded / Downloaded;
     public TorrentState State { get; private set; }
 
-    // Whether the person stopped the torrent: its intent, which the engine
-    // calls paused. State shows Stopped only while nothing else, such as a
+    // Whether the person paused the torrent, or a seeding limit ended it: its
+    // intent. State shows Paused or Stopped only while nothing else, such as a
     // check, shows instead.
-    public bool IsStopped { get; private set; }
+    public bool WaitsForResume { get; private set; }
 
     // The torrent's lost files that wait for the person's answer; null when
     // none wait.
@@ -78,7 +78,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
             : string.Empty;
 
     // Nothing but the question's files is left to download, so the torrent
-    // waits only for the person's answer, whether it is started or stopped.
+    // waits only for the person's answer, whether it runs or is paused.
     public bool AwaitsAnswer => Question is not null && Completed >= Size;
 
     // The status column names a waiting job by its short label; StatusTip
@@ -90,7 +90,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
             TorrentState.WaitingMove => strings.Get("status", "move"),
             _ => StateText,
         };
-    public bool IsPaused => State is TorrentState.Paused or TorrentState.AllPaused;
+    public bool IsPaused => State is TorrentState.Paused or TorrentState.Stopped or TorrentState.AllPaused;
 
     // Whether it opens or holds peer connections, so its rates show as
     // numbers: zero means connections are open but nothing moves, and a dash
@@ -174,7 +174,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
                 is TorrentState.Seeding
                     or TorrentState.Completed
                     or TorrentState.FilesMissing,
-            TorrentFilter.Paused => State == TorrentState.Paused,
+            TorrentFilter.Paused => State is TorrentState.Paused or TorrentState.Stopped,
             TorrentFilter.Queued => IsWaiting,
             TorrentFilter.Errors => IsError,
             _ => false,
@@ -186,8 +186,8 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         {
             TorrentState.Downloading => Syno.Segoe.ArrowDownToLine,
             TorrentState.Seeding => Syno.Segoe.Sprout,
-            TorrentState.Paused => Syno.Segoe.Square,
-            TorrentState.AllPaused => Syno.Segoe.Pause,
+            TorrentState.Paused or TorrentState.AllPaused => Syno.Segoe.Pause,
+            TorrentState.Stopped => Syno.Segoe.Square,
             TorrentState.Completed => Syno.Segoe.CircleCheck,
             TorrentState.FilesMissing => Syno.Segoe.TriangleAlert,
             TorrentState.Checking => Syno.Segoe.RefreshCw,
@@ -211,6 +211,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         [TorrentState.Completed] = "completed",
         [TorrentState.FilesMissing] = "files_missing",
         [TorrentState.Paused] = "paused",
+        [TorrentState.Stopped] = "stopped",
         [TorrentState.AllPaused] = "all_paused",
         [TorrentState.Checking] = "checking",
         [TorrentState.WaitingCheck] = "waiting_check",
@@ -364,7 +365,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         ErrorCode = 1UL << 30,
         ErrorDetail = 1UL << 31,
         CanRetry = 1UL << 32,
-        IsStopped = 1UL << 33,
+        WaitsForResume = 1UL << 33,
         Question = 1UL << 34,
         Connected = 1UL << 35,
         // A minute passed, so the ages shown change.
@@ -440,7 +441,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         (new(nameof(IsError)), Fields.ErrorCode),
         (new(nameof(ErrorText)), Fields.ErrorCode | Fields.ErrorDetail),
         (new(nameof(CanRetry)), Fields.CanRetry),
-        (new(nameof(IsStopped)), Fields.IsStopped),
+        (new(nameof(WaitsForResume)), Fields.WaitsForResume),
         (new(nameof(Question)), Fields.Question),
         (new(nameof(AwaitsAnswer)), Fields.Question | Fields.Size | Fields.Completed),
         (new(nameof(SizeText)), Fields.Size),
@@ -533,7 +534,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         ErrorCode = ReadText("error", ErrorCode, Fields.ErrorCode);
         ErrorDetail = ReadText("detail", ErrorDetail, Fields.ErrorDetail);
         CanRetry = Set(CanRetry, row.GetProperty("retry").GetBoolean(), Fields.CanRetry);
-        IsStopped = Set(IsStopped, row.GetProperty("paused").GetBoolean(), Fields.IsStopped);
+        WaitsForResume = Set(WaitsForResume, row.GetProperty("paused").GetBoolean(), Fields.WaitsForResume);
         ReadQuestion();
         if ((changed & (Fields.Name | Fields.State)) != 0)
         {

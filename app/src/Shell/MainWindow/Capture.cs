@@ -1868,7 +1868,7 @@ public sealed partial class MainWindow
             Run(Model.Pause);
             await CaptureReady(
                 Model,
-                () => target.State == TorrentState.Paused && !Model.HasResumeToast
+                () => target.State is TorrentState.Paused or TorrentState.Stopped && !Model.HasResumeToast
             );
         }
     }

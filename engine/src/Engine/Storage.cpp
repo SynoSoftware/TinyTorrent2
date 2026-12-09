@@ -82,16 +82,20 @@ std::vector<lt::file_index_t> Engine::State::LostData(lt::torrent_status const& 
         auto item = static_cast<std::size_t>(static_cast<int>(index));
         if (layout.pad_file_at(index))
             continue;
-        auto needed = HeldData(layout, index, status.pieces,
-            item < priorities.size() && priorities[item] == lt::dont_download);
+        bool skipped = item < priorities.size() && priorities[item] == lt::dont_download;
+        // libtorrent reads a skipped file's part of the pieces it shares from
+        // the file once one has its name, and from the part file only while
+        // none has, so a skipped file that exists must hold that part too.
+        auto needed = skipped ? HeldReach(layout, index, status.pieces) : HeldData(layout, index, status.pieces, false);
         if (needed <= 0)
             continue;
         auto path = FullPath(Wide(status.renamed_files.file_path(layout, index, status.save_path)));
         WIN32_FILE_ATTRIBUTE_DATA data{};
-        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data))
+        if (!GetFileAttributesExW(Payload::Extended(path).c_str(), GetFileExInfoStandard, &data))
         {
             auto error = GetLastError();
-            if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+            if ((error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) &&
+                (!skipped || HeldData(layout, index, status.pieces, true) > 0))
                 lost.push_back(index);
             continue;
         }
@@ -113,8 +117,9 @@ bool Engine::State::Usable(std::filesystem::path const& folder, std::filesystem:
     auto root = ShareRoot(folder);
     while (true)
     {
-        auto opened = CreateFileW(existing.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-            nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        auto opened = CreateFileW(Payload::Extended(FullPath(existing)).c_str(), 0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
+            nullptr);
         if (opened != INVALID_HANDLE_VALUE)
         {
             CloseHandle(opened);
@@ -128,13 +133,19 @@ bool Engine::State::Usable(std::filesystem::path const& folder, std::filesystem:
             return false;
         existing = std::move(parent);
     }
+    // Free space asks for a folder; the trailing separator makes a share's
+    // root a folder too.
+    auto folderPath = Payload::Extended(FullPath(existing));
+    if (!folderPath.ends_with(L'\\'))
+        folderPath += L'\\';
     ULARGE_INTEGER available{};
-    if (needed > 0 && (!GetDiskFreeSpaceExW(existing.c_str(), &available, nullptr, nullptr) ||
+    if (needed > 0 && (!GetDiskFreeSpaceExW(folderPath.c_str(), &available, nullptr, nullptr) ||
         available.QuadPart < needed))
         return false;
-    if (!file.empty() && GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES)
+    auto extended = file.empty() ? std::wstring() : Payload::Extended(FullPath(file));
+    if (!file.empty() && GetFileAttributesW(extended.c_str()) != INVALID_FILE_ATTRIBUTES)
     {
-        auto opened = CreateFileW(file.c_str(), write ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ,
+        auto opened = CreateFileW(extended.c_str(), write ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
             nullptr);
         if (opened == INVALID_HANDLE_VALUE)
@@ -145,12 +156,23 @@ bool Engine::State::Usable(std::filesystem::path const& folder, std::filesystem:
     if (!write)
         return true;
     // Only creating a file shows that the folder accepts new files; the empty
-    // file goes at once.
-    wchar_t created[MAX_PATH];
-    if (!GetTempFileNameW(existing.c_str(), L"tt", 0, created))
-        return false;
-    DeleteFileW(created);
-    return true;
+    // file goes when its handle closes. A name another file already has is
+    // tried with the next number.
+    for (unsigned attempt = 0; attempt < 16; ++attempt)
+    {
+        auto probe = folderPath + L"tt" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+            std::to_wstring(GetTickCount64() + attempt) + L".tmp";
+        auto created = CreateFileW(probe.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
+            FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+        if (created != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(created);
+            return true;
+        }
+        if (GetLastError() != ERROR_FILE_EXISTS)
+            return false;
+    }
+    return false;
 }
 
 Control::Effects Engine::State::Steer(Torrent& torrent, Control::Event const& event)
@@ -965,6 +987,8 @@ void Engine::State::SaveQuestions()
         });
     }))
     {
+        for (auto const& [id, job] : pending)
+            log.Write("busy", id, "question");
         fail(pending, Problem{ProblemKind::StorageOverloaded});
     }
 }
@@ -1030,7 +1054,10 @@ void Engine::State::Rebuild(Torrent& torrent, std::shared_ptr<Control::Job const
             return;
         if (outcome.failure)
         {
-            log.Write("storage", id, outcome.detail);
+            if (outcome.failure == StorageFailure::Overloaded)
+                log.Write("busy", id, "reload");
+            else
+                log.Write("storage", id, outcome.detail);
             Steer(*torrent, Control::Reloaded{job, Problem::From(outcome, ProblemKind::StorageFailed)});
             return;
         }

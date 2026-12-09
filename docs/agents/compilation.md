@@ -129,7 +129,10 @@ readings of the original diff do not verify those fixes.
    state have a concrete purpose and the feature follows its established owners.
 3. **Fresh read after fixes.** Read the resulting code as its next maintainer.
    Recheck paths affected by corrections and simplifications, then apply the
-   [naming](naming.md) and [comment](comments.md) policies. Prefer clear intent
+   [naming](naming.md) and [comment](comments.md) policies. Search the
+   contracts for the changed rule's terms and update each passage the change
+   makes untrue, because a contract that states a rule twice keeps the old
+   rule in the passage the change missed. Prefer clear intent
    and straightforward control flow over cleverness. Complete when the corrected
    paths have been revisited and no actionable finding from this pass remains
    unaccounted for.

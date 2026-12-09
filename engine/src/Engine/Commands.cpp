@@ -36,6 +36,7 @@ constexpr CommandEntry commands[] = {
     {"retry", Command::Retry, Publication::Execute},
     {"remove", Command::Remove, Publication::Execute},
     {"file_scope", Command::FileScope, Publication::None},
+    {"deletion_preview", Command::DeletionPreview, Publication::None},
     {"check_destination", Command::CheckDestination, Publication::None},
     {"move", Command::Move, Publication::Execute},
     {"redownload", Command::Redownload, Publication::Execute},
@@ -62,7 +63,8 @@ constexpr std::pair<std::string_view, QueueMove> queueMoves[] = {
 
 constexpr std::pair<std::string_view, DeletionMode> deletionModes[] = {
     {"recycle", DeletionMode::Recycle},
-    {"permanent", DeletionMode::Permanent}};
+    {"permanent", DeletionMode::Permanent},
+    {"recycle_or_permanent", DeletionMode::RecycleOrPermanent}};
 
 constexpr std::pair<std::string_view, TorrentView> views[] = {
     {"general", TorrentView::General},
@@ -724,6 +726,20 @@ void Engine::State::Execute(Json const& request, std::string const& connectionId
             if (!NamesReadyFor(ids))
                 scope["kept_files"] = nullptr;
             reply(Success(std::move(scope)));
+        }, [](auto const&, auto done) { done({}); });
+        break;
+    }
+    case Command::DeletionPreview:
+    {
+        auto ids = TorrentIds(request);
+        Act(ids, [this, ids, reply](Outcome outcome)
+        {
+            if (outcome.error)
+            {
+                reply(Response(outcome));
+                return;
+            }
+            reply(Success(PreviewDeletion(ids)));
         }, [](auto const&, auto done) { done({}); });
         break;
     }

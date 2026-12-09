@@ -136,6 +136,8 @@
     "download_path_invalid": "The download path is invalid.",
     "download_path_unavailable": "The drive or network share is not responding.",
     "disk_full": "There is no free space on the destination drive.",
+    "recycle_failed": "Windows didn't finish moving the files to the Recycle Bin. Check the remaining files in the download folder.",
+    "unrecyclable_kept": "Some files can't go to the Recycle Bin, so they were kept in the download folder.",
     "storage_failed": "Saved download state could not be read or written. Check the engine data folder and try again.",
     "storage_overloaded": "TinyTorrent is busy saving download state. Try again shortly.",
     "overloaded": "TinyTorrent is busy. Try again shortly.",

@@ -136,6 +136,8 @@
     "download_path_invalid": "Le chemin de téléchargement n’est pas valide.",
     "download_path_unavailable": "Le lecteur ou le partage réseau ne répond pas.",
     "disk_full": "Il n’y a plus d’espace libre sur le lecteur de destination.",
+    "recycle_failed": "Windows n’a pas terminé le déplacement des fichiers vers la Corbeille. Vérifiez les fichiers restants dans le dossier de téléchargement.",
+    "unrecyclable_kept": "Certains fichiers ne peuvent pas aller dans la Corbeille. Ils ont donc été conservés dans le dossier de téléchargement.",
     "storage_failed": "Impossible de lire ou d’enregistrer l’état des téléchargements. Vérifiez le dossier de données du moteur, puis réessayez.",
     "storage_overloaded": "TinyTorrent enregistre l’état des téléchargements. Réessayez dans un instant.",
     "overloaded": "TinyTorrent est occupé. Réessayez dans un instant.",

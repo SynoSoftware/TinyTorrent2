@@ -44,18 +44,6 @@ constexpr std::uint64_t proofCheck = 4ull << 20;
 // The bytes that a continued copy reads, compares and writes at a time.
 constexpr DWORD block = 1u << 20;
 
-// Windows takes a path longer than MAX_PATH only with this prefix, and
-// libtorrent creates such paths. The paths are full and normalized.
-std::wstring Extended(std::filesystem::path const& path)
-{
-    auto const& text = path.native();
-    if (text.starts_with(LR"(\\?\)"))
-        return text;
-    if (text.starts_with(LR"(\\)"))
-        return LR"(\\?\UNC\)" + text.substr(2);
-    return LR"(\\?\)" + text;
-}
-
 // The running Windows build, whatever the executable's manifest declares.
 DWORD Build()
 {
@@ -1088,6 +1076,16 @@ void Delete(std::vector<std::filesystem::path> const& files, std::stop_token sto
     });
     if (failure)
         throw std::runtime_error(*failure);
+}
+
+std::wstring Extended(std::filesystem::path const& path)
+{
+    auto const& text = path.native();
+    if (text.starts_with(LR"(\\?\)"))
+        return text;
+    if (text.starts_with(LR"(\\)"))
+        return LR"(\\?\UNC\)" + text.substr(2);
+    return LR"(\\?\)" + text;
 }
 
 std::filesystem::path Partial(std::filesystem::path const& destination)

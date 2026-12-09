@@ -130,15 +130,15 @@
     <VisualStateManager.VisualStateGroups>
       <VisualStateGroup>
         <VisualState x:Name="Normal" />
-        <!-- Only a permanent deletion draws attention; the Recycle Bin can
-             restore what the other outcomes delete. -->
-        <VisualState x:Name="Permanent">
+        <!-- Colour marks only a result the key did not ask for: Delete asks
+             for the Recycle Bin. Shift asks for a permanent deletion, so its
+             caution icon stays grey. -->
+        <VisualState x:Name="Unrecyclable">
           <VisualState.StateTriggers>
-            <StateTrigger IsActive="{x:Bind Removal.DeletesPermanently, Mode=OneWay}" />
+            <StateTrigger IsActive="{x:Bind Removal.DeletesUnrecyclable, Mode=OneWay}" />
           </VisualState.StateTriggers>
           <VisualState.Setters>
             <Setter Target="ConsequenceIcon.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
-            <Setter Target="ConsequenceText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
           </VisualState.Setters>
         </VisualState>
       </VisualStateGroup>
@@ -297,12 +297,16 @@
           Margin="0,2,0,0"
         />
         <TextBlock
-          x:Name="ConsequenceText"
           Grid.Column="1"
-          Text="{x:Bind Removal.Consequence, Mode=OneWay}"
           Style="{StaticResource TinyTorrentSecondaryTextStyle}"
           TextWrapping="Wrap"
-        />
+        >
+          <Run
+            Text="{x:Bind Removal.UnrecyclableConsequence, Mode=OneWay}"
+            Foreground="{ThemeResource TinyTorrentCautionTextBrush}"
+          />
+          <Run Text="{x:Bind Removal.ExpectedConsequence, Mode=OneWay}" />
+        </TextBlock>
       </Grid>
     </StackPanel>
     <Border

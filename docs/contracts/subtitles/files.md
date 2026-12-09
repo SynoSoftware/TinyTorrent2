@@ -197,7 +197,7 @@ opens C# SQLite.
   the moved movie then has no subtitle record at its new location.
 - A found subtitle is never moved or deleted. When its movie's location changes,
   its old record no longer satisfies that language at the new location.
-- Plain Remove leaves subtitle files. For Delete files initiated in the window,
+- Plain Remove leaves subtitle files. For a deletion of downloaded files initiated in the window,
   the C# command owner captures created subtitle targets, submits the existing
   torrent command and handles eligible subtitle deletion in C# after confirmed
   acceptance. Never delete on an uncertain reply, infer delete intent from an
@@ -205,8 +205,14 @@ opens C# SQLite.
   Check current torrent payload paths too: a subtitle may itself be another
   torrent's payload, which these best-effort operations must leave alone.
   Subtitles follow the payload's deletion mode: the Recycle Bin, or permanent
-  deletion when Shift is held. A subtitle that cannot be deleted stays in place
-  and the failure is reported.
+  deletion when Shift is held. In Recycle Bin mode, a subtitle of a torrent
+  whose save folder's drive has no Recycle Bin, or is not known to have one,
+  as the engine's `deletion_preview` answer for Remove said, is deleted
+  permanently with the downloaded files that cannot be recycled. The other
+  subtitles follow Delete files to the Recycle Bin. Without that answer, every
+  subtitle stays, because the Recycle Bin destroys a file on a drive without
+  one. A subtitle that
+  cannot be deleted stays in place and the failure is reported.
   All gestures for this command use this one C# path.
   An accepted window-side cleanup waits for a refreshed source and the removed
   origins to disappear. Its receipt exists only in that window, so reconnecting

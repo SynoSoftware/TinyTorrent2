@@ -29,11 +29,12 @@ constexpr auto renameRetry = std::chrono::seconds(30);
 DWORD WriteMark(std::filesystem::path const& path)
 {
     // Opening the stream would create a missing file.
-    auto base = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+    auto extended = Payload::Extended(path);
+    auto base = CreateFileW(extended.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (base == INVALID_HANDLE_VALUE)
         return GetLastError();
-    auto stream = path.wstring() + L":Zone.Identifier";
+    auto stream = extended + L":Zone.Identifier";
     auto file = CreateFileW(stream.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
         nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     auto error = file == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
@@ -128,8 +129,10 @@ std::optional<std::vector<std::byte>> Engine::State::ReadPiece(lt::torrent_handl
                         if (error)
                         {
                             read->present = false;
+                            // a part file reports a piece it does not hold as partfile_missing_piece
                             if (error.ec != boost::system::errc::no_such_file_or_directory &&
-                                error.ec != lt::errors::file_too_short && error.ec != boost::asio::error::eof)
+                                error.ec != lt::errors::file_too_short && error.ec != boost::asio::error::eof &&
+                                error.ec != lt::errors::partfile_missing_piece)
                                 read->failure = std::make_exception_ptr(lt::system_error(error.ec));
                         }
                         else
@@ -283,9 +286,13 @@ void Engine::State::ContinueNames()
     // torrent's.
     if (IsShuttingDown() || !changes.IsIdle())
         return;
+    // The limit counts the jobs on the drives' workers; a magnet whose metadata
+    // arrived chooses its names on its addition worker.
     constexpr std::ptrdiff_t limit = 8;
-    auto pending = std::count_if(torrents.begin(), torrents.end(),
-        [](auto const& entry) { return entry.second.namePhase == NamePhase::Preparing; });
+    auto pending = std::count_if(torrents.begin(), torrents.end(), [](auto const& entry)
+    {
+        return entry.second.namePhase == NamePhase::Preparing && !entry.second.metadataArrived;
+    });
     auto now = std::chrono::steady_clock::now();
     for (auto& [id, torrent] : torrents)
     {
@@ -302,15 +309,33 @@ void Engine::State::ContinueNames()
             torrent.filesPending = true;
             continue;
         }
-        if (pending >= limit)
+        if (!torrent.metadataArrived && pending >= limit)
             continue;
-        ++pending;
         torrent.namePhase = NamePhase::Preparing;
         torrent.needsRecheck |= torrent.facts.verifyFiles;
         torrent.ApplyIntent();
         lt::add_torrent_params params;
         params.ti = metadata;
         params.save_path = torrent.facts.savePath;
+        if (torrent.metadataArrived)
+        {
+            // An addition's names, chosen on its addition worker as at an add.
+            // Its files hold no data, so they need no look, and no release,
+            // which would wait for its file check behind the drive's other
+            // disk work.
+            AdditionWorker(torrent.facts.savePath).Run([params = std::move(params),
+                appendsSuffix = torrent.facts.appendsSuffix, layout = torrent.facts.layout]() mutable
+            {
+                PrepareNames(params, appendsSuffix, layout);
+                auto renames = Renames(params, {});
+                return NameChoice{std::move(params), std::move(renames)};
+            }, [this, id](std::expected<NameChoice, StorageOutcome> choice)
+            {
+                ReceiveNames(id, std::move(choice));
+            });
+            continue;
+        }
+        ++pending;
         // On its drive's worker, so a share that does not answer holds up only
         // its own torrents' names.
         // Name preparation reads each file, so it is the look of the add
@@ -337,24 +362,58 @@ void Engine::State::ContinueNames()
             return choice;
         }, [this, id](std::expected<NameChoice, StorageOutcome> choice)
         {
+            ReceiveNames(id, std::move(choice));
+        });
+    }
+}
+
+void Engine::State::ReceiveNames(std::string const& id, std::expected<NameChoice, StorageOutcome> choice)
+{
+    auto found = FindWorking(id);
+    if (!found || found->namePhase != NamePhase::Preparing)
+        return;
+    auto& torrent = *found;
+    if (!choice)
+    {
+        FailNames(torrent, choice.error());
+        return;
+    }
+    if (!choice->lost.empty())
+        Steer(torrent, Control::Looked{std::move(choice->lost)});
+    auto apply = [this](Torrent& torrent, std::vector<std::pair<lt::file_index_t, std::string>> const& renames)
+    {
+        bool renamed = ApplyNames(torrent.handle, renames, torrent.renaming);
+        if (!torrent.metadataArrived)
+            torrent.needsRecheck |= renamed;
+        if (torrent.needsRecheck && torrent.look == LookPhase::Idle)
+            torrent.look = LookPhase::Looked;
+        if (torrent.renaming.empty())
+            FinishNames(torrent);
+    };
+    // A rename moves data libtorrent counted under the old name, so it is
+    // checked again. The check is saved before the renames, as a move's is,
+    // so a restart before it ends still checks the files. The files of a
+    // magnet whose metadata arrived hold no data.
+    if (choice->renames.empty() || torrent.metadataArrived || torrent.facts.verifyFiles)
+    {
+        apply(torrent, choice->renames);
+        return;
+    }
+    if (!changes.Queue([this, id, apply, renames = std::move(choice->renames)]
+    {
+        CommitFacts({id}, [](std::string const&, Facts& facts) { facts.verifyFiles = true; },
+            [this, id, apply, renames](Outcome outcome, auto const&)
+        {
             auto found = FindWorking(id);
             if (!found || found->namePhase != NamePhase::Preparing)
                 return;
-            auto& torrent = *found;
-            if (!choice)
-            {
-                FailNames(torrent, choice.error());
-                return;
-            }
-            if (!choice->lost.empty())
-                Steer(torrent, Control::Looked{std::move(choice->lost)});
-            torrent.needsRecheck |= ApplyNames(torrent.handle, choice->renames, torrent.renaming);
-            if (torrent.needsRecheck && torrent.look == LookPhase::Idle)
-                torrent.look = LookPhase::Looked;
-            if (torrent.renaming.empty())
-                FinishNames(torrent);
+            if (outcome.error)
+                FailNames(*found, StorageOutcome{.failure = StorageFailure::Failed, .detail = outcome.detail});
+            else
+                apply(*found, renames);
         });
-    }
+    }))
+        FailNames(torrent, StorageOutcome{.failure = StorageFailure::Overloaded});
 }
 
 void Engine::State::FailNames(Torrent& torrent, StorageOutcome const& failure)
@@ -366,7 +425,10 @@ void Engine::State::FailNames(Torrent& torrent, StorageOutcome const& failure)
         torrent.nameError = Problem::From(failure.cause);
         Steer(torrent, Control::Failed{*torrent.nameError, Retryable(failure.cause)});
     }
-    log.Write("rename", torrent.torrentId, failure.detail);
+    if (failure.failure == StorageFailure::Overloaded)
+        log.Write("busy", torrent.torrentId, "names");
+    else
+        log.Write("rename", torrent.torrentId, failure.detail);
     ContinueNames();
 }
 
@@ -454,6 +516,7 @@ bool Engine::State::ApplyNames(lt::torrent_handle const& handle,
 void Engine::State::FinishNames(Torrent& torrent)
 {
     torrent.namePhase = NamePhase::Ready;
+    torrent.metadataArrived = false;
     if (auto cause = std::exchange(torrent.nameError, std::nullopt))
         Steer(torrent, Control::Cleared{*cause});
     if (torrent.needsRecheck && !torrent.control.Recovers())
@@ -470,6 +533,9 @@ void Engine::State::FinishNames(Torrent& torrent)
 void Engine::State::RecoverNames(Torrent& torrent)
 {
     torrent.namePhase = NamePhase::Recovering;
+    // Some of its renames may have run, so its names are read again and
+    // chosen as any listed torrent's are.
+    torrent.metadataArrived = false;
     torrent.renaming.clear();
     torrent.filesPending = true;
     Invalidate(torrent.torrentId);
@@ -849,7 +915,7 @@ void Engine::State::ContinueRename(std::string const& root)
             if (std::find(complete.begin(), complete.end(), false) != complete.end())
                 return renamed;
             renamed.marked = WriteMark(source);
-            if (!MoveFileExW(source.c_str(), target.c_str(), 0))
+            if (!MoveFileExW(Payload::Extended(source).c_str(), Payload::Extended(target).c_str(), 0))
             {
                 auto error = GetLastError();
                 CheckReachable(source.parent_path());

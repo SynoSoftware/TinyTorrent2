@@ -451,9 +451,9 @@ In the pinned [implementation](https://github.com/arvidn/libtorrent/blob/v2.1.2/
 `save_resume_data(flush_disk_cache)` does not wait for file-release completion
 before posting resume data. Its name is not a power-loss durability guarantee.
 
-A stopped torrent keeps no peers. Stopping clears its peer list before its
+A paused or stopped torrent keeps no peers. Its pause clears its peer list before its
 resume data is saved, so neither memory nor the resume file holds peers it
-cannot use; starting it again finds peers through trackers, DHT and local
+cannot use; resuming it finds peers through trackers, DHT and local
 discovery. Session pause, the schedule and temporary holds keep peers, because
 they end by themselves.
 
@@ -484,8 +484,11 @@ uses the crash-recovery path. This rule does not require a resident updater.
 
 Both process startup owners set `SEM_NOGPFAULTERRORBOX` through
 [`SetErrorMode`](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-seterrormode)
-to prevent Windows Error Reporting from handling crashes. This is process-local;
-it does not change the person's Windows diagnostics settings or disable
+to prevent Windows Error Reporting from handling crashes, and
+`SEM_FAILCRITICALERRORS`, so a drive without its disk, such as an empty card
+reader, returns an error instead of opening a Windows "No disk" dialog. The
+mode belongs to the process and the programs it starts, which inherit it; it
+does not change the person's Windows diagnostics settings or disable
 dependency usage telemetry. The [privacy policy](../architecture.md#privacy) owns
 that distinction and the stock Windows App SDK limitation.
 

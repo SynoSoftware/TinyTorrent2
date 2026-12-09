@@ -1,10 +1,10 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Frames', 'Summaries', 'Targets', 'Facts', 'Restore', 'Exit', 'Conflict', 'FailedCommit', 'CheckpointRetry', 'Restart', 'DiskError', 'PreviewGuard', 'RemoveKeepFiles', 'QueueOrder', 'SelectedTransfer', 'MagnetDownload', 'SettingsPolicy', 'CommittedFiles', 'FilesSafety', 'FileNames', 'Pause', 'History', 'Accounting', 'WaitingMove', 'RemoveDuringMove', 'MoveAndVerify', 'MoveExisting', 'MoveRecovery', 'DriveTurns', 'UnfinishedTasks', 'StorageStop', 'StoppedLocation', 'AbsentLink', 'LinkedNotice', 'KilledCheck', 'StoppedHeld', 'MagnetAbsent', 'FileWindow', 'MissingFiles')]
+    [ValidateSet('Frames', 'Summaries', 'Targets', 'Facts', 'Restore', 'Exit', 'Conflict', 'FailedCommit', 'CheckpointRetry', 'Restart', 'DiskError', 'PreviewGuard', 'RemoveKeepFiles', 'QueueOrder', 'SelectedTransfer', 'MagnetDownload', 'SettingsPolicy', 'CommittedFiles', 'FilesSafety', 'FileNames', 'Pause', 'History', 'Accounting', 'WaitingMove', 'RemoveDuringMove', 'MoveAndVerify', 'MoveExisting', 'MoveRecovery', 'DriveTurns', 'UnfinishedTasks', 'StorageStop', 'StoppedLocation', 'AbsentLink', 'LinkedNotice', 'KilledCheck', 'StoppedHeld', 'MagnetAbsent', 'FileWindow', 'MissingFiles', 'SkippedShort')]
     [string] $Check,
     # Every check but Conflict, FilesSafety, WaitingMove, RemoveDuringMove, MoveAndVerify,
     # MoveExisting, MoveRecovery, DriveTurns, UnfinishedTasks, StorageStop, StoppedLocation,
-    # AbsentLink, LinkedNotice, KilledCheck, FileWindow, SelectedTransfer and MissingFiles,
+    # AbsentLink, LinkedNotice, KilledCheck, FileWindow, SelectedTransfer, MissingFiles and SkippedShort,
     # which make their own torrents.
     [string] $TorrentFile,
     [string] $EnginePath,
@@ -31,7 +31,7 @@ $transferChecks = 'MagnetDownload', 'SelectedTransfer', 'DiskError', 'PreviewGua
 # These checks each guard one defect that was already fixed, so a run of every
 # check skips them; the owner asks for them when that code changes.
 $optInChecks = 'WaitingMove', 'RemoveDuringMove'
-if (-not $TorrentFile -and $Check -notin 'Conflict', 'FilesSafety', 'WaitingMove', 'RemoveDuringMove', 'MoveAndVerify', 'MoveExisting', 'MoveRecovery', 'DriveTurns', 'UnfinishedTasks', 'StorageStop', 'StoppedLocation', 'AbsentLink', 'LinkedNotice', 'KilledCheck', 'FileWindow', 'SelectedTransfer', 'MissingFiles') {
+if (-not $TorrentFile -and $Check -notin 'Conflict', 'FilesSafety', 'WaitingMove', 'RemoveDuringMove', 'MoveAndVerify', 'MoveExisting', 'MoveRecovery', 'DriveTurns', 'UnfinishedTasks', 'StorageStop', 'StoppedLocation', 'AbsentLink', 'LinkedNotice', 'KilledCheck', 'FileWindow', 'SelectedTransfer', 'MissingFiles', 'SkippedShort') {
     throw "$Check needs -TorrentFile."
 }
 if ($Check -in $transferChecks -and -not $Transfer) {
@@ -2496,6 +2496,42 @@ try {
             $snapshot = Start-Engine
             Assert (@($snapshot.torrents).Count -eq 1 -and $snapshot.torrents[0].torrent_id -eq $torrentId) `
                 'A damaged resume file lost its torrent'
+        }
+        'SkippedShort' {
+            # A skipped file that exists holds its part of the piece it shares
+            # with a wanted file, because libtorrent reads that part from it.
+            # When the file was cut short while the engine was closed, the look
+            # at the next start drops that piece, which downloads again,
+            # instead of keeping it until a read stops the torrent with "file
+            # too short".
+            $folder = Join-Path $payload 'short'
+            $null = New-Item -ItemType Directory -Path $folder
+            foreach ($file in @{ name = 'a.bin'; length = 24576 }, @{ name = 'b.bin'; length = 8192 }) {
+                $data = [byte[]]::new($file.length)
+                [Array]::Fill($data, [byte]0x61)
+                [IO.File]::WriteAllBytes((Join-Path $folder $file.name), $data)
+            }
+            # 16 KiB pieces: piece 0 lies in a.bin, and piece 1 holds the end
+            # of a.bin and all of b.bin.
+            $fixture = Join-Path $directory 'short.torrent'
+            Write-Torrent $fixture 'short' 'd6:lengthi24576e4:pathl5:a.bineed6:lengthi8192e4:pathl5:b.binee' 32768
+            $preview = Send-Command @{ command = 'preview'; source = $fixture; destination = $payload }
+            Assert $preview.ok 'The two-file fixture did not preview'
+            $reply = Send-Command @{ command = 'add'; preview_id = $preview.data.preview_id; destination = $payload }
+            Assert $reply.ok 'The two-file fixture could not be added'
+            $torrentId = $reply.data.torrent_id
+            $null = Wait-Torrent $torrentId { param($row) $row.status -eq 'seeding' } 60 'The complete fixture did not seed'
+            $reply = Send-Command @{ command = 'edit'; torrent_id = $torrentId; changes = @{ files = @(@{ index = 0; priority = 0 }) } }
+            Assert $reply.ok 'Skipping a.bin was refused'
+            Stop-Engine
+            $stream = [IO.File]::Open((Join-Path $folder 'a.bin'), 'Open', 'ReadWrite')
+            try { $stream.SetLength(16384) } finally { $stream.Dispose() }
+            $null = Start-Engine
+            $null = Wait-Torrent $torrentId { param($row) $row.progress -lt 1 } 30 `
+                'The start kept the piece that the short skipped file can no longer supply'
+            $row = Get-Row $torrentId
+            Assert (-not $row.error) "The torrent stopped with '$($row.error)'"
+            Assert ((Get-Files $torrentId)[0].priority -eq 0) 'The short skipped file became wanted'
         }
         'MissingFiles' {
             # A finished torrent's file deleted while the engine was closed

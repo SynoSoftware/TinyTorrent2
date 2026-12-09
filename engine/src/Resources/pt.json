@@ -136,6 +136,8 @@
     "download_path_invalid": "O caminho de download é inválido.",
     "download_path_unavailable": "A unidade ou o compartilhamento de rede não está respondendo.",
     "disk_full": "Não há espaço livre na unidade de destino.",
+    "recycle_failed": "O Windows não concluiu a movimentação dos arquivos para a Lixeira. Verifique os arquivos restantes na pasta de download.",
+    "unrecyclable_kept": "Alguns arquivos não podem ir para a Lixeira, então foram mantidos na pasta de download.",
     "storage_failed": "Não foi possível ler ou gravar o estado dos downloads. Verifique a pasta de dados do mecanismo e tente novamente.",
     "storage_overloaded": "O TinyTorrent está salvando o estado dos downloads. Tente novamente em instantes.",
     "overloaded": "O TinyTorrent está ocupado. Tente novamente em instantes.",

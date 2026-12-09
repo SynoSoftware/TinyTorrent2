@@ -136,6 +136,8 @@
     "download_path_invalid": "下载路径无效。",
     "download_path_unavailable": "驱动器或网络共享没有响应。",
     "disk_full": "目标驱动器没有可用空间。",
+    "recycle_failed": "系统未能将所有文件移到回收站。请检查下载文件夹中的剩余文件。",
+    "unrecyclable_kept": "部分文件无法移到回收站，因此已保留在下载文件夹中。",
     "storage_failed": "无法读取或写入已保存的下载状态。请检查引擎数据文件夹后重试。",
     "storage_overloaded": "微种下载器正忙于保存下载状态。请稍后重试。",
     "overloaded": "微种下载器正忙。请稍后重试。",

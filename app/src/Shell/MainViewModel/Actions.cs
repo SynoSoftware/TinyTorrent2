@@ -192,16 +192,18 @@ public sealed partial class MainViewModel
     /// step only after the engine accepts the removal. The read joins the
     /// database queue now, ahead of the Library work the removal starts, so it
     /// still finds the subtitles. It returns a step instead of waiting for the
-    /// read, because the removal command must not wait behind that queue.
+    /// read, because the removal command must not wait behind that queue. The
+    /// subtitles of the torrents in permanent are deleted permanently, and the
+    /// others go to the Recycle Bin.
     /// </summary>
-    internal Func<Task>? CaptureSubtitles(string[] torrentIds, DeletionMode mode)
+    internal Func<Task>? CaptureSubtitles(string[] torrentIds, IReadOnlySet<string> permanent)
     {
         if (Subtitles is not { } subtitles)
         {
             return null;
         }
         var capture = subtitles.CaptureDeletion(torrentIds);
-        return async () => subtitles.Delete(await capture, mode);
+        return async () => subtitles.Delete(await capture, permanent);
     }
 
     internal ICommand SpeedCommand(Func<Torrent[]> targets) =>

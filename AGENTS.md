@@ -82,7 +82,11 @@ permanent design, code, and review cost that the user never sees.
 `docs/contracts/` describes how the product works now and is the authority for
 it. `docs/agents/` holds the working rules linked here. `docs/plans/` holds only
 work that is open or in progress; a finished plan moves its rules into the
-contracts and is deleted, because a finished plan read as current misleads. The
+contracts and is deleted, because a finished plan read as current misleads.
+Those rules include the library and platform behavior the implementation relies
+on, and they move whenever plan text is removed, not only when a plan is
+deleted, because a fact that is cut from a plan and kept only in code is not
+rechecked at the next upgrade. The
 [documentation guide](docs/README.md) lists every document. The source
 repository at `../TinyTorrent` stays untouched.
 Transmission, TypeScript concepts, browser architecture, and web state models
@@ -182,13 +186,25 @@ do not define this product.
   every text file to LF on commit, so the mix never reaches a diff or history.
   A line-ending change that does show in `git diff` is a defect in that
   conversion: report it.
-- Never run `engine\src\Dependencies.ps1`, and never delete, move, rename or
-  rebuild anything in `3rdParty/`. The owner compiles the dependencies once,
-  because building them again takes over an hour of the owner's machine. When
-  a build reports that `3rdParty/` is incomplete, stop and report it.
-  `3rdParty/goz` is the exception: it is a separate Rust project, not a
-  TinyTorrent2 dependency, and agents may build and test it under its own
-  `AGENTS.md`.
+- **Owner ruling: one libtorrent, rebuilt only for a pin change.** The only
+  copy of libtorrent is `3rdParty\libtorrent`, a checkout of the fork's branch
+  `Synapse/TinyTorrent`. Merges, fixes and branches of the fork happen in that
+  checkout, after its uncommitted work is committed or the owner says
+  otherwise. A second copy anywhere, a clone, worktree or export, is refused,
+  because compiled it fills tens of GB and the owner's SSD is 80% full, so one
+  copy slows the whole laptop.
+  `engine\src\Dependencies.ps1 -Update` is the only way 3rdParty is rebuilt,
+  and an agent runs it only when the engine must compile against a new fork
+  commit, that is, when the libtorrent pin in `Dependencies.ps1` changes.
+  Collect every fork change for one pin change, because each run recompiles
+  libtorrent in Debug and Release on the owner's 15 W laptop, which took 20
+  minutes on 30 November 2026. Before the run,
+  state its question, and run it in the background and time it. Everything
+  else in `3rdParty/` keeps its place: an agent deletes, moves or renames
+  nothing there, and a build that reports `3rdParty/` incomplete is stopped
+  and reported. `3rdParty/goz` is the exception: it is a separate Rust
+  project, not a TinyTorrent2 dependency, and agents may build and test it
+  under its own `AGENTS.md`.
 
 ## Code style
 

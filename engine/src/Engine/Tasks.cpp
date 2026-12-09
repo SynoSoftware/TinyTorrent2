@@ -159,7 +159,8 @@ std::optional<Engine::State::Task> Engine::State::Task::Read(Json const& saved)
     auto files = SavedStrings(saved, "files");
     auto roots = SavedStrings(saved, "roots");
     auto mode = ReadSaved(saved, "mode", -1);
-    if (!ids || !files || !roots || roots->empty() || mode < 0 || mode > static_cast<int>(DeletionMode::Permanent))
+    if (!ids || !files || !roots || roots->empty() || mode < 0 ||
+        mode > static_cast<int>(DeletionMode::RecycleOrPermanent))
         return std::nullopt;
     Deletion deletion{std::move(*ids), static_cast<DeletionMode>(mode)};
     for (auto const& file : *files)
@@ -291,7 +292,7 @@ std::vector<Engine::State::Task> Engine::State::Tasks() const
     }
     if (!removed.empty())
     {
-        for (auto mode : {DeletionMode::Recycle, DeletionMode::Permanent})
+        for (auto mode : {DeletionMode::Recycle, DeletionMode::Permanent, DeletionMode::RecycleOrPermanent})
         {
             std::vector<std::string> ids;
             for (auto const& [id, removal] : removed)
@@ -882,7 +883,7 @@ std::expected<GivenBack, std::string> Engine::State::GiveBack(std::vector<Payloa
                 continue;
             }
             std::filesystem::create_directories(file.source.parent_path());
-            if (!MoveFileExW(file.destination.c_str(), file.source.c_str(), 0))
+            if (!MoveFileExW(Payload::Extended(file.destination).c_str(), Payload::Extended(file.source).c_str(), 0))
                 throw std::system_error(static_cast<int>(GetLastError()), std::system_category(),
                     Utf8(file.destination.wstring()));
             given = GivenBack::Renamed;
@@ -1064,7 +1065,10 @@ void Engine::State::EndReturn(std::list<Returning>::iterator running, GiveBackTr
             settle(outcome.error ? std::optional(Problem{ProblemKind::MoveInterrupted, outcome.detail}) : problem);
         });
     }))
+    {
+        log.Write("busy", id, "give_back");
         settle(Problem{ProblemKind::StorageOverloaded});
+    }
 }
 
 GiveBackEnd Engine::State::EndTry(FileWork::Job& job, bool& retried, GiveBackTry const& given)

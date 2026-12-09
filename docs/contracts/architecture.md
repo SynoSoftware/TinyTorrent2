@@ -771,13 +771,20 @@ update. The libraries are compiled without `/GL`, because a library compiled wit
 links with every later compiler.
 
 libtorrent uses the [SynoSoftware fork](https://github.com/SynoSoftware/libtorrent),
-pinned to an exact commit in `Dependencies.ps1`. The fork owns the pause tick-list
-correction and the optional full IP peer snapshot on `post_peer_info`;
-`3rdParty/libtorrent` is its local Git checkout and stays ignored by
-TinyTorrent. Commit source changes in the fork, merge upstream updates there,
-verify the resulting revision, then update TinyTorrent's pin. This preserves the
-correction through updates without copied source or a separately applied patch.
-Return to upstream when a verified upstream revision includes the correction.
+pinned to an exact commit in `Dependencies.ps1`. A change belongs in the fork
+only when it concerns state that only libtorrent holds, such as its disk
+threads, its check state or its file mappings. Policy across torrents, such as
+drive turns, recovery and queueing, stays in the engine, because the fork has no
+view of the person's choices and every fork change must be merged again at each
+upstream release. The fork's [FORK.rst](../../3rdParty/libtorrent/FORK.rst)
+describes each change it makes, and
+[libtorrent and Windows dependencies](engine/libtorrent.md) lists what the engine
+relies on, so neither list is repeated here. `3rdParty/libtorrent` is the fork's
+local Git checkout and stays ignored by TinyTorrent. Commit source changes in
+the fork, merge upstream releases there, verify the resulting revision, recheck
+the dependency list, then update TinyTorrent's pin. This keeps the changes
+through updates without copied source or a separately applied patch. Drop a
+change when a verified upstream release includes an equivalent.
 
 The engine takes libtorrent's compile definitions from the libtorrent build in
 `3rdParty/` instead of keeping its own list. A definition that differs from the

@@ -24,7 +24,10 @@ internal abstract record DiskSpace
                 if (error is 2 or 3 && GetFileAttributesW(folder) != uint.MaxValue)
                     return new Unavailable();
                 var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(folder));
-                if (error is 2 or 3 && !string.IsNullOrEmpty(parent))
+                // Reading the space needs the right to list the folder. A
+                // folder the person can write to but not list uses its
+                // parent's, because the space belongs to the drive.
+                if (error is 2 or 3 or 5 && !string.IsNullOrEmpty(parent))
                 {
                     folder = parent;
                     continue;

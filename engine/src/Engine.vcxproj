@@ -147,6 +147,7 @@
     <ClCompile Include="Record.cpp" />
     <ClCompile Include="Gozler.cpp" />
     <ClCompile Include="Drives.cpp" />
+    <ClCompile Include="RecycleBin.cpp" />
     <ClCompile Include="Store.cpp" />
     <ClCompile Include="Strings.cpp" />
     <ClCompile Include="Registration.cpp" />

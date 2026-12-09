@@ -407,8 +407,8 @@ void Engine::State::PrepareMove(Move& moving)
                 destination.problems.emplace(id, Problem{ProblemKind::MoveSourceUnavailable, root});
         }
         // The move looks at its sources before it places files: libtorrent
-        // checks every file after the move of a torrent with a skipped file,
-        // and the lost files must be in the question by then.
+        // takes the new folder without checking the files there, so the
+        // lost files must be in the question before the move.
         for (auto const& [id, handle] : owners)
         {
             if (destination.problems.contains(id))
@@ -547,6 +547,7 @@ void Engine::State::PrepareMove(Move& moving)
             });
         }))
         {
+            log.Write("busy", moving.ids[moving.current], "move");
             FailMove(moving, Problem{ProblemKind::StorageOverloaded});
         }
     });
@@ -730,15 +731,11 @@ void Engine::State::ContinueMove(Move& moving)
         moving.pieces = std::move((**placed).pieces);
         moving.phase = MovePhase::Moving;
         // Every file is already at the destination, so libtorrent only takes
-        // the new folder, without checking the files there. It keeps a part
-        // file for skipped files, which only dont_replace moves, and that
-        // mode checks every file it finds at the destination.
+        // the new folder, without checking the files there, and moves its
+        // part file for skipped files, which only libtorrent can find.
         auto& member = Working(moving.ids.at(moving.current));
-        auto priorities = member.handle.get_file_priorities();
-        bool skips = std::find(priorities.begin(), priorities.end(), lt::dont_download) != priorities.end();
         member.storageRoot = StorageRootOf(moving.destination, RootOf(moving.destination));
-        member.handle.move_storage(moving.destination,
-            skips ? lt::move_flags_t::dont_replace : lt::move_flags_t::reset_save_path_unchecked,
+        member.handle.move_storage(moving.destination, lt::move_flags_t::reset_save_path_with_partfile,
             member.storageRoot.key);
     });
 }

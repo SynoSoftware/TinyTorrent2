@@ -8,7 +8,13 @@ namespace Syno.TinyTorrent.Settings;
 
 public sealed partial class SettingsPage
 {
-    private readonly List<(SettingsLink Button, string Key, Func<string> Value)> _links = [];
+    // Page is the category whose page shows the link; null for Home.
+    private readonly List<(
+        SettingsLink Button,
+        string Key,
+        Func<string> Value,
+        NavigationViewItem? Page
+    )> _links = [];
     private readonly TurnCallback _home;
 
     private void InitializeHome()
@@ -140,12 +146,14 @@ public sealed partial class SettingsPage
             Style =
                 panel == RelatedLinks
                     ? (Style)Application.Current.Resources["TinyTorrentSettingsLinkStyle"]
-                    : (Style)Resources["SettingsHomeLinkStyle"],
+                : panel == QueueRows ? (Style)Resources["SettingsRowLinkStyle"]
+                : (Style)Resources["SettingsHomeLinkStyle"],
             Glyph = glyph,
         };
         button.Click += async (_, _) => await Open(target);
         panel.Children.Add(button);
-        _links.Add((button, key, value));
+        // Links are added while their page loads.
+        _links.Add((button, key, value, _category));
     }
 
     private void QueueHome()
@@ -161,13 +169,9 @@ public sealed partial class SettingsPage
     {
         if (!IsLoaded || Main.Navigation.Current != WindowPage.Settings)
             return;
-        foreach (var (button, key, value) in _links)
+        foreach (var (button, key, value, page) in _links)
         {
-            if (
-                _category is null
-                    ? button.Parent == RelatedLinks
-                    : _category != LimitsCategory || button.Parent != RelatedLinks
-            )
+            if (page != _category)
                 continue;
             button.Header = Model.Text.Get("settings", key);
             button.Summary = value();

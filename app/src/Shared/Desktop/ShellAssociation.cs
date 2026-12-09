@@ -13,13 +13,17 @@ internal static class ShellAssociation
     internal static string Get(string association, uint kind)
     {
         uint length = 0;
-        if (AssocQueryStringW(0, kind, association, "open", null, ref length) < 0 || length == 0)
+        if (AssocQueryStringW(IgnoreUnknown, kind, association, "open", null, ref length) < 0 || length == 0)
             return string.Empty;
         var value = new StringBuilder(checked((int)length));
-        return AssocQueryStringW(0, kind, association, "open", value, ref length) == 0
+        return AssocQueryStringW(IgnoreUnknown, kind, association, "open", value, ref length) == 0
             ? value.ToString()
             : string.Empty;
     }
+
+    // ASSOCF_INIT_IGNOREUNKNOWN: an unregistered type fails instead of
+    // answering with the Unknown type's Open With program.
+    private const uint IgnoreUnknown = 0x400;
 
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int AssocQueryStringW(

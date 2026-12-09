@@ -304,7 +304,7 @@ void Engine::State::RemoveDeferred()
         return;
     }
     for (auto mode : {std::optional(DeletionMode::Recycle), std::optional(DeletionMode::Permanent),
-        std::optional<DeletionMode>()})
+        std::optional(DeletionMode::RecycleOrPermanent), std::optional<DeletionMode>()})
     {
         // Only a deletion needs the names of the torrents whose files can lie
         // in its folders, to find the files they keep.
@@ -459,11 +459,52 @@ private:
     std::stop_token stop_;
 };
 
-// Sends the files to the Recycle Bin and throws the first failure. A file that
-// is already gone counts as deleted. Once `stop` is requested, it sends no
-// further file and leaves the rest without a failure.
+// The files of a Recycle Bin deletion that exist, by where they go.
+struct Sorted
+{
+    std::vector<std::filesystem::path> recycled;
+    // The files that their volume's Recycle Bin cannot take, which Windows
+    // would destroy without asking.
+    std::vector<std::filesystem::path> destroyed;
+};
+
+// Sorts the files by RecycleBin's rule, with the Recycle Bin of each file's
+// folder, and throws for a path that cannot be read or is a folder. A file
+// that is already gone is left out, because it counts as deleted.
+Sorted Sort(std::vector<std::filesystem::path> const& files)
+{
+    Sorted sorted;
+    // The files of one folder share its volume.
+    std::map<std::filesystem::path, std::optional<RecycleBin>> bins;
+    for (auto const& file : files)
+    {
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        if (!GetFileAttributesExW(Payload::Extended(file).c_str(), GetFileExInfoStandard, &data))
+        {
+            auto error = GetLastError();
+            if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+                continue;
+            throw std::system_error(static_cast<int>(error), std::system_category());
+        }
+        if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            throw std::system_error(ERROR_DIRECTORY_NOT_SUPPORTED, std::system_category());
+        auto folder = file.parent_path();
+        auto bin = bins.find(folder);
+        if (bin == bins.end())
+            bin = bins.emplace(folder, RecycleBin::Of(folder)).first;
+        auto size = (std::uint64_t(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+        (bin->second && bin->second->Takes(size) ? sorted.recycled : sorted.destroyed).push_back(file);
+    }
+    return sorted;
+}
+
+// Sends the files, which Sort found, to the Recycle Bin and throws the first
+// failure. Once `stop` is requested, it sends no further file and leaves the
+// rest without a failure.
 void Recycle(std::vector<std::filesystem::path> const& files, std::stop_token stop)
 {
+    if (files.empty())
+        return;
     Apartment apartment;
     IFileOperation* operation = nullptr;
     auto result = FAILED(apartment.Result()) ? apartment.Result() : CoCreateInstance(CLSID_FileOperation, nullptr,
@@ -479,15 +520,6 @@ void Recycle(std::vector<std::filesystem::path> const& files, std::stop_token st
     {
         if (FAILED(result))
             break;
-        std::error_code error;
-        auto type = std::filesystem::symlink_status(file, error).type();
-        if (type == std::filesystem::file_type::not_found)
-            continue;
-        if (error || type == std::filesystem::file_type::directory)
-        {
-            result = E_FAIL;
-            break;
-        }
         IShellItem* item = nullptr;
         result = SHCreateItemFromParsingName(file.c_str(), nullptr, IID_PPV_ARGS(&item));
         if (SUCCEEDED(result))
@@ -519,14 +551,33 @@ void Engine::State::Erase(std::vector<std::filesystem::path> const& files, Delet
     std::exception_ptr failure;
     try
     {
-        if (mode == DeletionMode::Recycle)
-            Recycle(files, stop);
-        else
+        if (mode == DeletionMode::Permanent)
             Payload::Delete(files, stop);
+        else
+        {
+            auto sorted = Sort(files);
+            // The permanent deletion runs after a failed recycle too, as
+            // Payload::Delete tries every file.
+            try
+            {
+                Recycle(sorted.recycled, stop);
+            }
+            catch (...)
+            {
+                failure = std::current_exception();
+            }
+            if (mode != DeletionMode::Recycle)
+                Payload::Delete(sorted.destroyed, stop);
+            // The person was not told that these go permanently, so they
+            // stay, and the failure says so.
+            else if (!sorted.destroyed.empty() && !failure)
+                failure = std::make_exception_ptr(std::runtime_error("unrecyclable_kept"));
+        }
     }
     catch (...)
     {
-        failure = std::current_exception();
+        if (!failure)
+            failure = std::current_exception();
     }
     std::set<std::filesystem::path, decltype(&PathBefore)> parents(PathBefore);
     for (auto const& file : files)
@@ -605,6 +656,61 @@ void Engine::State::ReportDeletion(StorageOutcome const& outcome, std::string na
     std::string code = outcome.failure == StorageFailure::Overloaded ? ToString(ErrorCode::Overloaded) : "";
     log.Write("delete", "", code.empty() ? outcome.detail : code);
     Notify(ToastKind::DeleteFailed, std::move(names), outcome.detail, {}, code, Utf8(folder.wstring()));
+}
+
+// Each torrent's files count by their sizes in its metadata and by the
+// Recycle Bin of the root where its save folder really is, so the reply reads
+// no drive. The deletion reads the Recycle Bin again where it deletes, by the
+// same rule, so a setting changed since the last lookup decides there.
+Json Engine::State::PreviewDeletion(std::vector<std::string> const& ids) const
+{
+    struct Tally
+    {
+        std::uint64_t files = 0;
+        std::uint64_t bytes = 0;
+    };
+    Tally recycled;
+    Tally destroyed;
+    Tally unknown;
+    auto now = std::chrono::steady_clock::now();
+    auto deleted = FileScope(ids).Deleted();
+    // A file that two of the torrents use counts once.
+    std::vector<bool> counted(deleted.size());
+    Json withoutBin = Json::array();
+    for (auto const& id : ids)
+    {
+        auto const& torrent = torrents.at(id);
+        auto const& folder = torrent.facts.savePath;
+        // Null while the root's Recycle Bin is not known: its lookup has not
+        // returned, or the root does not answer.
+        auto known = recycleBins.find(RootOf(folder));
+        auto bin = known == recycleBins.end() || RootHangs(folder, now) ? nullptr : &known->second;
+        if (!bin || !*bin)
+            withoutBin.push_back(id);
+        std::filesystem::path root = Wide(folder);
+        auto masks = torrent.ChoiceMasks();
+        torrent.VisitPaths(false, [&](std::string const& path, lt::file_storage const& layout, lt::file_index_t index)
+        {
+            // Only the files the torrent downloads count, as in its size.
+            if (torrent.ChosenPriority(layout, index, masks) == lt::dont_download)
+                return;
+            auto file = FullPath(root / Wide(path));
+            auto found = std::lower_bound(deleted.begin(), deleted.end(), file, PathBefore);
+            if (found == deleted.end() || PathBefore(file, *found))
+                return;
+            auto item = static_cast<std::size_t>(found - deleted.begin());
+            if (counted[item])
+                return;
+            counted[item] = true;
+            auto size = static_cast<std::uint64_t>(layout.file_size(index));
+            auto& tally = !bin ? unknown : (*bin && (*bin)->Takes(size) ? recycled : destroyed);
+            ++tally.files;
+            tally.bytes += size;
+        });
+    }
+    auto describe = [](Tally const& tally) { return Json{{"files", tally.files}, {"bytes", tally.bytes}}; };
+    return {{"recycle", describe(recycled)}, {"permanent", describe(destroyed)}, {"unknown", describe(unknown)},
+        {"torrents_without_bin", std::move(withoutBin)}};
 }
 
 void Engine::State::On(lt::torrent_deleted_alert const& alert)

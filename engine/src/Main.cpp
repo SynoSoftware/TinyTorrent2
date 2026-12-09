@@ -231,8 +231,10 @@ int Report(tt::desktop::Refusal refusal, bool headless)
 int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR, _In_ int)
 {
     using tt::desktop::Arguments;
-    // Prevent Windows from reporting application crashes to Microsoft.
-    SetErrorMode(GetErrorMode() | SEM_NOGPFAULTERRORBOX);
+    // Return an error instead of asking for a disk, so an empty card reader
+    // cannot open "No disk" dialogs, and prevent Windows from reporting
+    // application crashes to Microsoft.
+    SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     // The popup's accessibility objects reach other processes through COM,
     // which needs an apartment on this thread. A single-threaded one delivers
     // their calls through this thread's message loop, so they never run

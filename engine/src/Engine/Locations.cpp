@@ -78,13 +78,14 @@ std::optional<std::filesystem::path> DriveTarget(std::wstring const& letter)
 // which the volume that holds the link keeps.
 Entry Read(std::filesystem::path const& path)
 {
-    auto attributes = GetFileAttributesW(path.c_str());
+    auto extended = Payload::Extended(path);
+    auto attributes = GetFileAttributesW(extended.c_str());
     // A missing entry has nothing below it to follow.
     if (attributes == INVALID_FILE_ATTRIBUTES)
         return Opaque{};
     if (!(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
         return std::monostate{};
-    auto handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+    auto handle = CreateFileW(extended.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
         return Opaque{};
@@ -287,6 +288,12 @@ void Engine::State::LookUp(std::filesystem::path const& key)
 void Engine::State::ContinueLookups()
 {
     using Batch = std::vector<std::pair<std::filesystem::path, Location::Walk>>;
+    // A batch's walks and the Recycle Bin of the batch's root.
+    struct Looked
+    {
+        Batch walked;
+        std::optional<RecycleBin> recycleBin;
+    };
     auto rootOf = [](Location::Walk const& walk) { return lt::storage_root_key(Utf8(walk.path.wstring())); };
     std::set<std::string> busy;
     for (auto const& [key, location] : locations)
@@ -324,9 +331,12 @@ void Engine::State::ContinueLookups()
                 {
                 }
             }
-            return walked;
-        }, [this, root, rootOf, batch](std::expected<Batch, StorageOutcome> walked)
+            // The root itself is no link, so its query stays on this root.
+            return Looked{std::move(walked), RecycleBin::Of(batch.front().second.path.root_path())};
+        }, [this, root, rootOf, batch](std::expected<Looked, StorageOutcome> looked)
         {
+            if (looked)
+                recycleBins[root] = looked->recycleBin;
             for (std::size_t index = 0; index < batch.size(); ++index)
             {
                 auto entry = locations.find(batch[index].first);
@@ -335,12 +345,12 @@ void Engine::State::ContinueLookups()
                 auto& location = entry->second;
                 // A batch that the worker did not run is sent again by the
                 // next maintenance pass.
-                if (!walked)
+                if (!looked)
                 {
                     location.walk->sent = false;
                     continue;
                 }
-                auto& walk = (*walked)[index].second;
+                auto& walk = looked->walked[index].second;
                 if (rootOf(walk) != root && walk.links < linkLimit)
                 {
                     walk.sent = false;
@@ -350,7 +360,7 @@ void Engine::State::ContinueLookups()
                 location.walk.reset();
                 location.real = Utf8(walk.path.wstring());
             }
-            if (walked)
+            if (looked)
                 ContinueLookups();
         });
     }

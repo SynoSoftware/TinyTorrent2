@@ -383,7 +383,7 @@
                 <AppBarButton.Icon>
                   <FontIcon
                     FontFamily="{x:Bind icons:Segoe.Font}"
-                    Glyph="{x:Bind icons:Segoe.Square}"
+                    Glyph="{x:Bind icons:Segoe.Pause}"
                   />
                 </AppBarButton.Icon>
               </AppBarButton>

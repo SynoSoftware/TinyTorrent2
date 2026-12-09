@@ -196,8 +196,10 @@ slot and button placement.
 Transfers contains Download locations, Adding torrents, Queue, Seeding limits,
 Watched folder, and Skip files. Skip files
 hides its pattern editor while off, retaining the saved patterns. Network begins with adapter
-and proxy cards; advanced groups contain encryption, peer connections,
-discovery and incoming connections. Library settings use collapsed Media
+and proxy cards, then peer connections; advanced groups contain encryption,
+discovery and incoming connections. The running torrents share the peer
+connections, so Queue's collapsed summary ends with the connection limit and
+its last row is a link to Peer connections that shows their summary. Library settings use collapsed Media
 discovery, Video information, Subtitles and Search protection expanders to keep
 their controls out of the overview until needed. Media discovery holds the
 [disk discovery](../library/disk.md#the-option) option and a gozler row. Its
@@ -335,7 +337,7 @@ sidebar visible with its parent category selected (`Navigation.Parent`); the
 retained caller category and scroll position still govern Back, which returns
 focus to the link that opened the page.
 Related Schedule and Queue links select their real categories and reveal the
-weekly map or Queue.
+weekly map or Queue; Queue's peer connections link reveals Peer connections.
 
 ## Library folders
 
@@ -443,9 +445,11 @@ less-used features. Startup behavior, bringing Add to the front, queue position,
 folder layout, incomplete filename suffixes, duplicate handling, seeding limits (including inactivity), watched
 folders, and title-bar speeds are ordinary preferences. Download locations,
 confirmation restores, notifications, sleep prevention, VPN adapter and proxy
-setup, Library information, scheduling, and subtitle setup also remain visible.
+setup, Library information, scheduling, subtitle setup and connection caps also
+remain visible, because the connection cap decides how fast the running torrents
+download together.
 Advanced reveals listening port and router mapping, peer protocols and discovery,
-connection caps and attempt rate, slow-torrent thresholds, bandwidth accounting,
+connection attempt rate, slow-torrent thresholds, bandwidth accounting,
 allocation, exclusion patterns, and
 storage, checking, refresh, and history tuning. Use this copy is ordinary when
 another TinyTorrent copy owns startup, because otherwise the visible switch
@@ -582,7 +586,7 @@ Each period has days, start/end times, and a choice of alternative limits
 or pause, edited with native checkboxes, TimePicker controls, and a ComboBox.
 Standard limits apply outside periods; pause takes precedence on overlap. Overnight
 periods end on the following day. Weekly schedule is not chosen by default; the
-schedule repeats in local time. Its engine owner preserves stopped torrents and manual
+schedule repeats in local time. Its engine owner preserves torrents paused individually and manual
 Pause all, so a scheduled boundary cannot undo the person's explicit pause.
 
 ## Windows integration

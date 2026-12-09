@@ -237,6 +237,11 @@ public sealed partial class Editor : INotifyPropertyChanged
             ? Strings.NoValue
             : string.Join(" · ", QueueDownloads, QueueSeeds, QueueTotal);
 
+    // The running torrents share the connection limit, so Queue's own summary
+    // names it beside the counts.
+    public string QueueSectionSummary =>
+        QueueSummary + " · " + QueueCount(ConnectionLimit, "queue_connection");
+
     private string QueueCount(Setting setting, string key) =>
         setting.ConfirmedNumber switch
         {

@@ -85,7 +85,7 @@ window:
   torrent and Retry; with several it counts them, gives the reason they share,
   if any, and offers Retry, and selecting it opens the window, which lists
   them. Show torrent opens or raises the product window and selects that
-  torrent. Retry keeps each torrent's Start, Stop or Force choice. Torrents
+  torrent. Retry keeps each torrent's Resume, Pause or Force start choice. Torrents
   that wait for a drive or share to answer get one notice per drive root or
   UNC share, even across different folders and bursts. A folder that links
   elsewhere counts under the root or share that

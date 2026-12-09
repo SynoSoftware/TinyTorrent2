@@ -1145,10 +1145,10 @@
                     <controls:SettingsSection
                       x:Name="QueueSection"
                       Header="{x:Bind Model.Text.Get('settings', 'queue'), Mode=OneWay}"
-                      Summary="{x:Bind Model.QueueSummary, Mode=OneWay}"
+                      Summary="{x:Bind Model.QueueSectionSummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.ListOrdered}"
                     >
-                      <StackPanel>
+                      <StackPanel x:Name="QueueRows">
                         <TextBlock
                           Margin="0,16,0,4"
                           Text="{x:Bind Model.Text.Get('settings', 'queue_hint'), Mode=OneWay}"
@@ -1647,7 +1647,6 @@
                       Header="{x:Bind Model.Text.Get('settings', 'connections'), Mode=OneWay}"
                       Summary="{x:Bind Model.PeersSummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.Network}"
-                      IsAdvanced="True"
                     >
                       <StackPanel>
                         <TextBlock

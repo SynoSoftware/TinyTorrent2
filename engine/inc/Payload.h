@@ -159,6 +159,11 @@ std::expected<Reconciled, Failure> Reconcile(Pieces const& pieces, std::vector<F
 // deleted. Once `stop` is requested, it deletes no further file.
 void Delete(std::vector<std::filesystem::path> const& files, std::stop_token stop = {});
 
+// `path` in the form every Windows file call takes: Windows takes a path
+// longer than MAX_PATH only with the \\?\ prefix, and libtorrent creates such
+// paths, on drives and on shares. `path` is full and normalized.
+std::wstring Extended(std::filesystem::path const& path);
+
 // The name of the copy to `destination` while `Move` writes it. A file with
 // this name is a copy that a move left unfinished, which a later move
 // continues; see `Move`.

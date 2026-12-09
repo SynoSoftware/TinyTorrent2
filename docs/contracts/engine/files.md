@@ -81,6 +81,37 @@ Windows then cancels that file and every file after it and leaves them where
 they were, so Exit stops a recycle between files as it stops a permanent
 deletion.
 
+A Recycle Bin deletion removes exactly what the person was told goes to the
+Recycle Bin. Windows destroys a file that the Recycle Bin cannot take, after a
+question that `FOF_NOCONFIRMATION` answers yes for the person, and reports
+success. So the Recycle Bin mode sorts the files first, by `RecycleBin`'s
+rule: a file goes to the Recycle Bin only when the volume that its folder
+really is on, through any link, is local, has a Recycle Bin that is not turned
+off, and the file is not larger than that bin. A network folder, a volume
+without a Recycle Bin, such as a USB stick, a bin turned off by policy, and a
+failed query count as no Recycle Bin.
+[libtorrent and Windows dependencies](libtorrent.md#windows-file-calls) lists
+the settings the rule reads. In the `Recycle` mode the other files stay on
+disk, and the deletion fails with `unrecyclable_kept` after it recycled the
+rest, because the person was told those files go to the Recycle Bin and
+must learn that they stayed. In the `RecycleOrPermanent` mode,
+which the window sends only after its dialog told the person how much is
+deleted permanently, they take `Payload::Delete`, also after a recycle fails.
+The command and its saved task carry the mode. A task saved by an earlier
+version has the plain Recycle mode, so it keeps them. The sort reads each file
+once, as the recycle read it before, and each folder's Recycle Bin once, so a
+deletion does no more disk work than before. The .torrent files get the same
+sort.
+`deletion_preview` answers the dialog from memory: each root's lookup worker
+reads the Recycle Bin of the root with each lookup there, and the downloaded
+files that the torrents download count by their sizes in the torrents'
+metadata. A file downloaded and then skipped is deleted but not counted,
+because counting it needs each torrent's pieces from libtorrent's thread; the
+`Recycle` mode reports it if it stays. The deletion reads the Recycle Bin
+again where it deletes, so a setting changed in the minute since the last
+lookup, or a volume mounted in a folder without a drive letter, decides
+there and not in the dialog.
+
 A move takes only the torrent's own files: other files in its folder, such as
 added subtitles, stay where they are, and only folders left empty are removed.
 Move and Set download folder ask the engine to check the destination before
@@ -109,13 +140,13 @@ destination still refuses files claimed by torrents outside the operation.
 The engine moves the files itself, because libtorrent's
 [`move_storage`](https://github.com/arvidn/libtorrent/blob/v2.1.2/include/libtorrent/torrent_handle.hpp)
 reports no bytes, so the row could show no percentage. Afterwards
-`move_storage` with `reset_save_path_unchecked` makes libtorrent take the new
-folder without checking the files there. A torrent with a skipped file uses
-`dont_replace` instead: libtorrent keeps a part file for the pieces of skipped
-files, and only that mode moves it. That mode also checks every file it finds
-at the destination, which after the engine's move is every file. The engine
-cannot move the part file itself, because libtorrent keeps the part file's
-folder in memory. A move never replaces a file, so a file
+`move_storage` with the fork's `reset_save_path_with_partfile` makes libtorrent
+take the new folder without checking the files there, and move its part file
+for the pieces of skipped files. The engine cannot move the part file itself,
+because libtorrent keeps the part file's folder in memory. Upstream's modes
+either leave the part file behind (`reset_save_path_unchecked`) or check every
+file they find at the destination (`dont_replace`), which after the engine's
+move is every file. A move never replaces a file, so a file
 that another program creates at the destination during the move fails that
 torrent's move.
 
@@ -223,7 +254,7 @@ waiting member that shares a file with a failed member fails with it and
 reports the same problem, because moving it would take that file from the
 failed member's folder.
 
-The person's Start, Stop, Retry and Verify clear a move problem that left no
+The person's Resume, Pause, Retry and Verify clear a move problem that left no
 marker, because the torrent's files are where they were and the person has
 answered it. A move problem with a marker stays, because the files can be in
 two folders. Other commands, such as a speed limit or the queue order, keep the
@@ -272,8 +303,9 @@ pieces remain missing and resume downloading at the destination. So a person who
 files or whose drive letter changed needs only to choose their folder, and
 pieces that do not match are downloaded again over those files. The files a
 move places itself hold the pieces the torrent already verified, so checking
-them again would only make the person wait. A torrent with a skipped file is
-still checked, because only that check moves libtorrent's part file.
+them again would only make the person wait. That holds for a torrent with a
+skipped file too, because the fork's move mode moves libtorrent's part file
+without a check.
 
 Moves that share no drive run at the same time, each with its own copy worker,
 and [drive turns](#drive-turns) decide when each one starts. Renames of
@@ -537,8 +569,8 @@ Abandon drops the work:
 - A move to the final folder that had not started clears the final folder, so
   it does not start again when the download finishes. The asked work holds
   the torrent until that change is saved.
-- A check leaves its torrent stopped with its check pending: the torrent
-  checks its files once the person starts it.
+- A check leaves its torrent paused with its check pending: the torrent
+  checks its files once the person resumes it.
 - A deletion leaves its remaining files on disk.
 - A move cut after its new folder was saved, while its old files were deleted,
   is complete at its destination. Abandon leaves the old files there, and
@@ -579,7 +611,7 @@ none goes first.
 - Pause all stops every check, and their drives are free while it lasts. Each
   check keeps its place: after Pause all, a check that ran continues first, or
   waits in its place for a move that started on its drive meanwhile. A
-  person's Stop and then Start puts a check at the back.
+  person's Pause and then Resume puts a check at the back.
 - A running job whose progress does not change for 2 minutes gives up with
   `drive_stalled`. A stalled check pauses and releases its storage; once its
   reads return and its location answers, the engine reloads it from its resume
@@ -616,7 +648,7 @@ inside a Windows call keeps its drive until Windows returns. While a move or
 give-back waits for a drive or share that does not answer, it keeps only that
 root's drives, because it touches no other drive until its call returns, so
 checks and moves on its other drives run meanwhile. A check that
-stops, by Stop, Pause all or the drive rule, keeps its drive until libtorrent
+stops, by Pause, Pause all or the drive rule, keeps its drive until libtorrent
 reports that it has no read left (`torrent_paused_alert`).
 
 libtorrent hashes the checks of each drive letter or server on threads of
@@ -792,7 +824,10 @@ on a worker of its own for that drive, so an absent share holds only the jobs
 of that share and an addition never waits behind another torrent's work.
 An addition chooses its names once, before libtorrent adds it, because
 choosing them after would wait for its file check, which runs behind the other
-torrents' disk work on that drive. Deletions, moves and give-backs run on
+torrents' disk work on that drive. A magnet chooses its names when its
+metadata arrives, on the same addition worker. None of its files holds data
+then, so its names need no look, no release of its files and no check after
+its renames. Deletions, moves and give-backs run on
 workers of their own, so no preparation waits behind them. An addition
 whose folder does not answer joins the list with its names unprepared and
 waits in the same way, and so does an addition whose names, new folder or
@@ -836,6 +871,10 @@ choice, so changing the default does not rename an existing library.
   otherwise wait with it.
 - libtorrent saves the current names in the resume data, so they survive a
   restart.
+- A rename of name preparation moves data that libtorrent counted under the
+  old name, so the torrent's files are checked again. The engine saves that
+  check with the torrent's facts before it renames, as a move does, so a
+  restart before the check ends checks the files at the next start.
 - After a lost rename result, release that storage on its drive's worker and
   read its current name mapping. Advance only when that observation proves the
   target name; otherwise retry the mapping change. A failed observation keeps

@@ -478,6 +478,14 @@ public sealed partial class SettingsPage : UserControl
             IntegrationContent.Content = _integration = new WindowsIntegration(Model);
         else if (_category == AppearanceCategory)
             ThemeContent.Content = _themes = new ThemePicker(Model);
+        else if (_category == TransfersCategory)
+            AddLink(
+                QueueRows,
+                "connections",
+                () => Model.PeersSummary,
+                new(SettingsCategory.Network, "peer_connections"),
+                ""
+            );
         else if (_category == LimitsCategory)
         {
             _speedLimits = new SpeedLimits(Main);

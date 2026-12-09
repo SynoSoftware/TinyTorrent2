@@ -136,6 +136,8 @@
     "download_path_invalid": "La ruta de descarga no es válida.",
     "download_path_unavailable": "La unidad o el recurso de red no responde.",
     "disk_full": "No queda espacio libre en la unidad de destino.",
+    "recycle_failed": "Windows no terminó de mover los archivos a la Papelera de reciclaje. Comprueba los archivos restantes en la carpeta de descargas.",
+    "unrecyclable_kept": "Algunos archivos no pueden ir a la Papelera de reciclaje, así que se conservaron en la carpeta de descargas.",
     "storage_failed": "No se pudo leer o guardar el estado de las descargas. Comprueba la carpeta de datos del motor y vuelve a intentarlo.",
     "storage_overloaded": "TinyTorrent está guardando el estado de las descargas. Vuelve a intentarlo en unos instantes.",
     "overloaded": "TinyTorrent está ocupado. Vuelve a intentarlo en unos instantes.",

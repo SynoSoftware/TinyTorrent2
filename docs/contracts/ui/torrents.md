@@ -53,7 +53,7 @@ Queue menu and keyboard actions use the same engine operation as dragging.
 
 ### Commands
 
-Torrent commands are Stop, Start, Force start, Open, Open folder, Copy magnet
+Torrent commands are Pause, Resume, Force start, Open, Open folder, Copy magnet
 link, Copy info hash, Move files, Verify, and Remove. Download in
 sequential order and Download first and last pieces first are menu choices
 beside them. An item is checked when every selected torrent
@@ -81,7 +81,7 @@ the native picker, and Add magnet
 link opens a field for the link even when the Add dialog is turned off; the
 source then follows the magnet dialog preference. Pause all and Resume all
 are in the window and the tray, and keep each torrent's own
-[stopped or running state](../engine.md#state-and-work). Exit is in the window as
+[paused or running state](../engine.md#state-and-work). Exit is in the window as
 well as the tray.
 
 ### Torrent speed limits
@@ -127,14 +127,51 @@ with nothing ticked, that no files are deleted and the torrents leave only
 TinyTorrent, because people read Remove as deleting files; otherwise what goes
 to the Recycle Bin, or what is deleted permanently. When other torrents use some
 of the files, the line says those are kept and gives no size, because the engine
-keeps them and the total would overstate what goes. Only a permanent deletion
-takes the caution icon, because the Recycle Bin can restore the rest. Only Remove
+keeps them and the total would overstate what goes. A permanent deletion
+takes the caution icon, because the Recycle Bin can restore the rest. The icon
+and the text stay grey when the result is what the key asked for, as with
+Shift; colour marks only a result the key did not ask for, below.
+
+Some files cannot go to the Recycle Bin: files on a drive without one, such as
+a network share or a USB drive, on a drive whose Recycle Bin is turned off, or
+larger than it allows. As in File Explorer, Delete deletes them permanently,
+and the line says so before Remove is clicked, because the person pressed
+Delete expecting the Recycle Bin. In Recycle Bin mode Remove asks the engine
+once where the downloaded files go (`deletion_preview`), before it removes the
+torrents or opens the dialog, and never again while the dialog is open. Files
+on a drive that does not answer count as files that cannot be recycled, so the
+line never promises a Recycle Bin that may be missing. Without an answer the
+person cannot be told, so the engine keeps such files, and the window then
+reports that they were kept, with the folder.
+
+The line states the permanent part first and what goes to the Recycle Bin
+second, each as a short sentence that starts with its verb and size, so the
+person can scan it: "Permanently deletes 4.4 GB. Moves 1.6 GB to the Recycle
+Bin.", or "Permanently deletes 6 GB. Moves the torrent file to the Recycle
+Bin." when only the .torrent file can be recycled. The engine's sizes leave out
+the files other torrents use. The permanent sentence takes the caution colour
+at the opacity of the grey text beside it, and its icon the full caution
+colour. Elsewhere only an icon carries a status colour; this text does too
+because it warns of a result the person did not ask for.
+
+The files check box always gives the size of all the downloaded files, because
+it names the files; a size of only the recyclable part would read "Delete files
+(0 B)" for files on a network share. It reads "Permanently delete files" when
+every downloaded file goes permanently: with Shift, or with Delete when none
+can go to the Recycle Bin. The key and the engine's answer decide the label,
+not the check box, so it does not change under a click. A .torrent file that
+cannot be recycled follows the downloaded files: it is deleted permanently
+only when they are.
+
+Only Remove
 saves the check boxes for the next removal. Add, Remove torrents, the
 window's Exit confirmation and the [unfinished tasks](#unfinished-tasks) question
 use the shared dialog footer's Don't show this
 dialog again checkbox; only submitting saves that preference. Delete and
 Shift+Delete then remove directly with the saved check boxes, and a refused
-operation opens the dialog with its error.
+operation opens the dialog with its error. The dialog still opens when
+Delete would delete files permanently, as File Explorer asks, because the
+person would otherwise never see the warning.
 Settings can restore confirmation. The dialog's default,
 focus and buttons follow the ruling in [Buttons](../ui.md#buttons).
 After confirmation closes, focus returns to the table's row surface before removal, without
@@ -828,7 +865,7 @@ finish.
   that its row showed and closes at once. The engine looks before it applies
   the answer, so a file that is back is used and not downloaded twice.
   Redownload gives the files back the priority the person gave them, and a
-  stopped torrent stays stopped. Skip makes them ordinary skipped files.
+  paused torrent stays paused. Skip makes them ordinary skipped files.
 - **Files tab:** a missing file shows as Missing, and checking it there is
   Redownload for that file.
 - **Keyboard:** Tab reaches the check boxes and the three buttons, Space checks

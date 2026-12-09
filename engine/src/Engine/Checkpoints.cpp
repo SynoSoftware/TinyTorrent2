@@ -167,8 +167,10 @@ void Engine::State::SaveCheckpoint(Torrent& torrent, lt::add_torrent_params para
                     return;
                 }
                 auto& torrent = found->second;
+                // A check that has not started yet proves nothing, though libtorrent still counts every piece.
                 if (torrent.handle != handle || torrent.generation != generation || torrent.pendingCheckpoint ||
-                    !torrent.facts.verifyFiles || torrent.namePhase != NamePhase::Ready || torrent.PathWork() ||
+                    !torrent.facts.verifyFiles || torrent.needsRecheck || torrent.namePhase != NamePhase::Ready ||
+                    torrent.PathWork() ||
                     torrent.facts.marker || !SameFolder(path, torrent.facts.savePath))
                 {
                     FinishCheckpoint(torrent);

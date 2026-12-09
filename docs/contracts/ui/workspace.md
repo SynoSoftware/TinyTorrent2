@@ -191,7 +191,7 @@ window restored to its saved size keeps the same minimum.
 Native dragging, resizing, caption semantics and DPI behavior remain.
 Add torrent file opens the native picker first; cancelling returns to the table
 without a draft. The selected source then opens the Add dialog for destination,
-Don't start and Add/Cancel, because choosing Add explicitly asks for that workflow.
+Start paused and Add/Cancel, because choosing Add explicitly asks for that workflow.
 
 The torrent table is the primary workspace, with an optional inspector and
 focused Add and Settings tasks. Outside Library, the caption contains native
@@ -249,15 +249,16 @@ Each caller supplies its header, navigation, actions and body content, so changi
 chrome changes both surfaces together. Titles share `TinyTorrentGroupTitleTextStyle`.
 
 The Filters toggle opens a collapsible native pane with All, Downloading,
-Seeding, Stopped, Queued and Errors choices and live counts. Each choice has one
+Seeding, Paused, Queued and Errors choices and live counts. Each choice has one
 monochrome Inline Segoe icon; its label and count retain native row alignment.
 Closing the drawer
 keeps the chosen criteria, identified by the status label.
 Escape closes the drawer when focus is inside it. Clear filters lives inside
 the drawer and calls the existing filter owner. Downloading includes metadata
-acquisition and Seeding includes completed torrents. Stopped holds only
-torrents with the Stopped status, because a torrent that a session pause holds
-starts again by itself. Queued also includes Waiting to check and Waiting to
+acquisition and Seeding includes completed torrents. Paused holds the
+torrents with the Paused or Stopped status, which wait for the person's Resume,
+and leaves out All paused, because a torrent that a session pause holds starts
+again by itself. Queued also includes Waiting to check and Waiting to
 move, because those torrents wait for their turn too. One shared owner keeps pane visibility and its expanded or compact
 presentation in both modes. Hiding preserves that presentation for the next show.
 Close hides the pane completely and unchecks View > Filters. Minimize uses the
@@ -337,7 +338,7 @@ applies on a page is hidden there, and one that is only unavailable for the
 moment is disabled, as Microsoft's command guidance says. So no button acts on
 another page's hidden selection, and none stays disabled for good. On
 Torrents, the groups follow a torrent's life, and the most used commands come
-first: Start and Stop; Open folder and Properties; Verify;
+first: Resume and Pause; Open folder and Properties; Verify;
 Remove. Remove is a group of its own at the end of the selection commands, so
 the destructive command sits apart from the frequent ones. Library shows Open,
 Open folder and Properties. These use the same commands and Segoe icons as the
@@ -370,8 +371,8 @@ An empty list says how to add a torrent.
 
 Shortcuts follow Windows conventions, so people keep the habits they use in
 other Windows applications. TinyTorrent has no Print or Save command, and
-Library's Refresh uses F5, so Ctrl+P, Ctrl+S, and Ctrl+R are free for Stop,
-Start and Verify. Torrent
+Library's Refresh uses F5, so Ctrl+P, Ctrl+S, and Ctrl+R are free for Pause,
+Resume and Verify. Torrent
 shortcuts act while the table, selection toolbar or inspector has focus; an
 editor keeps its own keys.
 
@@ -383,8 +384,8 @@ editor keeps its own keys.
 | Ctrl+K, Ctrl+F, Ctrl+E | Focus global search outside Library, or the Library filter |
 | Ctrl+A | Select all torrents |
 | Enter | Show and expand the inspector for the selected torrent or Library file, as double-click does |
-| Ctrl+S | Start |
-| Ctrl+P | Stop |
+| Ctrl+S | Resume |
+| Ctrl+P | Pause |
 | Ctrl+Alt+S | Force start |
 | Ctrl+M | Connections map for the selected transfers |
 | Ctrl+Shift+M | Connections map for all transfers |

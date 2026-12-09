@@ -467,7 +467,10 @@ Popup::Content Toasts::Message(Toast const& toast) const
             {
                 problem += L"\n";
             }
-            problem += Wide(toast.detail);
+            // A deletion's own failures, such as recycle_failed, come as an
+            // error code; Windows' failures as its message.
+            auto known = toast.kind == ToastKind::DeleteFailed ? strings_.Find("error", toast.detail) : std::nullopt;
+            problem += known.value_or(Wide(toast.detail));
         }
         if (!problem.empty())
         {

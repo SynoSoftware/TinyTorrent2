@@ -7,7 +7,7 @@ here so moving a topic does not require renaming its links.
 | Order | Document | Authority |
 | --- | --- | --- |
 | 1 | [Architecture](contracts/architecture.md) | Product scope, process responsibilities, projects and source layout, dependencies, and installation. |
-| 2 | [Engine](contracts/engine.md) | Shared state and persistence rules, with conditional references for addition, files and recovery, lifetime, settings and notifications. |
+| 2 | [Engine](contracts/engine.md) | Shared state and persistence rules, with conditional references for addition, files and recovery, lifetime, settings, notifications, and the libtorrent and Windows behavior the engine relies on. |
 | 3 | [Pipe API](contracts/pipe-api.md) | Local communication, snapshots, and connection outcomes. |
 | 4 | [Localisation](contracts/localisation.md) | Text sources, language selection, live updates, and formatting. |
 | 5 | [UI](contracts/ui.md) | Shared UI policy and conditional references for workspace, Settings, torrent interaction and feedback. |

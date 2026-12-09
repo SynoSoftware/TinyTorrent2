@@ -5,11 +5,12 @@ This document owns torrent operations, persistence, activation, and lifetime.
 [Pipe API](pipe-api.md) owns their transport representation.
 
 Dependency selection follows [the architecture](architecture.md#dependencies-and-cost).
-The version-specific source evidence below was reviewed against
-[libtorrent 2.1.2](https://github.com/arvidn/libtorrent/releases/tag/v2.1.2), the
-latest stable release checked on 2026-10-03. This is an evidence baseline, not a
-requirement to retain that version when a newer stable release is available.
-Revalidate the referenced behavior against the release selected for the build.
+[libtorrent and Windows dependencies](engine/libtorrent.md) lists each library
+and platform behavior the engine relies on, and the pinned commit it was checked
+against. At every pin change, recheck every entry there, because a changed
+library behavior breaks the engine without a compile error. Links to a libtorrent
+release in these references show where a behavior was first read; that list
+states whether it still holds.
 
 ## Read for the change
 
@@ -24,6 +25,7 @@ hide the safety and recovery rules the change needs.
 | Startup, activation, tray, Windows registration, Close, Exit or crash reporting | [Lifetime](engine/lifetime.md) |
 | Network route, speed limits, schedule, connection measurement or libtorrent tuning | [Settings](engine/settings.md) |
 | Notifications or idle-sleep prevention | [Notifications and sleep](engine/notifications.md) |
+| libtorrent pin, fork, or a new libtorrent or Windows file API call | [libtorrent and Windows dependencies](engine/libtorrent.md) |
 
 These references are parts of this contract, with the same authority.
 
@@ -87,6 +89,13 @@ or paused state, so Resume all does not start torrents the person paused one by
 one. The session pause is saved and survives a restart. While all are paused, a
 torrent's own Resume takes effect at Resume all, and the window and the tray say
 All paused, so the person sees why nothing moves.
+
+A torrent that the person paused, or that a seeding limit ended, has the status
+`paused` before its [completion](../../CONTEXT.md) and `stopped` after it, so
+the person tells a download that still waits from a finished torrent that does
+nothing. While libtorrent still checks the resume file, it reports no torrent
+finished, so the saved pieces decide meanwhile; otherwise every stopped torrent
+would show Paused for a moment at each start.
 
 Callbacks and worker completions wake the owner through an engine-owned window.
 Create that window before producers start and retain it until they have stopped.
@@ -190,6 +199,9 @@ Each torrent has one checkpoint write in flight. If newer resume data arrives
 during it, retain the newest result and write it next. Generating resume data
 clears libtorrent's dirty flags, so requesting it again cannot replace retaining
 that result. The torrent stays checkpointing until these writes have settled.
+A checkpoint clears the saved check of a move or a rename only after that
+check has started: while it waits for its turn or a reload, libtorrent still
+counts every piece, which proves nothing.
 When a checkpoint can clear post-move verification, it also owns the worker
 observation and the marker commit. A queued successor takes over before that
 decision. If one arrives during a successful marker commit, keep the proved
@@ -417,10 +429,10 @@ the location on its volume's worker once a second, sharing availability checks
 between torrents on the same UNC share, or in the same local folder. When it answers, the engine clears the disk error
 and upload mode, and the torrent runs by its current intent, including forced
 downloads. This also reconnects seed peers with fresh piece availability and
-reopens invalidated network file handles. Stop, Pause all, schedules and
-adapter restrictions still apply. A stopped torrent, or one under Pause all,
+reopens invalidated network file handles. Pause, Pause all, schedules and
+adapter restrictions still apply. A paused or stopped torrent, or one under Pause all,
 recovers as well, so it shows its saved progress instead of the error, and
-stays stopped. When the location answers but a file that the torrent downloads
+keeps its intent. When the location answers but a file that the torrent downloads
 and that held downloaded data is gone or shorter than that data, as when it was
 deleted while its share was away, the engine asks the location again in the
 same job, and reloads the torrent from its resume data without the pieces of
@@ -451,16 +463,16 @@ answers. A stop keeps the error that caused it, also an error that only a
 stalled check or a rename on a share that did not answer reported, so the row
 and Retry stay until the stop ends.
 
-A location that stops answering, also while the torrent is stopped, makes the
+A location that stops answering, also while the torrent is paused or stopped, makes the
 next resume automatic again, and the torrent waits for its location instead of
 the person. The stop ends when the torrent gets further, when the person's
-Retry, Start, Force or Verify answers it, when other work clears its cause,
+Retry, Resume, Force or Verify answers it, when other work clears its cause,
 such as names that are chosen at last, when a move gives the torrent a new
 folder, and when the torrent is removed. Only the person's commands answer a
 stop: the engine's own work, such as a seed limit's stop or the verification of
 finished downloads, leaves it as it is. Each answer acts on every listed
 torrent it can and refuses only the others, so one torrent never blocks the
-rest. Retry, Start and Force cannot act on an alias conflict while another
+rest. Retry, Resume and Force cannot act on an alias conflict while another
 listed torrent still holds the other identity, because the conflict comes
 straight back; Verify cannot act without metadata. One rule per answer
 decides this, and the row offers Retry, the stopped notice counts the torrent,
@@ -470,7 +482,7 @@ folder that left the files complete where they were follows the same rule:
 it waits until the check finds the final folder answering and usable, with the room that the
 move's copies need by the move's own rule, runs once more, and then waits for
 Retry. A move the person asks for ends that wait, also one that waits for its
-turn, and so does the person's Stop. Both minute checks run when the torrent
+turn, and so does the person's Pause. Both minute checks run when the torrent
 has both stops, and the check of the torrent's own folder never waits for the
 check of a final folder that does not answer. Pending Verify waits for a
 release or reload that uses the files, and for libtorrent's check of resume
@@ -538,6 +550,11 @@ priority. The reload saves the question before it drops pieces, once for every
 torrent of an engine turn, and a save that fails is a failed reload. A
 checkpoint leaves out a lost file's pieces only when the saved facts skip the
 file, so a crash before that save finds the file lost again at the next start.
+A skipped file that exists must also hold its part of the pieces it shares
+with its neighbours, because libtorrent then reads that part from the file
+instead of the part file. When it is too short, it is lost like any skipped
+file: it joins no question, and the reload drops those pieces, which download
+again, so the torrent does not stop at the next read of them.
 A torrent is done when libtorrent calls it finished and it has no question:
 the final move, the Completed status and toast, the check of a finished
 download and the row's `complete` read that, so a finished torrent with a
@@ -578,7 +595,7 @@ file. Checking such a file in Files is Redownload for that file. The started
 torrents whose question waits for the person once a search settled it form one
 condition, which waits two minutes as every condition does; a later search of
 the same question, as a look asks for, and an answer for some of its files
-keep the notice, and a stopped torrent counts when it starts. The window's
+keep the notice, and a paused torrent counts when it resumes. The window's
 look request runs a look and a search for its torrents, and its reply names
 the folder each one's files moved to. A payload that moved on its drive is
 named as soon as its files' IDs find it, because Open waits only briefly and

@@ -543,14 +543,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             () => Act("retry", [.. Torrents.Where(torrent => torrent.CanRetry)]),
             () => CanEdit
         );
-        // The bar counts only started torrents; a stopped one keeps its
+        // The bar counts only started torrents; a paused one keeps its
         // question on its row. As with RetryAll, the bar shows only while the
         // engine reports such torrents, so Review reads no row to enable
         // itself.
         ReviewStarted = new RelayCommand(
             () =>
             {
-                RequestMissing([.. Torrents.Where(torrent => !torrent.IsStopped)]);
+                RequestMissing([.. Torrents.Where(torrent => !torrent.WaitsForResume)]);
                 return Task.CompletedTask;
             },
             () => CanEdit
@@ -1223,7 +1223,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // Runs again the torrents among these that the engine could not recover
-    // by itself: a stopped torrent under its own Start, Stop or Force choice,
+    // by itself: a stopped torrent under its own Resume, Pause or Force start choice,
     // or a failed move.
     internal Task SendRetry(IEnumerable<Torrent> torrents)
     {

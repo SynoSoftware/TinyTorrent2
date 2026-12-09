@@ -27,6 +27,7 @@ enum class Command
     Retry,
     Remove,
     FileScope,
+    DeletionPreview,
     CheckDestination,
     Move,
     Redownload,
@@ -608,7 +609,11 @@ enum class Status
 {
     Moving,
     Error,
+    // The person paused the torrent before it finished.
     Paused,
+    // The person paused the torrent, or a seeding limit ended it, after it
+    // finished.
+    Stopped,
     // The torrent would transfer, but a session pause holds every torrent.
     AllPaused,
     Checking,
@@ -707,10 +712,15 @@ enum class DuplicatePolicy
     Merge
 };
 
+// Saved tasks store the value as a number, so a new value goes last.
 enum class DeletionMode
 {
+    // To the Recycle Bin; a file that its Recycle Bin cannot take stays.
     Recycle,
-    Permanent
+    Permanent,
+    // To the Recycle Bin; a file that its Recycle Bin cannot take is deleted
+    // permanently.
+    RecycleOrPermanent
 };
 
 enum class SeedRule

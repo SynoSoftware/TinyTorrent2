@@ -59,6 +59,13 @@
             Color="{ThemeResource SystemAccentColorDark1}"
             Opacity="0.16"
           />
+          <!-- The caution colour at the opacity of TextFillColorSecondary,
+               so warning text is as dim as the grey text beside it. -->
+          <SolidColorBrush
+            x:Key="TinyTorrentCautionTextBrush"
+            Color="{ThemeResource SystemFillColorCaution}"
+            Opacity="0.62"
+          />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <StaticResource
@@ -111,6 +118,11 @@
             x:Key="TinyTorrentAlternativeBrush"
             Color="{ThemeResource SystemAccentColorLight2}"
             Opacity="0.2"
+          />
+          <SolidColorBrush
+            x:Key="TinyTorrentCautionTextBrush"
+            Color="{ThemeResource SystemFillColorCaution}"
+            Opacity="0.77"
           />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
@@ -170,6 +182,10 @@
           <SolidColorBrush
             x:Key="TinyTorrentAlternativeBrush"
             Color="{ThemeResource SystemColorWindowColor}"
+          />
+          <StaticResource
+            x:Key="TinyTorrentCautionTextBrush"
+            ResourceKey="SystemColorWindowTextColorBrush"
           />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>

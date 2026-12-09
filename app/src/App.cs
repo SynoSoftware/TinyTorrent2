@@ -14,8 +14,10 @@ public partial class App : Application
 {
     static App()
     {
+        // SEM_FAILCRITICALERRORS returns an error instead of asking for a disk,
+        // so an empty card reader cannot open "No disk" dialogs.
         // SEM_NOGPFAULTERRORBOX prevents Windows Error Reporting on a crash.
-        SetErrorMode(GetErrorMode() | 0x0002);
+        SetErrorMode(GetErrorMode() | 0x0001 | 0x0002);
     }
 
     // The product's GitHub repository, as its owner and name, and its page.

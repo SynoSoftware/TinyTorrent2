@@ -343,7 +343,7 @@ Label wording and icon use follow
   and, where it shows one, the same Segoe icon in the toolbar, the context menu,
   and dialogs. Menus use the [torrent command names](ui/torrents.md#commands),
   and a button uses its one word, with the full name in the tooltip. A
-  person who learns Stop once recognizes it everywhere, while two names for one
+  person who learns Pause once recognizes it everywhere, while two names for one
   act read as two acts.
 - **The accent marks the default button.** The platform's accent style goes on a
   surface's default button, the one Enter runs, and every other button keeps the

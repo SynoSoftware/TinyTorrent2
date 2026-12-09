@@ -348,8 +348,29 @@ execute.
 If physical names are still being observed, the reply describes the known
 scope and `kept_files` is null. Unknown names cannot authorize payload deletion.
 
+`deletion_preview` reads `torrent_ids` and tells the delete dialog what a
+Recycle Bin deletion would do with each of the torrents' downloaded files, as
+`delete_files` deletes them, by the
+[Recycle Bin rule](engine/files.md#removal-and-moves). It changes nothing and
+answers from memory, after the changes queued before it, without waiting on
+any drive. Its reply carries `recycle`, `permanent` and `unknown`, each
+`{files, bytes}`: the files the deletion would send to the Recycle Bin, those
+that cannot be recycled because their drive has no Recycle Bin or they are
+larger than it, which `recycle` keeps and `recycle_or_permanent` deletes
+permanently, and those on a root whose Recycle Bin is not known yet,
+because its lookup has not returned or the root does not answer; the deletion
+decides those when the root answers. The counts leave out files that the
+deletion keeps because torrents outside the command use them, but while
+physical names are still being observed they can include such files. They
+come from the torrents' metadata and count only the files the torrents
+download, as a torrent's `size` does, so a file downloaded and then skipped is
+deleted without being counted. `torrents_without_bin` lists the listed
+torrents whose save folder's drive has no Recycle Bin, or is not known yet to
+have one, so the window deletes their subtitle files only with the files that
+cannot be recycled.
+
 `retry`, `resume`, `force` and `verify` act on every listed torrent they can.
-Retry, Start and Force refuse a torrent while another listed torrent still
+Retry, Resume and Force refuse a torrent while another listed torrent still
 holds one of its alias identities, and Verify refuses a torrent without
 metadata. The reply then is the refusal's code, `alias_conflict` or
 `metadata_unavailable`, with the refused torrents' names in `detail`; the
@@ -453,11 +474,17 @@ commands, so file-specific instructions cannot misdirect an Add or priority
 edit.
 
 `remove` and `delete_files` read `torrent_ids`, an optional `deletion`
-(`recycle`, the default, or `permanent`) and an optional `torrent_files`
-boolean. `remove` keeps the downloaded files. With `torrent_files`, both delete
-the recorded .torrent files in that mode once removal commits; a .torrent file
-that is already gone counts as deleted, and a failure is notified as a payload
-deletion failure is.
+(`recycle`, the default, `recycle_or_permanent`, or `permanent`) and an
+optional `torrent_files` boolean. `remove` keeps the downloaded files. With
+`torrent_files`, both delete the recorded .torrent files in that mode once
+removal commits; a .torrent file that is already gone counts as deleted, and a
+failure is notified as a payload deletion failure is. With `recycle`, a file
+that cannot be recycled stays on disk, by the
+[Recycle Bin rule](engine/files.md#removal-and-moves), and the deletion is
+notified as failed with the detail `unrecyclable_kept`;
+`recycle_or_permanent` deletes it permanently instead. The window
+sends `recycle_or_permanent` only after its dialog said, from
+`deletion_preview`, how much is deleted permanently.
 
 `delete_files` commits removal and replies with
 `kept_files`, or null while physical names are still being observed. Payload
@@ -576,7 +603,7 @@ torrent_ids, as above), `files` (torrent_id and offset, as
 [file pages](#file-pages) describes), `tree` and `edit` (as the
 [file browser](#file-browser) describes), `pause`, `resume`, `force`, `verify`, and
 `remove` (torrent_ids), `retry` (torrent_ids: clears each torrent's problems as
-Start does but keeps its current intent, so a stopped torrent continues and a
+Resume does but keeps its current intent, so a torrent that a fault stopped continues and a
 failed move to the final folder runs again; every `retry` also tries again
 the failed give-backs of removed torrents, and one with an empty torrent_ids
 array does only that), `queue` (torrent_ids with

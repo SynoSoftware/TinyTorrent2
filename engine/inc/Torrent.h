@@ -688,6 +688,9 @@ struct Torrent
     std::shared_future<void> released;
     std::optional<Problem> notifiedError;
     NamePhase namePhase = NamePhase::Pending;
+    // The metadata of a magnet arrived after its add and its names are not
+    // chosen yet, so none of its files holds data from this torrent.
+    bool metadataArrived = false;
     std::optional<Problem> nameError;
     // Verification and file choices that wait until the files are not busy.
     bool needsRecheck = false;
@@ -788,10 +791,12 @@ struct Torrent
     // Every hash the torrent is known by: its own and those the document saved.
     std::vector<std::string> Hashes() const;
     std::string Folder() const;
-    // Calls `visit` with the path of each file that is not padding: where
-    // libtorrent stores it, or with `logical` where the layout puts it.
-    // Nothing until its metadata, and with it its stored names, is known.
-    void VisitPaths(bool logical, std::function<void(std::string)> const& visit) const;
+    // Calls `visit` with the path of each file that is not padding, and the
+    // file's layout and index: where libtorrent stores it, or with `logical`
+    // where the layout puts it. Nothing until its metadata, and with it its
+    // stored names, is known.
+    void VisitPaths(bool logical,
+        std::function<void(std::string, lt::file_storage const&, lt::file_index_t)> const& visit) const;
     std::vector<std::filesystem::path> Paths(bool logical = false) const;
     // The folders its files can lie in: its save folder, and the destination
     // of the move its marker records.
@@ -992,11 +997,17 @@ PieceRange Pieces(lt::torrent_info const& metadata, lt::file_index_t index);
 bool Complete(lt::torrent_info const& metadata, lt::file_index_t index,
     lt::typed_bitfield<lt::piece_index_t> const& pieces);
 // The bytes the file must hold for `pieces`. A `skipped` file counts only the
-// pieces wholly inside it: libtorrent keeps a skipped file's part of a piece
-// it shares in the part file, and a piece wholly inside it was written while
-// the file was wanted, because libtorrent keeps writing to a file that exists.
+// pieces wholly inside it: while no file has its name, libtorrent keeps a
+// skipped file's part of a piece it shares in the part file, and a piece
+// wholly inside it was written while the file was wanted, because libtorrent
+// keeps writing to a file that exists.
 std::int64_t HeldData(lt::file_storage const& layout, lt::file_index_t index,
     lt::typed_bitfield<lt::piece_index_t> const& pieces, bool skipped);
+// The length the file needs so that libtorrent can read its part of every
+// piece in `pieces`: from its start to the end of the last of those pieces
+// that it shares in.
+std::int64_t HeldReach(lt::file_storage const& layout, lt::file_index_t index,
+    lt::typed_bitfield<lt::piece_index_t> const& pieces);
 // The pieces that count without a check: those whose every file that is not
 // padding is proven.
 lt::typed_bitfield<lt::piece_index_t> Counted(lt::torrent_info const& metadata,

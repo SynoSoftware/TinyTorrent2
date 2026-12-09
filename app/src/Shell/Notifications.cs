@@ -196,8 +196,8 @@ public sealed class Notifications
             string Reason()
             {
                 var reason =
-                    kind == "delete_failed" && detail == "recycle_failed"
-                        ? _text.Get("errors", "recycle_failed")
+                    kind == "delete_failed" && detail is "recycle_failed" or "unrecyclable_kept"
+                        ? _text.Get("errors", detail)
                     : kind == "error" && code != "torrent_error" ? _text.Error(error)
                     : detail.Length > 0 ? detail
                     : _text.Error(error);

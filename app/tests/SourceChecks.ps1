@@ -1572,7 +1572,7 @@ public sealed class CityFailure {
         '$path' = $caption; '$language' = 'en'; '$origin' = 'first'; '$movie' = $path
     } | Out-Null
     $deletion = Invoke-Value $subtitles 'CaptureDeletion' (,[string[]]@('first'))
-    $permanent = [Enum]::Parse($assembly.GetType('Syno.TinyTorrent.DeletionMode'), 'Permanent')
+    $permanent = [Collections.Generic.HashSet[string]]::new([string[]]@('first'))
     Invoke-Value $subtitles 'Delete' @($deletion, $permanent) | Out-Null
     Require ([IO.File]::Exists($caption)) 'A deletion ran before the refreshed source was ready.'
     Sql 'UPDATE file_reads SET collected=0;' | Out-Null

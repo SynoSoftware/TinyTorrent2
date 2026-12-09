@@ -434,13 +434,21 @@ public sealed partial class MainWindow : Window
     // at each open. The text then stays as it opened, as a Windows tooltip does. A
     // vacant cell has no row. The peers table's cells in InspectorPane do the same.
     private void OnStatusTip(FrameworkElement sender, object args) =>
-        ((ToolTip)sender).Content = (sender.DataContext as Torrent)?.StatusTip;
+        ShowRowTip((ToolTip)sender, (sender.DataContext as Torrent)?.StatusTip);
 
     private void OnAddedTip(FrameworkElement sender, object args) =>
-        ((ToolTip)sender).Content = (sender.DataContext as Torrent)?.AddedTip;
+        ShowRowTip((ToolTip)sender, (sender.DataContext as Torrent)?.AddedTip);
 
     private void OnCompletedOnTip(FrameworkElement sender, object args) =>
-        ((ToolTip)sender).Content = (sender.DataContext as Torrent)?.CompletedOnTip;
+        ShowRowTip((ToolTip)sender, (sender.DataContext as Torrent)?.CompletedOnTip);
+
+    // A row with no tooltip text still opens the tooltip, which would draw an
+    // empty box, so it draws nothing, as InspectorPane.OnPeerClientTip does.
+    private static void ShowRowTip(ToolTip tip, string? text)
+    {
+        tip.Content = text;
+        tip.Opacity = text is null ? 0 : 1;
+    }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs args)
     {

@@ -456,7 +456,7 @@ public sealed partial class MainWindow
     // the selection when it fills the menu.
     private IEnumerable<MenuEntry> Selection(bool properties, bool all = false)
     {
-        yield return Command("pause", Model.Pause, Syno.Segoe.Square);
+        yield return Command("pause", Model.Pause, Syno.Segoe.Pause);
         yield return Command("resume", Model.Resume, Syno.Segoe.Play);
         yield return Command("force", Model.Force, Syno.Segoe.Zap);
         if (all || Model.Retry.CanExecute(null))
@@ -602,6 +602,10 @@ public sealed partial class MainWindow
         {
             var draft = Model.RemovalDraft;
             draft.Begin(torrents, deletion);
+            // The answer says which files and subtitles cannot be recycled.
+            // The dialog opens with it, and opens even when it is turned off
+            // if Delete would delete files permanently, as File Explorer asks.
+            var preview = draft.LoadPreview();
             var submitted = false;
             async Task<bool> Submit()
             {
@@ -611,16 +615,19 @@ public sealed partial class MainWindow
                 submitted = await draft.Submit();
                 return submitted;
             }
-            if (
-                // CanSubmit needs the engine, which has confirmed every setting by then.
-                Model.Settings.ConfirmDelete.ConfirmedOn != true
-                && draft.CanSubmit
-                && await Submit()
-            )
+            // CanSubmit needs the engine, which has confirmed every setting by then.
+            if (Model.Settings.ConfirmDelete.ConfirmedOn != true)
             {
-                await draft.Discard();
-                return true;
+                await preview;
+                if (!draft.DeletesUnrecyclable && draft.CanSubmit && await Submit())
+                {
+                    await draft.Discard();
+                    return true;
+                }
             }
+            // Both reads wait in the engine's queue, so they run at once and
+            // the dialog waits only for the slower.
+            await Task.WhenAll(preview, draft.RefreshScope());
             var content = new FileDialog(Model, draft);
             var dialog = new Dialog
             {
@@ -634,7 +641,7 @@ public sealed partial class MainWindow
             draft.PropertyChanged += FollowChoices;
             try
             {
-                await ShowFileDialog(interaction, dialog, initialize: true, null, Submit);
+                await ShowFileDialog(interaction, dialog, initialize: false, null, Submit);
             }
             finally
             {

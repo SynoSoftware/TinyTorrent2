@@ -647,6 +647,7 @@ tt::Activity Engine::State::Activity() const
             break;
         case Status::Error:
         case Status::Paused:
+        case Status::Stopped:
         case Status::AllPaused:
         case Status::Moving:
         case Status::WaitingMove:
@@ -907,12 +908,15 @@ void Engine::State::RecordHashes(Torrent& torrent)
             }
             else
             {
+                if (outcome.error == ErrorCode::Overloaded)
+                    log.Write("busy", id, "hashes");
                 torrent.hashError = Problem::From(outcome, ProblemKind::StorageFailed);
                 FailFinalSave(outcome.detail);
             }
         });
     }))
     {
+        log.Write("busy", id, "hashes");
         torrent.hashError = Problem{ProblemKind::StorageOverloaded};
         FailFinalSave();
     }

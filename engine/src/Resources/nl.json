@@ -136,6 +136,8 @@
     "download_path_invalid": "Het downloadpad is ongeldig.",
     "download_path_unavailable": "Het station of de netwerkshare reageert niet.",
     "disk_full": "Er is geen vrije ruimte op het doelstation.",
+    "recycle_failed": "Windows heeft niet alle bestanden naar de Prullenbak verplaatst. Controleer de resterende bestanden in de downloadmap.",
+    "unrecyclable_kept": "Sommige bestanden kunnen niet naar de Prullenbak en zijn daarom bewaard in de downloadmap.",
     "storage_failed": "De opgeslagen downloadstatus kon niet worden gelezen of opgeslagen. Controleer de gegevensmap van de engine en probeer het opnieuw.",
     "storage_overloaded": "TinyTorrent is bezig de downloadstatus op te slaan. Probeer het zo opnieuw.",
     "overloaded": "TinyTorrent is bezig. Probeer het zo opnieuw.",

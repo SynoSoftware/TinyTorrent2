@@ -152,21 +152,29 @@ _Avoid_: status, when referring to the saved choice.
 **Status**: a torrent's current transfer condition, such as checking, queued,
 downloading, or seeding, taking pauses, file work, and blocking errors into account.
 
-**Stopped**: a torrent whose own intent holds it still until the person
-selects Start. Stop and Start are its commands; a seeding limit and Don't start
-in the Add dialog also stop a torrent. The protocol, saved files and code call
-this intent `paused`.
-_Avoid_: paused, for one torrent's own choice.
+**Pause** and **Resume**: the commands that halt one torrent and let it
+continue. They are the same commands whether the torrent is downloading or
+seeding.
+_Avoid_: stop, start, for these commands.
+
+**Paused**: a torrent before its completion that the person paused or added
+with Start paused. It waits with data still to download until the person
+resumes it.
+_Avoid_: stopped, for a torrent that still has data to download.
+
+**Stopped**: a torrent past its completion that the person paused or that a
+seeding limit ended. It neither downloads nor seeds until the person resumes it.
+_Avoid_: paused, for a finished torrent; stopped, for a torrent that a fault
+halted, which is an error.
 
 **Seeding limit**: a share ratio, a seeding time or an inactivity time after
-which a finished torrent is stopped. A finished torrent that the person starts
-again is exempt from the seeding limits.
+which a finished torrent is stopped. A finished torrent that the person resumes
+is exempt from the seeding limits.
 
-**Paused**: held by something outside the torrent, such as a session pause or
-a scheduled pause period. The torrent continues by itself when that hold ends.
-
-**Session pause**: a pause of transfers across all torrents that preserves each
-torrent's own intent.
+**Session pause**: a pause of transfers across all torrents, by Pause all or a
+scheduled pause period, that preserves each torrent's own intent. A torrent that
+only the session pause holds is All paused and continues by itself when the
+session pause ends.
 
 **Lost file**: a torrent's file whose verified data is gone: it is not found,
 or it is shorter than its data, while its folder answers. A drive or share that
@@ -201,7 +209,7 @@ proven.
 
 **Recovery marker**: a torrent's move destination, saved before its files move
 and cleared when its own move ends. After an interruption it keeps the torrent
-paused with Move interrupted until the move continues or the person chooses a
+from transferring, with Move interrupted, until the move continues or the person chooses a
 folder.
 
 **Session totals**: payload bytes downloaded and uploaded since TinyTorrent's
@@ -264,6 +272,10 @@ _Avoid_: deletion, when no payload files are being deleted.
 
 **File deletion**: removal of a torrent with deletion of the payload files not
 used by torrents outside the operation. Removal and deletion have separate outcomes.
+
+**Unrecyclable file**: a file that the Recycle Bin cannot take, because its
+drive has no Recycle Bin or the file is larger than the bin allows.
+_Avoid_: non-recyclable.
 
 **Move**: changing a torrent's save path by moving its files, or by using and
 verifying files already at the destination.

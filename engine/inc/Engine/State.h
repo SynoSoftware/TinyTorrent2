@@ -5,6 +5,7 @@
 #include "Engine.h"
 #include "Log.h"
 #include "Payload.h"
+#include "RecycleBin.h"
 #include "SpeedHistory.h"
 #include "Store.h"
 #include "Torrent.h"
@@ -946,6 +947,11 @@ public:
     // Kept until the engine exits, storage recovery finds the folder
     // answering again, or their lookup fails; nothing while it runs.
     std::map<std::string, std::optional<Drives>, PathLess> drives;
+    // The Recycle Bin of each root, a RootOf key, as the root's lookup worker
+    // last read it with each lookup there; nothing for a root without one. A
+    // root that is not in it is not known yet. Only deletion_preview reads it:
+    // a deletion reads the Recycle Bin again where it deletes.
+    std::map<std::string, std::optional<RecycleBin>> recycleBins;
     // Where a folder really is, as FollowLinks finds it on workers. RootOf,
     // NoticeRoot and FindDrives read it, so libtorrent's disk threads, the
     // volume workers, the gates of file work, the stalled checks, the root
@@ -1452,8 +1458,10 @@ public:
     void AddDeletion(Task::Deletion const& task);
     // Deletes the files in the mode, then the folders that leaves empty up to
     // the nearest of `roots`, even after a failure, and throws the first
-    // failure. A file that is already gone counts as deleted. Once `stop` is
-    // requested, it deletes no further file.
+    // failure. A file that its volume's Recycle Bin cannot take stays in the
+    // Recycle mode, without a failure, and is deleted permanently in the
+    // RecycleOrPermanent mode. A file that is already gone counts as deleted.
+    // Once `stop` is requested, it deletes no further file.
     static void Erase(std::vector<std::filesystem::path> const& files, DeletionMode mode,
         std::vector<std::filesystem::path> const& roots, std::stop_token stop = {});
     // Deletes the files of the deletion's part on `root`, on that root's
@@ -1461,6 +1469,9 @@ public:
     // the root.
     void Delete(std::list<Deletion>::iterator deletion, std::string const& root);
     void ReportDeletion(StorageOutcome const& outcome, std::string names, std::filesystem::path const& folder);
+    // What a Recycle Bin deletion of the downloaded files of the torrents
+    // `ids` would do with each file, from memory. The deletion_preview reply.
+    Json PreviewDeletion(std::vector<std::string> const& ids) const;
     void On(lt::torrent_deleted_alert const& alert);
     void On(lt::torrent_removed_alert const& alert);
     void On(lt::torrent_delete_failed_alert const& alert);
@@ -1545,7 +1556,7 @@ public:
     void SaveRecords(bool all);
     std::filesystem::path RecordsFile(std::string const& id) const;
     // The files that hold data: those that `pieces` say hold some, as
-    // LostData judges them, and the files of the question.
+    // HeldData counts them, and the files of the question.
     static std::set<lt::file_index_t> Holding(lt::torrent_info const& metadata,
         lt::typed_bitfield<lt::piece_index_t> const& pieces, std::vector<lt::download_priority_t> const& priorities,
         Facts::Question const& asked);
@@ -1762,6 +1773,8 @@ public:
     static bool ApplyNames(lt::torrent_handle const& handle,
         std::vector<std::pair<lt::file_index_t, std::string>> const& renames, std::set<lt::file_index_t>& pending);
     void ContinueNames();
+    // Applies the names a worker chose for a torrent still preparing them.
+    void ReceiveNames(std::string const& id, std::expected<NameChoice, StorageOutcome> choice);
     // Name preparation failed: it runs again after renameRetry, or when
     // storage recovery finds the folder answering.
     void FailNames(Torrent& torrent, StorageOutcome const& failure);

@@ -33,6 +33,7 @@ char const* ToString(Status status)
     case Status::Moving: return "moving";
     case Status::Error: return "error";
     case Status::Paused: return "paused";
+    case Status::Stopped: return "stopped";
     case Status::AllPaused: return "all_paused";
     case Status::Checking: return "checking";
     case Status::WaitingCheck: return "waiting_check";
@@ -72,7 +73,9 @@ char const* Problem::Code() const
 
 Problem Problem::From(lt::error_code const& error)
 {
-    if (error == boost::system::errc::no_such_file_or_directory)
+    // libtorrent 2.1.3 reports a piece missing from the part file with its
+    // own code, where it reported a missing file before.
+    if (error == boost::system::errc::no_such_file_or_directory || error == lt::errors::partfile_missing_piece)
         return {ProblemKind::DownloadPathMissing};
     if (error == boost::system::errc::no_space_on_device)
         return {ProblemKind::DiskFull};
@@ -351,6 +354,21 @@ std::int64_t HeldData(lt::file_storage const& layout, lt::file_index_t index,
     return covered;
 }
 
+std::int64_t HeldReach(lt::file_storage const& layout, lt::file_index_t index,
+    lt::typed_bitfield<lt::piece_index_t> const& pieces)
+{
+    auto const pieceLength = std::int64_t(layout.piece_length());
+    auto const start = layout.file_offset(index);
+    auto const end = start + layout.file_size(index);
+    for (auto piece = (end + pieceLength - 1) / pieceLength - 1; piece >= 0 && piece * pieceLength < end &&
+        (piece + 1) * pieceLength > start; --piece)
+    {
+        if (piece < pieces.size() && pieces.get_bit(lt::piece_index_t(static_cast<int>(piece))))
+            return std::min(end, (piece + 1) * pieceLength) - start;
+    }
+    return 0;
+}
+
 lt::typed_bitfield<lt::piece_index_t> Counted(lt::torrent_info const& metadata,
     std::set<lt::file_index_t> const& proven)
 {
@@ -378,7 +396,8 @@ lt::typed_bitfield<lt::piece_index_t> Counted(lt::torrent_info const& metadata,
 }
 
 
-void Torrent::VisitPaths(bool logical, std::function<void(std::string)> const& visit) const
+void Torrent::VisitPaths(bool logical,
+    std::function<void(std::string, lt::file_storage const&, lt::file_index_t)> const& visit) const
 {
     auto metadata = waiting ? waiting->params.ti : names ? names->metadata : nullptr;
     if (logical && !waiting)
@@ -390,7 +409,8 @@ void Torrent::VisitPaths(bool logical, std::function<void(std::string)> const& v
     auto const& layout = metadata->layout();
     if (logical)
     {
-        VisitContent(layout, facts.layout, [&visit](lt::file_index_t, std::string path) { visit(std::move(path)); });
+        VisitContent(layout, facts.layout, [&visit, &layout](lt::file_index_t index, std::string path)
+            { visit(std::move(path), layout, index); });
         return;
     }
     lt::renamed_files restored;
@@ -401,7 +421,7 @@ void Torrent::VisitPaths(bool logical, std::function<void(std::string)> const& v
     {
         if (!layout.pad_file_at(index))
         {
-            visit(files.file_path(index));
+            visit(files.file_path(index), layout, index);
         }
     }
 }
@@ -409,7 +429,7 @@ void Torrent::VisitPaths(bool logical, std::function<void(std::string)> const& v
 std::vector<std::filesystem::path> Torrent::Paths(bool logical) const
 {
     std::vector<std::filesystem::path> paths;
-    VisitPaths(logical, [&paths](std::string path) { paths.push_back(Wide(path)); });
+    VisitPaths(logical, [&paths](std::string path, auto const&, auto) { paths.push_back(Wide(path)); });
     return paths;
 }
 
@@ -733,7 +753,8 @@ std::string Torrent::Folder() const
 
 std::vector<std::string> Torrent::Tops(bool logical) const
 {
-    return tt::Tops([this, logical](auto const& visit) { VisitPaths(logical, visit); });
+    return tt::Tops([this, logical](auto const& visit)
+        { VisitPaths(logical, [&visit](std::string path, auto const&, auto) { visit(std::move(path)); }); });
 }
 
 // The problem that stops the torrent, if any. libtorrent switches a torrent
@@ -940,7 +961,11 @@ Status Torrent::ClassifyTransfer(bool sessionPaused) const
     }
     if (facts.intent == Intent::Paused)
     {
-        return Status::Paused;
+        // libtorrent reports nothing finished until it has checked the resume
+        // file, so the saved pieces answer meanwhile; otherwise every stopped
+        // torrent would show Paused for a moment at each start.
+        bool finished = Done() || (savedProgress && *savedProgress >= 1.0f);
+        return finished ? Status::Stopped : Status::Paused;
     }
     if (sessionPaused)
     {

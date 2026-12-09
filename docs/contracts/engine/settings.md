@@ -173,8 +173,8 @@ including network protocol choices, queue and seeding policy,
 and the memory and checking controls in [Disk write caching](#disk-write-caching).
 The [wire representation](../pipe-api.md#wire-representation) owns their fields and ranges.
 The disk backend stays at its
-default ([Disk write caching](#disk-write-caching)). The engine changes four
-more defaults:
+default ([Disk write caching](#disk-write-caching)). This list is the one home
+of every other libtorrent default the engine changes:
 
 - `user_agent` is `TinyTorrent/<version>`, and `peer_fingerprint` is
   `lt::generate_fingerprint("TY", ...)` with the three-part product version.
@@ -193,13 +193,20 @@ more defaults:
   its queue and
   [drive turns](files.md#drive-turns) decide which ones run. libtorrent pauses every
   check when the limit is 0 or less.
+- `metadata_token_limit` is the preview's decode limit, so metadata that a peer
+  sends is read with the same limit as a torrent file the person previews, and
+  a torrent that the next start re-adds from its hashes is not refused for its
+  size.
+- `stop_tracker_timeout` is 1 second, so Exit's teardown waits at most that long
+  for trackers to acknowledge the stop
+  ([lifetime](lifetime.md)), within Exit's 10 seconds.
 
 ## Disk write caching
 
 Use the selected libtorrent release's default Windows disk backend and write
 policy, leaving `session_params::disk_io_constructor` unset. In the reviewed
 2.1.2 release that is pread with write-through, which `disk_write_mode` does not
-configure. Libtorrent 2.1 has no configurable disk-cache size. Advanced settings
+configure; the fork's v2.1.3 keeps it. Libtorrent 2.1 has no configurable disk-cache size. Advanced settings
 instead exposes `max_queued_disk_bytes` as Disk write buffer, saved as
 `disk_buffer_mib`: 1–1024 MiB, initially libtorrent's 100 MiB default, for each
 drive letter or server in use. Lowering
