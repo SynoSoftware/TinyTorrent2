@@ -17,17 +17,6 @@ std::string Code(lt::error_code const& error)
 {
     return std::string(error.category().name()) + ":" + std::to_string(error.value());
 }
-
-// [DEBUG-c7e1] Temporary: when each torrent entered libtorrent's resume-data
-// check, so the log shows how long the check waits for its drive's disk
-// threads, and when the disk queue was last logged.
-std::map<std::string, std::chrono::steady_clock::time_point> debugResumeChecks;
-std::chrono::steady_clock::time_point debugDiskLogged;
-
-std::string DebugSeconds(std::chrono::steady_clock::duration duration)
-{
-    return std::to_string(std::chrono::duration_cast<std::chrono::seconds>(duration).count());
-}
 }
 
 bool Engine::State::RootProbe::Hangs(std::chrono::steady_clock::time_point now) const
@@ -156,29 +145,6 @@ void Engine::State::On(lt::session_stats_alert const& alert)
     auto values = alert.counters();
     transferred = {values[received], values[sent]};
     ObserveConnectionTest(alert);
-    // [DEBUG-c7e1] While a resume-data check has waited 10 s, log libtorrent's
-    // disk queue every 10 s.
-    std::erase_if(debugResumeChecks, [this](auto const& entry) { return !torrents.contains(entry.first); });
-    auto debugNow = std::chrono::steady_clock::now();
-    auto oldest = std::min_element(debugResumeChecks.begin(), debugResumeChecks.end(),
-        [](auto const& left, auto const& right) { return left.second < right.second; });
-    if (oldest != debugResumeChecks.end() && debugNow - oldest->second >= std::chrono::seconds(10) &&
-        debugNow - debugDiskLogged >= std::chrono::seconds(10))
-    {
-        debugDiskLogged = debugNow;
-        std::string text = "waiting=" + std::to_string(debugResumeChecks.size()) + " oldest_s=" +
-            DebugSeconds(debugNow - oldest->second);
-        for (auto name : {"disk.queued_disk_jobs", "disk.num_running_disk_jobs", "disk.num_running_threads",
-            "disk.num_read_jobs", "disk.num_write_jobs", "disk.num_jobs", "disk.blocked_disk_jobs",
-            "disk.queued_write_bytes", "disk.disk_blocks_in_use", "disk.num_fenced_check_fastresume",
-            "disk.num_fenced_release_files", "disk.disk_read_time", "disk.disk_write_time", "disk.disk_job_time"})
-        {
-            auto index = lt::find_metric_idx(name);
-            if (index >= 0)
-                text += std::string(" ") + (name + 5) + "=" + std::to_string(values[index]);
-        }
-        log.Write("DEBUG-c7e1", oldest->first, text);
-    }
     if (shutdownPhase == ShutdownPhase::Sampling && alert.timestamp() >= transfersRequested)
     {
         shutdownPhase = ShutdownPhase::Saving;
@@ -198,21 +164,6 @@ void Engine::State::On(lt::state_changed_alert const& alert)
     if (!torrent)
     {
         return;
-    }
-    // [DEBUG-c7e1]
-    auto debugNow = std::chrono::steady_clock::now();
-    if (alert.state == lt::torrent_status::checking_resume_data)
-    {
-        debugResumeChecks[torrent->torrentId] = debugNow;
-        if (alert.prev_state == lt::torrent_status::downloading_metadata)
-            log.Write("DEBUG-c7e1", torrent->torrentId, "metadata_arrived resume_check_started");
-    }
-    else if (auto entered = debugResumeChecks.find(torrent->torrentId); entered != debugResumeChecks.end())
-    {
-        if (debugNow - entered->second >= std::chrono::seconds(2))
-            log.Write("DEBUG-c7e1", torrent->torrentId, "resume_check_s=" + DebugSeconds(debugNow - entered->second) +
-                " next_state=" + std::to_string(static_cast<int>(alert.state)));
-        debugResumeChecks.erase(entered);
     }
     if (torrent->completion.Changed(alert.state, alert.prev_state))
         Invalidate(torrent->torrentId);
