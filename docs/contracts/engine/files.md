@@ -101,7 +101,8 @@ The command and its saved task carry the mode. A task saved by an earlier
 version has the plain Recycle mode, so it keeps them. The sort reads each file
 once, as the recycle read it before, and each folder's Recycle Bin once, so a
 deletion does no more disk work than before. The .torrent files get the same
-sort.
+sort, always in the `Recycle` mode: the dialog counts only downloaded files as
+deleted permanently, so a .torrent file that cannot be recycled stays.
 `deletion_preview` answers the dialog from memory: each root's lookup worker
 reads the Recycle Bin of the root with each lookup there, and the downloaded
 files that the torrents download count by their sizes in the torrents'

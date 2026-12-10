@@ -466,11 +466,15 @@ struct Sorted
     // The files that their volume's Recycle Bin cannot take, which Windows
     // would destroy without asking.
     std::vector<std::filesystem::path> destroyed;
+    // The first path that could not be read or is a folder; it stays.
+    std::exception_ptr failure;
 };
 
 // Sorts the files by RecycleBin's rule, with the Recycle Bin of each file's
-// folder, and throws for a path that cannot be read or is a folder. A file
-// that is already gone is left out, because it counts as deleted.
+// folder. A path that cannot be read or is a folder stays and sets the
+// failure, and the other files are still sorted, as Payload::Delete tries
+// every file. A file that is already gone is left out, because it counts as
+// deleted.
 Sorted Sort(std::vector<std::filesystem::path> const& files)
 {
     Sorted sorted;
@@ -479,15 +483,22 @@ Sorted Sort(std::vector<std::filesystem::path> const& files)
     for (auto const& file : files)
     {
         WIN32_FILE_ATTRIBUTE_DATA data{};
+        DWORD error = ERROR_SUCCESS;
         if (!GetFileAttributesExW(Payload::Extended(file).c_str(), GetFileExInfoStandard, &data))
         {
-            auto error = GetLastError();
+            error = GetLastError();
             if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
                 continue;
-            throw std::system_error(static_cast<int>(error), std::system_category());
         }
-        if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-            throw std::system_error(ERROR_DIRECTORY_NOT_SUPPORTED, std::system_category());
+        else if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            error = ERROR_DIRECTORY_NOT_SUPPORTED;
+        if (error != ERROR_SUCCESS)
+        {
+            if (!sorted.failure)
+                sorted.failure =
+                    std::make_exception_ptr(std::system_error(static_cast<int>(error), std::system_category()));
+            continue;
+        }
         auto folder = file.parent_path();
         auto bin = bins.find(folder);
         if (bin == bins.end())
@@ -556,6 +567,7 @@ void Engine::State::Erase(std::vector<std::filesystem::path> const& files, Delet
         else
         {
             auto sorted = Sort(files);
+            failure = sorted.failure;
             // The permanent deletion runs after a failed recycle too, as
             // Payload::Delete tries every file.
             try
@@ -564,7 +576,8 @@ void Engine::State::Erase(std::vector<std::filesystem::path> const& files, Delet
             }
             catch (...)
             {
-                failure = std::current_exception();
+                if (!failure)
+                    failure = std::current_exception();
             }
             if (mode != DeletionMode::Recycle)
                 Payload::Delete(sorted.destroyed, stop);

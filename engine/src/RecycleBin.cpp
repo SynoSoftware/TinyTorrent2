@@ -12,8 +12,9 @@ namespace
 // Explorer keeps each fixed volume's Recycle Bin settings under its volume
 // GUID here: MaxCapacity in megabytes and NukeOnDelete, which turns the bin
 // off. Microsoft does not document these values; Explorer has used them
-// since Windows Vista. A volume without the key, such as a USB stick, has no
-// Recycle Bin.
+// since Windows Vista. Explorer may write a volume's key only when its
+// Recycle Bin is first used, so a fixed volume without the key still has one;
+// a removable volume, such as a USB stick, has none.
 constexpr wchar_t volumeSettings[] = LR"(Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\)";
 // The documented policy NoRecycleFiles turns the Recycle Bin off on every
 // volume.
@@ -75,9 +76,16 @@ std::optional<RecycleBin> RecycleBin::Of(std::filesystem::path const& folder)
     if (start == std::wstring::npos || end == std::wstring::npos)
         return std::nullopt;
     auto key = volumeSettings + name.substr(start, end + 1 - start);
-    auto megabytes = Read(key, L"MaxCapacity");
-    if (Read(key, L"NukeOnDelete") != 0u || !megabytes)
+    if (auto nuke = Read(key, L"NukeOnDelete"); nuke && *nuke != 0)
         return std::nullopt;
-    return RecycleBin{std::uint64_t(*megabytes) << 20};
+    if (auto megabytes = Read(key, L"MaxCapacity"))
+        return RecycleBin{std::uint64_t(*megabytes) << 20};
+    // No size is set yet. Windows' default size has been at least 5% of the
+    // volume, so a file up to that size goes to the Recycle Bin.
+    auto root = name.substr(0, end + 1) + L"\\";
+    ULARGE_INTEGER total{};
+    if (GetDriveTypeW(root.c_str()) != DRIVE_FIXED || !GetDiskFreeSpaceExW(root.c_str(), nullptr, &total, nullptr))
+        return std::nullopt;
+    return RecycleBin{total.QuadPart / 20};
 }
 }

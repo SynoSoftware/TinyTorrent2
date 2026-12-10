@@ -156,17 +156,19 @@ bool Engine::State::Usable(std::filesystem::path const& folder, std::filesystem:
     if (!write)
         return true;
     // Only creating a file shows that the folder accepts new files; the empty
-    // file goes when its handle closes. A name another file already has is
-    // tried with the next number.
+    // file goes at once. Creating needs no right to delete, so a folder that
+    // accepts new files but refuses deletions still counts, and keeps the
+    // file. A name another file already has is tried with the next number.
     for (unsigned attempt = 0; attempt < 16; ++attempt)
     {
         auto probe = folderPath + L"tt" + std::to_wstring(GetCurrentProcessId()) + L"-" +
             std::to_wstring(GetTickCount64() + attempt) + L".tmp";
-        auto created = CreateFileW(probe.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
-            FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+        auto created = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY,
+            nullptr);
         if (created != INVALID_HANDLE_VALUE)
         {
             CloseHandle(created);
+            DeleteFileW(probe.c_str());
             return true;
         }
         if (GetLastError() != ERROR_FILE_EXISTS)

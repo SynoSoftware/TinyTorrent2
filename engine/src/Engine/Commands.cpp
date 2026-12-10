@@ -689,7 +689,11 @@ void Engine::State::Execute(Json const& request, std::string const& connectionId
     case Command::Remove:
     case Command::DeleteFiles:
     {
-        // One deletion mode serves the downloaded files and the .torrent files.
+        // One deletion mode serves the downloaded files and the .torrent files,
+        // except that RecycleOrPermanent covers only the downloaded files that
+        // the dialog counted as deleted permanently. The dialog told the person
+        // that the .torrent files go to the Recycle Bin, so one that cannot
+        // stays.
         auto mode = Parse(deletionModes, request.value("deletion", std::string("recycle")));
         if (!mode)
         {
@@ -697,7 +701,9 @@ void Engine::State::Execute(Json const& request, std::string const& connectionId
             return;
         }
         auto files = *command == Command::DeleteFiles ? mode : std::nullopt;
-        auto torrentFiles = request.value("torrent_files", false) ? mode : std::nullopt;
+        auto torrentFiles = !request.value("torrent_files", false) ? std::nullopt
+            : *mode == DeletionMode::RecycleOrPermanent ? std::optional(DeletionMode::Recycle)
+            : mode;
         auto kept = std::make_shared<std::optional<std::size_t>>();
         Act(TorrentIds(request), [reply, kept](Outcome outcome)
         {

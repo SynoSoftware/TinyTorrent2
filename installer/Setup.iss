@@ -169,6 +169,11 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Components: app; Flags: ignoreversio
 [Icons]
 Name: "{userprograms}\TinyTorrent"; Filename: "{app}\{#EngineName}.exe"; AppUserModelID: "Syno.TinyTorrent"
 
+[InstallDelete]
+; Setup up to 0.9.9.2 installed the release notes here; Setup now shows them
+; in its own window, so an upgrade would keep an outdated copy.
+Type: files; Name: "{app}\WhatsNew.txt"
+
 [UninstallDelete]
 Type: files; Name: "{app}\setup-choices.txt"
 
