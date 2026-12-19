@@ -135,6 +135,7 @@
       PointerExited="OnPointerExit"
       PointerCanceled="OnPointerExit"
       PointerWheelChanged="OnWheel"
+      DoubleTapped="OnDoubleTapped"
     >
       <Grid.RowDefinitions>
         <RowDefinition />
@@ -157,63 +158,64 @@
         BorderThickness="0,1,0,0"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
       />
-      <Path
-        x:Name="Ticks"
-        Grid.RowSpan="4"
-        Stroke="{ThemeResource DividerStrokeColorDefaultBrush}"
-        StrokeThickness="1"
-        StrokeDashArray="2,3"
-        AutomationProperties.AccessibilityView="Raw"
-      />
-      <Path
-        x:Name="DownloadArea"
-        Grid.RowSpan="4"
-        Fill="{ThemeResource AccentFillColorDefaultBrush}"
-        Opacity="{ThemeResource SpeedGraphFillOpacity}"
-        AutomationProperties.AccessibilityView="Raw"
-      />
-      <Path
-        x:Name="DownloadLine"
-        Grid.RowSpan="4"
-        Stroke="{ThemeResource AccentFillColorDefaultBrush}"
-        StrokeThickness="1.5"
-        StrokeLineJoin="Round"
-        AutomationProperties.AccessibilityView="Raw"
-      />
-      <Path
-        x:Name="UploadLine"
-        Grid.RowSpan="4"
-        Stroke="{ThemeResource TinyTorrentUploadBrush}"
-        StrokeThickness="1.5"
-        StrokeLineJoin="Round"
-        StrokeDashArray="4,3"
-        AutomationProperties.AccessibilityView="Raw"
-      />
-      <Canvas
-        x:Name="Marker"
-        Grid.RowSpan="4"
-        Visibility="Collapsed"
-        AutomationProperties.AccessibilityView="Raw"
-      >
-        <Line
-          x:Name="MarkerLine"
-          Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+      <!-- Canvases, because a Grid cell would clip a path at its own
+           bounds, before the belt slides the part beyond them into view. -->
+      <Canvas x:Name="Belt" Grid.RowSpan="4">
+        <Path
+          x:Name="Ticks"
+          Stroke="{ThemeResource DividerStrokeColorDefaultBrush}"
           StrokeThickness="1"
+          StrokeDashArray="2,3"
+          AutomationProperties.AccessibilityView="Raw"
         />
-        <Ellipse
-          x:Name="DownloadDot"
-          Width="7"
-          Height="7"
-          Fill="{ThemeResource AccentFillColorDefaultBrush}"
-        />
-        <Ellipse
-          x:Name="UploadDot"
-          Width="7"
-          Height="7"
-          Fill="{ThemeResource ControlAltFillColorSecondaryBrush}"
-          Stroke="{ThemeResource TinyTorrentUploadBrush}"
-          StrokeThickness="1.5"
-        />
+        <Canvas x:Name="Traces">
+          <Path
+            x:Name="DownloadArea"
+            Fill="{ThemeResource AccentFillColorDefaultBrush}"
+            Opacity="{ThemeResource SpeedGraphFillOpacity}"
+            AutomationProperties.AccessibilityView="Raw"
+          />
+          <Path
+            x:Name="DownloadLine"
+            Stroke="{ThemeResource AccentFillColorDefaultBrush}"
+            StrokeThickness="1.5"
+            StrokeLineJoin="Round"
+            AutomationProperties.AccessibilityView="Raw"
+          />
+          <Path
+            x:Name="UploadLine"
+            Stroke="{ThemeResource TinyTorrentUploadBrush}"
+            StrokeThickness="1.5"
+            StrokeLineJoin="Round"
+            StrokeDashArray="4,3"
+            AutomationProperties.AccessibilityView="Raw"
+          />
+        </Canvas>
+        <Canvas
+          x:Name="Marker"
+          Visibility="Collapsed"
+          AutomationProperties.AccessibilityView="Raw"
+        >
+          <Line
+            x:Name="MarkerLine"
+            Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+            StrokeThickness="1"
+          />
+          <Ellipse
+            x:Name="DownloadDot"
+            Width="7"
+            Height="7"
+            Fill="{ThemeResource AccentFillColorDefaultBrush}"
+          />
+          <Ellipse
+            x:Name="UploadDot"
+            Width="7"
+            Height="7"
+            Fill="{ThemeResource ControlAltFillColorSecondaryBrush}"
+            Stroke="{ThemeResource TinyTorrentUploadBrush}"
+            StrokeThickness="1.5"
+          />
+        </Canvas>
       </Canvas>
       <TextBlock
         x:Name="NoHistory"
@@ -224,6 +226,8 @@
         Margin="16"
       />
     </Grid>
-    <Grid x:Name="TickLabels" Grid.Row="4" FlowDirection="LeftToRight" />
+    <Grid x:Name="TickRow" Grid.Row="4" FlowDirection="LeftToRight">
+      <Canvas x:Name="TickLabels" />
+    </Grid>
   </Grid>
 </UserControl>

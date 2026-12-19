@@ -897,21 +897,66 @@ time before an engine restart, are not interpolated into invented history.
 Each observed run reaches its actual first and last sample times, so averaging
 does not widen a brief missing interval into half a bucket on either side.
 
-The person can look at any time in the retained day. The mouse wheel over the
-chart zooms between 5 minutes and 24 hours around the time under the pointer,
-and dragging pans; + and − zoom and Page Up and Page Down pan from the keyboard.
-A view shorter than 30 minutes shows the present only, because the engine keeps
-one sample a second for just the last five minutes and one a minute before
-that. The 5-minute, 1-hour, 6-hour and 24-hour choices stay visible and show the
-present. A view of the past stays still while new data arrives, and Now returns
-to the present.
+The person can look at any time in the retained day. Zoom and pan work as on
+the [peer map](../peer-location.md#zoom-and-pan), so both charts answer the
+same hand the same way:
+
+- The mouse wheel zooms 1.25× per notch around the time under the pointer,
+  between 5 minutes and 24 hours. A touchpad's smaller deltas zoom by a
+  proportional part of a notch, so one swipe does not run to either end.
+  A double-click zooms in one step.
+- A drag pans once it passes the Windows drag distance. It shows the move
+  cursor and keeps the time it grabbed under the pointer. Escape returns to the
+  view from before the drag.
+- + and − zoom one step around the marked time, or around the right edge when
+  no time is marked. Page Up and Page Down pan half a view.
+- Input moves the view directly, without easing, inertia or a zoom animation.
+
+A past view can be as short as the live one, so a zoom always keeps the time
+under the pointer in place. The engine keeps one sample a second for the last
+five minutes and one a minute before that, so a short view of older time shows
+those minute samples as flat steps. A view whose end comes within one average
+of the newest sample is the live view again. The 5-minute, 1-hour, 6-hour and
+24-hour choices stay visible and show the present; none is highlighted while
+the view is between them. A view of the past stays still while new data
+arrives, and Now returns to the present.
 
 The chart shows the trend, not every sample: per-second rates jump with each
-burst from a peer. Every view divides its time into 60 equal parts and draws
-the average of each part that has samples as a smooth curve that never rises
-above or falls below those averages. Download is a filled area and upload a dashed
-line, so the two differ without colour. Round clock times are marked under the
-chart.
+burst from a peer. A view divides its time into equal parts on round clock
+steps (5, 10, 15, 20 or 30 seconds, or 1, 2, 3, 5, 6, 10, 15, 20 or 24
+minutes), the shortest that gives at most 60 parts. Each preset gets exactly
+60. A zoom between two steps keeps the parts, so the curve keeps its shape and
+changes its detail only where the step changes. The chart draws the average of
+each part that has samples as a smooth curve that never rises above or falls
+below those averages. Download is a filled area and upload a dashed line, so
+the two differ without colour. Round clock times are marked under the chart.
+
+The live view slides left at the speed of the clock, like a conveyor belt,
+instead of jumping once a second, because a jump each second reads as
+separate pictures. It ends two seconds before the clock, so the newest
+average, which arrives with the next read, enters from beyond the right edge
+rather than leaving an empty strip. A whole bucket beyond each edge is drawn
+and clipped, so the ends of the curve keep their height as they move. When
+the scale changes, in any view, the curve eases to its new height in 300 ms
+while the scale label shows the new value at once. Each update extends the slide by
+three seconds, so the chart stops soon after updates stop, as when the view
+is hidden or the engine is gone. A past view stays still, and with Windows
+animation effects off the live view moves once per update, as before.
+A WinUI Composition animation moves the chart on the compositor's thread, so
+the motion stays even while the UI thread is busy; the chart needs no game
+loop like the peer map's, because between samples nothing in it changes but
+its position. The drawn parts lie on canvases, because a Grid cell clips a
+path at its own bounds before the slide brings the rest of it into view.
+
+A drag follows the hand while the UI thread is busy, which is the result the
+peer map's game loop gives. WinUI reports the pointer position over an element
+to the compositor from its own pointer source (`PointerSourceWrapper.cpp`), not
+from the UI thread's input events. A Composition expression places the chart at
+that position, held within the retained history. For this, the chart draws one
+whole view beyond each edge during a drag and draws again after the drag moves
+half a view. Its scale then covers the whole drawn stretch, so no peak is cut
+off. When the pointer leaves the plot, and for touch, which that source does
+not track, the UI thread's pointer events move the chart instead.
 
 A one-line legend per direction gives the current average and the peak, so the
 chart keeps its height in a short inspector. The legend and the rounded scale

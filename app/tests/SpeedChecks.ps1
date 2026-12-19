@@ -22,7 +22,7 @@ function Require([bool] $Condition, [string] $Failure) {
 
 foreach ($length in [long[]]@(21600, 86400)) {
     $extent = [Activator]::CreateInstance($extentType,
-        [object[]]@([double]$length, [double]100, [long]0, $length, [double]1024))
+        [object[]]@([double]$length, [double]100, [double]0, [double]$length, [double]1024))
     foreach ($gap in [long[]]@(1, 4)) {
         $samples = [Array]::CreateInstance($sampleType, 2)
         $samples[0] = [Activator]::CreateInstance($sampleType,
