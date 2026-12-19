@@ -792,6 +792,37 @@
       >
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
       </Style>
+      <!-- The light bar of a torrent row: the ProgressBar's track and determinate
+           fill, from its own theme resources. The radii are its
+           ProgressBarTrackCornerRadius and ProgressBarCornerRadius. -->
+      <Style x:Key="TinyTorrentProgressTrackStyle" TargetType="Rectangle">
+        <Setter Property="Height" Value="{ThemeResource ProgressBarTrackHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="RadiusX" Value="0.5" />
+        <Setter Property="RadiusY" Value="0.5" />
+        <Setter Property="Fill" Value="{ThemeResource ProgressBarBackground}" />
+      </Style>
+      <Style x:Key="TinyTorrentProgressFillStyle" TargetType="Rectangle">
+        <Setter Property="Height" Value="{StaticResource ProgressBarMinHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="RadiusX" Value="1.5" />
+        <Setter Property="RadiusY" Value="1.5" />
+        <Setter Property="Fill" Value="{ThemeResource ProgressBarForeground}" />
+      </Style>
+      <Style
+        x:Key="TinyTorrentMutedProgressFillStyle"
+        TargetType="Rectangle"
+        BasedOn="{StaticResource TinyTorrentProgressFillStyle}"
+      >
+        <Setter Property="Fill" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Style>
+      <Style
+        x:Key="TinyTorrentErrorProgressFillStyle"
+        TargetType="Rectangle"
+        BasedOn="{StaticResource TinyTorrentProgressFillStyle}"
+      >
+        <Setter Property="Fill" Value="{ThemeResource ProgressBarErrorForegroundColor}" />
+      </Style>
       <Style x:Key="TinyTorrentSurfaceIconStyle" TargetType="FontIcon">
         <Setter Property="FontSize" Value="{StaticResource TinyTorrentSurfaceIconSize}" />
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />

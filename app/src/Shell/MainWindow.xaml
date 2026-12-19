@@ -560,11 +560,7 @@
                   <table:Column x:Name="SizeColumn" Id="size" Width="110" CanShrink="False" CellAlignment="Right">
                     <table:Column.CellTemplate>
                       <DataTemplate x:DataType="torrents:Torrent">
-                        <TextBlock
-                          Text="{x:Bind SizeText, Mode=OneWay}"
-                          VerticalAlignment="Center"
-                          TextAlignment="Right"
-                        />
+                        <TextBlock Text="{x:Bind SizeText, Mode=OneWay}" VerticalAlignment="Center" />
                       </DataTemplate>
                     </table:Column.CellTemplate>
                   </table:Column>
@@ -582,14 +578,23 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                           </Grid.RowDefinitions>
-                          <controls:Overlay Height="4">
-                            <ProgressBar
-                              Style="{x:Bind controls:Progress.SelectStyle(IsProgressMuted), Mode=OneWay}"
-                              Value="{x:Bind Progress, Mode=OneWay}"
-                              ShowError="{x:Bind IsError, Mode=OneWay}"
-                              AutomationProperties.AccessibilityView="Raw"
+                          <!-- Two rectangles instead of a ProgressBar, whose template and
+                               visual-state update cost every row that a sort moves. -->
+                          <Grid
+                            Height="4"
+                            BorderThickness="{ThemeResource ProgressBarBorderThemeThickness}"
+                            BorderBrush="{ThemeResource ProgressBarBorderBrush}"
+                            CornerRadius="{StaticResource ProgressBarCornerRadius}"
+                          >
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="{x:Bind controls:Progress.Filled(Progress), Mode=OneWay}" />
+                              <ColumnDefinition Width="{x:Bind controls:Progress.Remaining(Progress), Mode=OneWay}" />
+                            </Grid.ColumnDefinitions>
+                            <Rectangle Grid.ColumnSpan="2" Style="{StaticResource TinyTorrentProgressTrackStyle}" />
+                            <Rectangle
+                              Style="{x:Bind controls:Progress.SelectFill(IsProgressMuted, IsError), Mode=OneWay}"
                             />
-                          </controls:Overlay>
+                          </Grid>
                           <TextBlock
                             Grid.Row="1"
                             Text="{x:Bind ProgressText, Mode=OneWay}"

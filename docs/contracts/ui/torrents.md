@@ -217,8 +217,14 @@ unknown while disconnected and displays an em dash; old rates must not appear
 current. Show loading separately from an empty list. Progress fills its column
 through the shared active and muted styles in `App.xaml`. Torrent rows, the
 inspector summary and file rows consume those styles rather than choosing their
-own progress colours. File and folder bars are muted at 100%; incomplete bars
-retain the platform accent. Stopped, paused and finished torrent bars are muted,
+own progress colours. Torrent rows draw the bar as two rectangles with the
+`ProgressBar`'s own track, fill, error and border resources, because a
+`ProgressBar` builds its template and updates its visual state in every row a
+sort moves: its state updates alone took about a seventh of a sort's layout
+with 79 torrents on 16 December 2026. The rectangles do not animate a growing
+value or fade into the error colour. File rows keep the `ProgressBar`, whose
+indeterminate state shows a file whose progress is unknown. File and folder
+bars are muted at 100%; incomplete bars retain the platform accent. Stopped, paused and finished torrent bars are muted,
 verification remains prominent, and native progress error states retain their
 severity resources. Written status preserves the meaning without colour.
 Routine outcomes are announced to assistive technology without a visible toast;

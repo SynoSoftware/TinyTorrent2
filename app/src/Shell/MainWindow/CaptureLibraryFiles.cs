@@ -885,8 +885,8 @@ public sealed partial class MainWindow
         if (
             surface.Items.Count > 0
             && (
-                surface.ContainerFromIndex(0) is not ListViewItem { Content: LibraryRow first }
-                || !ReferenceEquals(first, surface.Items[0])
+                surface.ContainerFromIndex(0) is not { } container
+                || CaptureRow<LibraryRow>(container) is not { } first
                 || !Model.Library.Rows.Contains(first)
             )
         )

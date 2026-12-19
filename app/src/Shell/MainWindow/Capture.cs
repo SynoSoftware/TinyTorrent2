@@ -507,6 +507,12 @@ public sealed partial class MainWindow
         }
     }
 
+    // The row a table's container shows. Its cells hold the row; the container's
+    // own Content can be the table's private object for the position.
+    private static T? CaptureRow<T>(DependencyObject container)
+        where T : class =>
+        CaptureElements(container).Select(element => element.DataContext).OfType<T>().FirstOrDefault();
+
     private static IEnumerable<FrameworkElement> CaptureElements(
         DependencyObject parent,
         bool includeCollapsed = false

@@ -225,7 +225,7 @@ public sealed partial class MainWindow
                 for (var element = args.OriginalSource as DependencyObject; element is not null && container is null; element = VisualTreeHelper.GetParent(element))
                     container = element as ListViewItem;
                 // A press on no row records the row the table chose, if any, so every press has a record.
-                var torrent = container?.Content as Torrent ?? Read<object?>(Torrents, "_gestureItem") as Torrent;
+                var torrent = (container is null ? null : CaptureRow<Torrent>(container)) ?? Read<object?>(Torrents, "_gestureItem") as Torrent;
                 var torrentId = torrent?.TorrentId ?? string.Empty;
                 var selected = torrent is not null && selection.TorrentId == torrentId && selection.Qpc > lastPress ? selection.Qpc : 0;
                 var alreadySelected = torrent is not null && selected == 0 && ReferenceEquals(Torrents.Selection.Current, torrent);
@@ -368,7 +368,8 @@ public sealed partial class MainWindow
             ObserveChanges(peers, "peers");
             var rows = Read<ListView>(peers, "_surface");
             await Until(() => ReferenceEquals(peers.ItemsSource, inspector.ShownPeers) && rows.Items.Count == count
-                && rows.ContainerFromIndex(0) is ListViewItem { IsLoaded: true, Content: Peer first }
+                && rows.ContainerFromIndex(0) is ListViewItem { IsLoaded: true } container
+                && CaptureRow<Peer>(container) is { } first
                 && (target is null || first.TorrentId == target.TorrentId),
                 "The peer table did not show the map's current connections.");
             phases.Add(new { name, started, ended = Stopwatch.GetTimestamp(), firstPicture = observedAt,
