@@ -120,6 +120,12 @@ public sealed partial class Inspector : INotifyPropertyChanged
     }
     public IReadOnlyList<Tracker>? Trackers { get; private set; }
     public IReadOnlyList<SpeedSample>? History { get; private set; }
+
+    // In seconds. The engine sends one snapshot per refresh interval, and each
+    // snapshot starts one read; until the settings arrive, its default counts.
+    internal double HistoryInterval =>
+        (_owner.Settings.RefreshInterval.ConfirmedNumber ?? 1000) / 1000;
+
     public Pieces? Pieces { get; private set; }
     public string Folder { get; private set; } = string.Empty;
     public string Comment { get; private set; } = string.Empty;

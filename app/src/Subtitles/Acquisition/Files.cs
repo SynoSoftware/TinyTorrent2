@@ -451,8 +451,9 @@ internal sealed partial class Acquisition
     }
 
     // Deletes the folders that the subtitle's deletion left empty, up to the
-    // torrent's save folder, which the person chose. The engine does the same
-    // after it deletes the movie, but it cannot delete a folder that still
+    // nearest save folder or folder link, which the person chose or made.
+    // Windows deletes a link whatever its target holds. The engine does the
+    // same after it deletes the movie, but it cannot delete a folder that still
     // holds the subtitle, so whichever deletion ends last deletes the folder.
     private static void DeleteEmptyFolders(string path, string[] savePaths)
     {
@@ -461,7 +462,9 @@ internal sealed partial class Acquisition
             for (
                 var folder = Path.GetDirectoryName(path);
                 folder is not null
-                    && savePaths.Any(savePath => FolderComparer.Instance.Contains(savePath, folder));
+                    && savePaths.Any(savePath => FolderComparer.Instance.Contains(savePath, folder))
+                    && !savePaths.Contains(folder, FolderComparer.Instance)
+                    && new DirectoryInfo(folder).LinkTarget is null;
                 folder = Path.GetDirectoryName(folder)
             )
             {

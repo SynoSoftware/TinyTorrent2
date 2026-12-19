@@ -1457,11 +1457,11 @@ public:
     // .torrent file.
     void AddDeletion(Task::Deletion const& task);
     // Deletes the files in the mode, then the folders that leaves empty up to
-    // the nearest of `roots`, even after a failure, and throws the first
-    // failure. A file that its volume's Recycle Bin cannot take stays in the
-    // Recycle mode, without a failure, and is deleted permanently in the
-    // RecycleOrPermanent mode. A file that is already gone counts as deleted.
-    // Once `stop` is requested, it deletes no further file.
+    // the nearest of `roots` or folder link, even after a failure, and throws
+    // the first failure. A file that its volume's Recycle Bin cannot take
+    // stays in the Recycle mode, without a failure, and is deleted permanently
+    // in the RecycleOrPermanent mode. A file that is already gone counts as
+    // deleted. Once `stop` is requested, it deletes no further file.
     static void Erase(std::vector<std::filesystem::path> const& files, DeletionMode mode,
         std::vector<std::filesystem::path> const& roots, std::stop_token stop = {});
     // Deletes the files of the deletion's part on `root`, on that root's

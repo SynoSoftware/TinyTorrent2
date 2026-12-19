@@ -131,9 +131,9 @@
       PointerPressed="OnPressed"
       PointerMoved="OnPointer"
       PointerReleased="OnReleased"
-      PointerCaptureLost="OnReleased"
+      PointerCaptureLost="OnCaptureLost"
       PointerExited="OnPointerExit"
-      PointerCanceled="OnPointerExit"
+      PointerCanceled="OnCanceled"
       PointerWheelChanged="OnWheel"
       DoubleTapped="OnDoubleTapped"
     >

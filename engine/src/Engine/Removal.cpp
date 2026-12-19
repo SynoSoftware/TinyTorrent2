@@ -597,23 +597,38 @@ void Engine::State::Erase(std::vector<std::filesystem::path> const& files, Delet
         parents.insert(file.parent_path());
     for (auto const& parent : parents)
     {
-        for (auto const& root : roots)
+        bool inside = std::any_of(roots.begin(), roots.end(), [&parent](auto const& root)
         {
             auto relative = parent.lexically_relative(root);
-            if (relative.empty() || *relative.begin() == L"..")
+            return !relative.empty() && *relative.begin() != L"..";
+        });
+        if (!inside)
+        {
+            continue;
+        }
+        // One torrent's save folder can lie inside another's, so the walk stops
+        // at whichever it meets first.
+        auto chosen = [&roots](std::filesystem::path const& folder)
+        {
+            return std::any_of(roots.begin(), roots.end(), [&folder](auto const& root) { return SamePath(folder, root); });
+        };
+        for (auto folder = parent; !chosen(folder); folder = folder.parent_path())
+        {
+            auto path = Payload::Extended(folder);
+            std::error_code error;
+            // The person made this link, and Windows deletes a link whatever
+            // its target holds.
+            auto type = std::filesystem::symlink_status(path, error).type();
+            if (type == std::filesystem::file_type::symlink || type == std::filesystem::file_type::junction)
             {
-                continue;
+                break;
             }
-            for (auto folder = parent; !SamePath(folder, root); folder = folder.parent_path())
+            // A folder that is already gone is no error, so the folder above
+            // it is still tried.
+            std::filesystem::remove(path, error);
+            if (error)
             {
-                // A folder that is already gone is no error, so the folder
-                // above it is still tried.
-                std::error_code error;
-                std::filesystem::remove(Payload::Extended(folder), error);
-                if (error)
-                {
-                    break;
-                }
+                break;
             }
         }
     }

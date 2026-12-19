@@ -481,7 +481,10 @@ public sealed partial class InspectorPane : UserControl
         )
             _files.Show(Model.Files);
         if (Speed is not null && Model.Section == InspectorSection.Speed)
+        {
+            Speed.Interval = Model.HistoryInterval;
             Speed.Samples = Model.History;
+        }
         if (Model.Section == InspectorSection.Pieces)
             Map?.Show(Model.Pieces, Model.Text, Model.Cancellation);
         ShowGeneral();

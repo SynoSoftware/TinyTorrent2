@@ -32,10 +32,6 @@ public sealed partial class SpeedGraph : UserControl
     private const double Shortest = 300;
     private const double Longest = 86400;
 
-    // One wheel notch zooms by this factor, as on the peer map; a touchpad's
-    // smaller deltas zoom by a proportional part of it.
-    private const double ZoomStep = 1.25;
-
     // Averaging widths, in seconds, on round clock steps. A view averages in
     // the narrowest width that gives it at most 60 averages, so the curve
     // keeps its shape while a zoom stays between two steps.
@@ -65,20 +61,16 @@ public sealed partial class SpeedGraph : UserControl
     // sample's data is missing, so the line breaks there.
     private const long Gap = 2;
 
-    // The live view ends this many seconds before the clock, so the newest
-    // average, which arrives with the next read, enters from beyond the right
-    // edge instead of leaving an empty strip there.
-    private const double Lag = 2;
-
-    // Each update slides the belt this many seconds ahead. A late read finds
-    // it still moving, and a hidden graph, which gets no samples, stops it.
-    private const double Ahead = 3;
+    // A larger growth of the scale is not eased, because the ease also stretches
+    // the lines' strokes, which would then fill the plot with colour.
+    private const double MaxGrowth = 4;
 
     // Past this translation the belt starts again from zero, so the path
     // coordinates, which are floats, keep their precision.
     private const double Reach = 100_000;
 
     private Strings? _text;
+    private double _interval = 1;
     private double _length = 300;
 
     // Where a past view ends; null while the view follows the newest sample.
@@ -91,6 +83,10 @@ public sealed partial class SpeedGraph : UserControl
     private double _top;
     private readonly Vector3KeyFrameAnimation _slide;
     private readonly Vector3KeyFrameAnimation _settle;
+
+    // Keeps a marker dot on its curve while the traces ease to a new scale.
+    // The dots cannot lie in the traces, whose scale would stretch them.
+    private readonly ExpressionAnimation _ride;
 
     // A drag's belt follows WinUI's pointer position on the compositor. The
     // grip holds the drag's offset and bounds in belt pixels; the expression
@@ -131,13 +127,11 @@ public sealed partial class SpeedGraph : UserControl
         Hour.Tag = 3600L;
         SixHours.Tag = 21600L;
         Day.Tag = 86400L;
-        Plot.SizeChanged += Motion.Clip;
         TickRow.SizeChanged += Motion.Clip;
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
         // With no key frame at 0, each start continues from where the belt is.
         _slide = compositor.CreateVector3KeyFrameAnimation();
         _slide.Target = nameof(UIElement.Translation);
-        _slide.Duration = TimeSpan.FromSeconds(Ahead);
         _slide.InsertExpressionKeyFrame(
             1,
             "Vector3(shift, 0, 0)",
@@ -152,6 +146,11 @@ public sealed partial class SpeedGraph : UserControl
             Vector3.One,
             compositor.CreateCubicBezierEasingFunction(new(0.215f, 0.61f), new(0.355f, 1))
         );
+        _ride = compositor.CreateExpressionAnimation(
+            "Vector3(0, height * (1 - traces.Scale.Y), 0)"
+        );
+        _ride.Target = nameof(UIElement.Translation);
+        _ride.SetExpressionReferenceParameter("traces", Traces);
         // WinUI feeds this property set from a compositor pointer source
         // (PointerSourceWrapper.cpp), not from the UI thread's input events.
         _pointerPosition = ElementCompositionPreview.GetPointerPositionPropertySet(Plot);
@@ -175,6 +174,35 @@ public sealed partial class SpeedGraph : UserControl
         set => SetValue(SamplesProperty, value);
     }
 
+    /// <summary>
+    /// The seconds between two reads of the history, which set how far the
+    /// live view stays behind the clock and how far each update slides it.
+    /// </summary>
+    internal double Interval
+    {
+        get => _interval;
+        set
+        {
+            if (value == _interval)
+            {
+                return;
+            }
+            _interval = value;
+            Stand();
+            Update();
+        }
+    }
+
+    // The live view ends this many seconds before the clock, so the newest
+    // average, which arrives with the next read, enters from beyond the right
+    // edge instead of leaving an empty strip there. The extra second is the
+    // most time that passes between the engine's last sample and the read.
+    private double Lag => Interval + 1;
+
+    // Each update slides the belt this many seconds ahead. A late read finds
+    // it still moving, and a hidden graph, which gets no samples, stops it.
+    private double Ahead => Interval + 2;
+
     private long Newest =>
         Samples is null || Samples.Count == 0
             ? DateTimeOffset.Now.ToUnixTimeSeconds()
@@ -184,8 +212,9 @@ public sealed partial class SpeedGraph : UserControl
 
     // The live view follows the clock and slides; without Windows animations
     // it ends at the newest sample and moves once per update.
-    private bool Slides => _end is null && Samples is { Count: > 0 } && Motion.IsEnabled;
-    private double End => _end ?? (Slides ? Clock - Lag : Newest);
+    private bool Slides => Samples is { Count: > 0 } && Motion.IsEnabled;
+    private double Present => Slides ? Clock - Lag : Newest;
+    private double End => _end ?? Present;
     private double Start => End - _length;
 
     internal void RefreshText(Strings text)
@@ -210,14 +239,16 @@ public sealed partial class SpeedGraph : UserControl
     }
 
     // A view stays inside the retained history, and a view that ends within one
-    // average of the newest sample follows it again, so a click's jitter or a
-    // zoom near the right edge does not stop the live view.
+    // average of the live view's end is live again, so a click's jitter or a
+    // zoom near the right edge does not stop it. Once the engine is gone, the
+    // clock passes the newest sample, which then decides.
     // Returns whether the view changed; only then does it redraw.
     private bool SetView(double length, double end)
     {
         length = Math.Clamp(length, Shortest, Longest);
         var clamped = Math.Max(end, Oldest + length);
-        double? past = clamped < Newest - AverageWidth(length) ? clamped : null;
+        double? past =
+            clamped < Math.Min(Present, Newest) - AverageWidth(length) ? clamped : null;
         if (length == _length && past == _end)
         {
             return false;
@@ -236,9 +267,23 @@ public sealed partial class SpeedGraph : UserControl
         SetView(length, anchor + (End - anchor) / _length * length);
     }
 
-    private void Pan(double seconds) => SetView(_length, End + seconds);
+    private void Pan(double seconds)
+    {
+        EndDrag(false);
+        SetView(_length, End + seconds);
+    }
 
-    private void OnSize(object sender, SizeChangedEventArgs args) => Update();
+    // The clip leaves room above and below for the marker's dots, whose centre
+    // can lie on the plot's edge.
+    private void OnSize(object sender, SizeChangedEventArgs args)
+    {
+        var room = DownloadDot.Height / 2;
+        Plot.Clip = new RectangleGeometry
+        {
+            Rect = new Rect(0, -room, args.NewSize.Width, args.NewSize.Height + 2 * room),
+        };
+        Update();
+    }
 
     private void OnSamples()
     {
@@ -267,32 +312,31 @@ public sealed partial class SpeedGraph : UserControl
         {
             return;
         }
+        // Zooming in and out again leaves a rounding error on the length.
         Ranges.SelectedItem = _end is null
-            ? Ranges.Items.FirstOrDefault(item => (long)item.Tag == _length)
+            ? Ranges.Items.FirstOrDefault(item => Math.Abs((long)item.Tag - _length) < 0.5)
             : null;
         Live.Visibility = _end is null ? Visibility.Collapsed : Visibility.Visible;
         var start = Start;
         var end = start + _length;
-        // A whole average before the view, and in the live view the newest
-        // samples after it, are drawn beyond the edges, so the curve's ends
-        // never change height as the view moves; the clip hides them. A drag
-        // draws one whole view beyond each edge for the compositor to bring in.
-        var following = _drag is { IsActive: true };
-        var reach = following ? _length : 0;
+        // A whole average is drawn beyond each edge, and in the live view every
+        // newer sample too, so the curve's ends never change height as the
+        // view moves; the clip hides them. A drag draws one whole view beyond
+        // each edge for the compositor to bring in.
+        var reach = _drag is { IsActive: true } ? _length : 0;
         var width = AverageWidth(_length);
+        var last = _end is null ? Math.Max(end, Newest) : end + reach;
         var runs = Bucket(
             Samples ?? [],
             (long)Math.Floor((start - reach) / width) * width - width,
-            _end is { } past && !following
-                ? (long)Math.Ceiling(past)
-                : (long)Math.Ceiling(end + reach) + width,
+            (long)Math.Ceiling(last) + width,
             width
         );
         _averages = runs.SelectMany(run => run).ToArray();
         var visible = Visible();
-        // During a drag the scale covers everything drawn, so the compositor
-        // never brings in a peak above the top.
-        var top = Ceiling(Peak(following ? _averages : visible, Highest));
+        // The scale covers everything drawn, so the curve near an edge, and
+        // what the slide or a drag brings in, never rises above the top.
+        var top = Ceiling(Peak(_averages, Highest));
         Maximum.Text = visible.IsEmpty ? string.Empty : Rate(text, top);
         NoHistory.Visibility =
             Samples is not null && visible.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
@@ -323,7 +367,7 @@ public sealed partial class SpeedGraph : UserControl
             Grip(drag, start, size.Width);
             return start;
         }
-        if (!Slides)
+        if (_end is not null || !Slides)
         {
             Stand();
             return start;
@@ -333,6 +377,7 @@ public sealed partial class SpeedGraph : UserControl
             _origin is not { } origin
             || origin.Length != _length
             || origin.Width != size.Width
+            || clock < _moved
             || clock - _moved > Ahead
             || (clock - origin.Clock) * size.Width / _length > Reach
         )
@@ -342,6 +387,7 @@ public sealed partial class SpeedGraph : UserControl
             _origin = origin;
         }
         _moved = clock;
+        _slide.Duration = TimeSpan.FromSeconds(Ahead);
         _slide.SetScalarParameter(
             "shift",
             (float)(-(clock + Ahead - origin.Clock) * size.Width / _length)
@@ -355,9 +401,15 @@ public sealed partial class SpeedGraph : UserControl
     // start scaled back to the old height and ease to the new one.
     private void Settle(double top)
     {
-        if (_top > 0 && top != _top && Motion.IsEnabled)
+        var ratio = _top > 0 ? top / _top : 1;
+        if (ratio > MaxGrowth)
         {
-            _settle.SetScalarParameter("ratio", (float)(top / _top));
+            // Setting the scale also stops an ease that still runs.
+            Traces.Scale = Vector3.One;
+        }
+        else if (ratio != 1 && Motion.IsEnabled)
+        {
+            _settle.SetScalarParameter("ratio", (float)ratio);
             Traces.StartAnimation(_settle);
         }
         _top = top;
@@ -445,8 +497,9 @@ public sealed partial class SpeedGraph : UserControl
         // Averages shorter than a minute need seconds to tell them apart.
         var format = _length < 3600 ? "T" : "t";
         var visible = Visible();
-        var marked = _marker is { } time && Nearest(visible, time) is >= 0 and var index
-            ? visible[index]
+        var markable = Markable();
+        var marked = _marker is { } time && Nearest(markable, time) is >= 0 and var index
+            ? markable[index]
             : null;
         var shown = marked ?? (visible.IsEmpty ? null : visible[^1]);
         double? downloadPeak = visible.IsEmpty ? null : Peak(visible, Download);
@@ -484,10 +537,13 @@ public sealed partial class SpeedGraph : UserControl
 
     // The averages from the view's start to its end; the live view also keeps
     // the newest ones beyond its right edge, which hold the present value.
-    private ReadOnlySpan<Average> Visible()
+    private ReadOnlySpan<Average> Visible() => Between(Start, _end ?? double.PositiveInfinity);
+
+    // The averages that lie on the plot, so the marker is never clipped.
+    private ReadOnlySpan<Average> Markable() => Between(Start, End);
+
+    private ReadOnlySpan<Average> Between(double start, double end)
     {
-        var start = Start;
-        var end = _end ?? double.PositiveInfinity;
         var first = 0;
         while (first < _averages.Length && _averages[first].Time < start)
         {
@@ -701,9 +757,12 @@ public sealed partial class SpeedGraph : UserControl
     // Marks round local clock times, at most about six per view. A label that
     // would touch the previous one is left out; its line stays. Ticks reach one
     // interval before the drawn stretch and as far after it as the belt slides
-    // before the next update, so a label slides in and out at the edges.
+    // before the next update, so a label slides in and out at the edges. While
+    // the view stands still, every label is whole and inside the chart, because
+    // a cut one can read as another time.
     private void DrawTicks(Extent extent, double start, double end)
     {
+        var still = _origin is null && _drag is not { IsActive: true };
         ReadOnlySpan<long> intervals = [60, 300, 600, 1800, 3600, 10800, 21600];
         var interval = intervals[^1];
         foreach (var candidate in intervals)
@@ -743,7 +802,11 @@ public sealed partial class SpeedGraph : UserControl
             TickRow.Height = label.DesiredSize.Height;
             var width = label.DesiredSize.Width;
             var left = x - width / 2;
-            if (left < right + 8)
+            if (still)
+            {
+                left = Math.Clamp(left, 0, Math.Max(0, extent.Width - width));
+            }
+            if (left < right + 8 || (still && (x < 0 || x > extent.Width)))
             {
                 label.Visibility = Visibility.Collapsed;
                 continue;
@@ -776,7 +839,15 @@ public sealed partial class SpeedGraph : UserControl
         Canvas.SetTop(DownloadDot, download.Y - DownloadDot.Height / 2);
         Canvas.SetLeft(UploadDot, upload.X - UploadDot.Width / 2);
         Canvas.SetTop(UploadDot, upload.Y - UploadDot.Height / 2);
+        Ride(DownloadDot, extent.Height - download.Y);
+        Ride(UploadDot, extent.Height - upload.Y);
         Marker.Visibility = Visibility.Visible;
+    }
+
+    private void Ride(UIElement dot, double height)
+    {
+        _ride.SetScalarParameter("height", (float)height);
+        dot.StartAnimation(_ride);
     }
 
     // Writes a monotone cubic curve into the segment: each section stays between
@@ -859,9 +930,9 @@ public sealed partial class SpeedGraph : UserControl
 
     private void Mark(double? time)
     {
-        var visible = Visible();
-        double? snapped = time is { } target && Nearest(visible, target) is >= 0 and var index
-            ? visible[index].Time
+        var markable = Markable();
+        double? snapped = time is { } target && Nearest(markable, target) is >= 0 and var index
+            ? markable[index].Time
             : null;
         if (snapped == _marker)
         {
@@ -1019,6 +1090,11 @@ public sealed partial class SpeedGraph : UserControl
         {
             Update();
         }
+        // A cancel moves the view back under a pointer that stayed in place.
+        if (_pointer is { } x)
+        {
+            Mark(TimeAt(x));
+        }
     }
 
     private void OnReleased(object sender, PointerRoutedEventArgs args)
@@ -1031,6 +1107,26 @@ public sealed partial class SpeedGraph : UserControl
             }
             EndDrag(false);
         }
+        ExitIfOutside(sender, args);
+    }
+
+    // Windows took the pointer, so the person never released the drag and the
+    // view returns to where it was. A release also loses the capture, but it
+    // has ended the drag by then.
+    private void OnCaptureLost(object sender, PointerRoutedEventArgs args)
+    {
+        EndDrag(true);
+        ExitIfOutside(sender, args);
+    }
+
+    private void OnCanceled(object sender, PointerRoutedEventArgs args)
+    {
+        EndDrag(true);
+        OnPointerExit(sender, args);
+    }
+
+    private void ExitIfOutside(object sender, PointerRoutedEventArgs args)
+    {
         var point = args.GetCurrentPoint(Plot).Position;
         if (point.X < 0 || point.Y < 0 || point.X > Plot.ActualWidth || point.Y > Plot.ActualHeight)
         {
@@ -1063,8 +1159,10 @@ public sealed partial class SpeedGraph : UserControl
             return;
         }
         args.Handled = true;
+        // A notch is 120; a touchpad's smaller deltas zoom by a proportional
+        // part of a step.
         Zoom(
-            Math.Pow(ZoomStep, point.Properties.MouseWheelDelta / 120.0),
+            Math.Pow(MapViewport.ZoomStep, point.Properties.MouseWheelDelta / 120.0),
             TimeAt(point.Position.X)
         );
         Hover(args);
@@ -1076,16 +1174,16 @@ public sealed partial class SpeedGraph : UserControl
         {
             return;
         }
-        Zoom(ZoomStep, TimeAt(args.GetPosition(Plot).X));
+        Zoom(MapViewport.ZoomStep, TimeAt(args.GetPosition(Plot).X));
         args.Handled = true;
     }
 
     private void OnFocus(object sender, RoutedEventArgs args)
     {
-        var visible = Visible();
-        if (FocusState == FocusState.Keyboard && _marker is null && !visible.IsEmpty)
+        var markable = Markable();
+        if (FocusState == FocusState.Keyboard && _marker is null && !markable.IsEmpty)
         {
-            Mark(visible[^1].Time);
+            Mark(markable[^1].Time);
             Announce();
         }
     }
@@ -1131,11 +1229,11 @@ public sealed partial class SpeedGraph : UserControl
                 Mark(null);
                 break;
             case VirtualKey.Add or (VirtualKey)OemKey.Plus:
-                Zoom(ZoomStep, anchor);
+                Zoom(MapViewport.ZoomStep, anchor);
                 Mark(anchor);
                 break;
             case VirtualKey.Subtract or (VirtualKey)OemKey.Minus:
-                Zoom(1 / ZoomStep, anchor);
+                Zoom(1.0 / MapViewport.ZoomStep, anchor);
                 Mark(anchor);
                 break;
             case VirtualKey.PageUp:
@@ -1157,7 +1255,7 @@ public sealed partial class SpeedGraph : UserControl
 
     private void Step(VirtualKey key)
     {
-        var averages = Visible();
+        var averages = Markable();
         if (averages.IsEmpty)
         {
             return;

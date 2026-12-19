@@ -57,7 +57,10 @@ delete.
 After its files, a deletion deletes each folder of the torrent that is then
 empty, because the torrent created that folder and it has no use without the
 files. The save folder stays also when it is empty, because the person chose
-it. A folder that still holds a subtitle goes when the window
+it, and so does the save folder of any other torrent in the same deletion. A
+junction or symbolic link to a folder stays too, with the folders above it,
+because the person made it and Windows deletes a link whatever its target
+holds. A folder that still holds a subtitle goes when the window
 [deletes that subtitle](../subtitles/files.md#saving-and-following-the-movie).
 
 Ordinary Remove also retains a transient file hold until libtorrent reports

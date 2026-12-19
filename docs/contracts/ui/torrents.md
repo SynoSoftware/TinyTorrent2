@@ -907,7 +907,8 @@ same hand the same way:
   A double-click zooms in one step.
 - A drag pans once it passes the Windows drag distance. It shows the move
   cursor and keeps the time it grabbed under the pointer. Escape returns to the
-  view from before the drag.
+  view from before the drag, and so does Windows taking the pointer away, because
+  the person never released that drag.
 - + and − zoom one step around the marked time, or around the right edge when
   no time is marked. Page Up and Page Down pan half a view.
 - Input moves the view directly, without easing, inertia or a zoom animation.
@@ -916,7 +917,7 @@ A past view can be as short as the live one, so a zoom always keeps the time
 under the pointer in place. The engine keeps one sample a second for the last
 five minutes and one a minute before that, so a short view of older time shows
 those minute samples as flat steps. A view whose end comes within one average
-of the newest sample is the live view again. The 5-minute, 1-hour, 6-hour and
+of the live view's end is the live view again. The 5-minute, 1-hour, 6-hour and
 24-hour choices stay visible and show the present; none is highlighted while
 the view is between them. A view of the past stays still while new data
 arrives, and Now returns to the present.
@@ -930,18 +931,27 @@ changes its detail only where the step changes. The chart draws the average of
 each part that has samples as a smooth curve that never rises above or falls
 below those averages. Download is a filled area and upload a dashed line, so
 the two differ without colour. Round clock times are marked under the chart.
+While the chart stands still, each time label is whole, because a cut label can
+read as another time; while it slides or is dragged, labels move in and out at
+the edges.
 
 The live view slides left at the speed of the clock, like a conveyor belt,
-instead of jumping once a second, because a jump each second reads as
-separate pictures. It ends two seconds before the clock, so the newest
-average, which arrives with the next read, enters from beyond the right edge
-rather than leaving an empty strip. A whole bucket beyond each edge is drawn
-and clipped, so the ends of the curve keep their height as they move. When
-the scale changes, in any view, the curve eases to its new height in 300 ms
-while the scale label shows the new value at once. Each update extends the slide by
-three seconds, so the chart stops soon after updates stop, as when the view
-is hidden or the engine is gone. A past view stays still, and with Windows
-animation effects off the live view moves once per update, as before.
+instead of jumping at each update, because such jumps read as separate
+pictures. The history is read once per refresh interval, so the view ends that
+interval and one second before the clock: two seconds at the default interval.
+The newest average, which arrives with the next read, then enters from beyond
+the right edge rather than leaving an empty strip. The marker stands only on
+averages inside the plot. A whole bucket beyond each edge is drawn and clipped,
+so the ends of the curve keep their height as they move. The scale covers those
+buckets too, so no part of the curve is cut off at the top. When the scale
+changes, in any view, the curve and the marker's dots ease to their new height
+in 300 ms while the scale label shows the new value at once. A scale that grows
+more than four times changes at once, because the ease also stretches the
+lines' strokes, which would fill the chart with colour. Each update extends the
+slide by the refresh interval and two seconds, so the chart stops soon after
+updates stop, as when the view is hidden or the engine is gone. A past view
+stays still, and with Windows animation effects off the live view moves once
+per update, as before.
 A WinUI Composition animation moves the chart on the compositor's thread, so
 the motion stays even while the UI thread is busy; the chart needs no game
 loop like the peer map's, because between samples nothing in it changes but
@@ -954,13 +964,12 @@ to the compositor from its own pointer source (`PointerSourceWrapper.cpp`), not
 from the UI thread's input events. A Composition expression places the chart at
 that position, held within the retained history. For this, the chart draws one
 whole view beyond each edge during a drag and draws again after the drag moves
-half a view. Its scale then covers the whole drawn stretch, so no peak is cut
-off. When the pointer leaves the plot, and for touch, which that source does
-not track, the UI thread's pointer events move the chart instead.
+half a view. When the pointer leaves the plot, and for touch, which that source
+does not track, the UI thread's pointer events move the chart instead.
 
 A one-line legend per direction gives the current average and the peak, so the
-chart keeps its height in a short inspector. The legend and the rounded scale
-use the same averages, so the text never disagrees with the line. Pointing at
+chart keeps its height in a short inspector. The legend uses the averages that
+the line draws, so the text never disagrees with the line. Pointing at
 the chart, or moving through it with the arrow keys, shows that time's values in
 the legend instead; this is the equivalent textual fact of any point.
 
