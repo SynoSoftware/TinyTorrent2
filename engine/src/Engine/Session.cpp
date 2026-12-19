@@ -632,7 +632,6 @@ tt::Activity Engine::State::Activity() const
             ++activity.activeCount;
             break;
         case Status::Seeding:
-        case Status::Completed:
         case Status::FilesMissing:
             activity.seeding = true;
             ++activity.activeCount;

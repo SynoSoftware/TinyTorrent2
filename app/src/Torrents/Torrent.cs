@@ -100,7 +100,6 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         && State
             is TorrentState.Downloading
                 or TorrentState.Seeding
-                or TorrentState.Completed
                 or TorrentState.FilesMissing
                 or TorrentState.Metadata;
 
@@ -170,10 +169,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         {
             TorrentFilter.All => true,
             TorrentFilter.Downloading => State is TorrentState.Downloading or TorrentState.Metadata,
-            TorrentFilter.Seeding => State
-                is TorrentState.Seeding
-                    or TorrentState.Completed
-                    or TorrentState.FilesMissing,
+            TorrentFilter.Seeding => State is TorrentState.Seeding or TorrentState.FilesMissing,
             TorrentFilter.Paused => State is TorrentState.Paused or TorrentState.Stopped,
             TorrentFilter.Queued => IsWaiting,
             TorrentFilter.Errors => IsError,
@@ -188,7 +184,6 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
             TorrentState.Seeding => Syno.Segoe.Sprout,
             TorrentState.Paused or TorrentState.AllPaused => Syno.Segoe.Pause,
             TorrentState.Stopped => Syno.Segoe.Square,
-            TorrentState.Completed => Syno.Segoe.CircleCheck,
             TorrentState.FilesMissing => Syno.Segoe.TriangleAlert,
             TorrentState.Checking => Syno.Segoe.RefreshCw,
             TorrentState.Moving => Syno.Segoe.FolderInput,
@@ -208,7 +203,6 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         [TorrentState.Unknown] = "unknown",
         [TorrentState.Downloading] = "downloading",
         [TorrentState.Seeding] = "seeding",
-        [TorrentState.Completed] = "completed",
         [TorrentState.FilesMissing] = "files_missing",
         [TorrentState.Paused] = "paused",
         [TorrentState.Stopped] = "stopped",

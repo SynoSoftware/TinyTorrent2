@@ -95,7 +95,10 @@ A torrent that the person paused, or that a seeding limit ended, has the status
 the person tells a download that still waits from a finished torrent that does
 nothing. While libtorrent still checks the resume file, it reports no torrent
 finished, so the saved pieces decide meanwhile; otherwise every stopped torrent
-would show Paused for a moment at each start.
+would show Paused for a moment at each start. A finished torrent that runs has
+the status `seeding`, also when the person skipped some of its files: it
+uploads the files it has, so another status would look as if Resume did
+nothing.
 
 Callbacks and worker completions wake the owner through an engine-owned window.
 Create that window before producers start and retain it until they have stopped.
@@ -556,7 +559,7 @@ instead of the part file. When it is too short, it is lost like any skipped
 file: it joins no question, and the reload drops those pieces, which download
 again, so the torrent does not stop at the next read of them.
 A torrent is done when libtorrent calls it finished and it has no question:
-the final move, the Completed status and toast, the check of a finished
+the final move, the Seeding status, the completion toast, the check of a finished
 download and the row's `complete` read that, so a finished torrent with a
 question shows Files missing and stays in its folder. Files that join the
 question of a finished torrent set the repair mark, saved with its facts: the

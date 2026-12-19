@@ -624,7 +624,6 @@ enum class Status
     Metadata,
     Queued,
     Seeding,
-    Completed,
     // Finished but for files of its question, also while it uploads its
     // other files.
     FilesMissing,

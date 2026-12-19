@@ -616,7 +616,7 @@ replaces it only in a cell where that is proven to look the same; the owner
 rejected a guess as a hack.
 **Owner ruling.** A rate shows a number, zero included, while connections are
 open or opening, and a dash while none are, so 0 B/s always means "connected
-but nothing moves". A downloading, seeding, completed or metadata torrent and
+but nothing moves". A downloading, seeding or metadata torrent and
 a connecting, handshaking or connected peer show a number; a stopped, queued
 or failed torrent, one that checks or moves its files, and a known peer show
 a dash. Totals show a number while any torrent in their scope opens

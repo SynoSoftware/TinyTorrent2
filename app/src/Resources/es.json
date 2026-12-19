@@ -616,7 +616,6 @@
     "checking": "Comprobando",
     "queued": "En cola",
     "error": "Error",
-    "completed": "Completado",
     "files_missing": "Faltan archivos",
     "metadata": "Obteniendo metadatos",
     "moving": "Moviendo archivos",

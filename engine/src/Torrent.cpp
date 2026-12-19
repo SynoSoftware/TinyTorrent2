@@ -41,7 +41,6 @@ char const* ToString(Status status)
     case Status::Metadata: return "metadata";
     case Status::Queued: return "queued";
     case Status::Seeding: return "seeding";
-    case Status::Completed: return "completed";
     case Status::FilesMissing: return "files_missing";
     case Status::Downloading: return "downloading";
     }
@@ -989,17 +988,11 @@ Status Torrent::ClassifyTransfer(bool sessionPaused) const
     {
         return Status::Downloading;
     }
-    if (status.is_finished && !Done())
-    {
-        return Status::FilesMissing;
-    }
-    if (status.is_seeding)
-    {
-        return Status::Seeding;
-    }
+    // libtorrent's is_seeding asks for every file, but a torrent with skipped
+    // files also uploads what it has.
     if (status.is_finished)
     {
-        return Status::Completed;
+        return Done() ? Status::Seeding : Status::FilesMissing;
     }
     return Status::Downloading;
 }
