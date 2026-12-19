@@ -213,6 +213,10 @@ opens C# SQLite.
   subtitle stays, because the Recycle Bin destroys a file on a drive without
   one. A subtitle that
   cannot be deleted stays in place and the failure is reported.
+  After it deletes a subtitle, C# also deletes the folders that this left
+  empty, up to the save folder. The engine does the same after it deletes the
+  movie, but a folder that still holds the subtitle is not empty then, so
+  whichever deletion ends last deletes the folder.
   All gestures for this command use this one C# path.
   An accepted window-side cleanup waits for a refreshed source and the removed
   origins to disappear. Its receipt exists only in that window, so reconnecting

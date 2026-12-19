@@ -1571,6 +1571,13 @@ public sealed class CityFailure {
     Sql 'INSERT INTO subtitle_outputs(path,language,created) VALUES($path,$language,1); INSERT INTO subtitle_output_sources(path,language,origin,file_index,movie_path) VALUES($path,$language,$origin,0,$movie);' @{
         '$path' = $caption; '$language' = 'en'; '$origin' = 'first'; '$movie' = $path
     } | Out-Null
+    $emptied = Join-Path $directory 'Emptied'
+    $lone = Join-Path $emptied 'Season\Example.2024.en.srt'
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($lone)) | Out-Null
+    [IO.File]::WriteAllText($lone, 'Fixture')
+    Sql 'INSERT INTO subtitle_outputs(path,language,created) VALUES($path,$language,1); INSERT INTO subtitle_output_sources(path,language,origin,file_index,movie_path) VALUES($path,$language,$origin,0,$movie);' @{
+        '$path' = $lone; '$language' = 'en'; '$origin' = 'first'; '$movie' = $path
+    } | Out-Null
     $deletion = Invoke-Value $subtitles 'CaptureDeletion' (,[string[]]@('first'))
     $permanent = [Collections.Generic.HashSet[string]]::new([string[]]@('first'))
     Invoke-Value $subtitles 'Delete' @($deletion, $permanent) | Out-Null
@@ -1617,6 +1624,7 @@ public static class DeletionGate {
     Require (![IO.File]::Exists($caption)) ('The accepted deletion was lost during source invalidation. Queued={0}; pending={1}; sources={2}.' -f
         $subtitles.GetType().GetField('_deletions', $flags).GetValue($subtitles).Count,
         (Sql 'SELECT COUNT(*) FROM pending_origins;'), (Sql 'SELECT COUNT(*) FROM file_reads;'))
+    Require (![IO.Directory]::Exists($emptied)) 'A deleted subtitle left its empty folders behind.'
     Invoke-Value $subtitles 'Initialize' @('en') | Out-Null
 
     Invoke-Value $sources 'Reconcile' @((New-Values 'Shared.Contribution' @($first)), $cancel) | Out-Null

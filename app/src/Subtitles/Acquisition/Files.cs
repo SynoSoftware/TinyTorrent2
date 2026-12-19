@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Desktop;
 using Syno.TinyTorrent.Shared.Storage;
 
@@ -10,6 +11,7 @@ internal sealed partial class Acquisition
         string Path,
         string Language,
         IReadOnlySet<string> Origins,
+        string[] SavePaths,
         DeletionMode Mode
     )> _deletions = [];
 
@@ -265,20 +267,29 @@ internal sealed partial class Acquisition
             var paths = await Run(
                     connection =>
                     {
-                        var result = new List<(string Path, string Language, string[] Origins)>();
+                        var result =
+                            new List<(
+                                string Path,
+                                string Language,
+                                string[] Origins,
+                                string[] SavePaths
+                            )>();
                         using var command = connection.CreateCommand();
                         command.CommandText = """
                             SELECT s.path,s.origin,s.language,
-                                s.origin IN (SELECT origin FROM contributions WHERE data_source='disk')
+                                s.origin IN (SELECT origin FROM contributions WHERE data_source='disk'),
+                                COALESCE(r.save_path,'')
                             FROM subtitle_output_sources s
-                            JOIN subtitle_outputs o USING(path,language) WHERE o.created=1;
+                            JOIN subtitle_outputs o USING(path,language)
+                            LEFT JOIN file_reads r ON r.origin=s.origin WHERE o.created=1;
                             """;
                         using var reader = command.ExecuteReader();
                         var rows = new List<(
                             string Path,
                             string Origin,
                             string Language,
-                            bool Disk
+                            bool Disk,
+                            string SavePath
                         )>();
                         while (reader.Read())
                             rows.Add(
@@ -286,7 +297,8 @@ internal sealed partial class Acquisition
                                     reader.GetString(0),
                                     reader.GetString(1),
                                     reader.GetString(2),
-                                    reader.GetBoolean(3)
+                                    reader.GetBoolean(3),
+                                    reader.GetString(4)
                                 )
                             );
                         // A disk association names the deleted torrent's movie
@@ -306,7 +318,11 @@ internal sealed partial class Acquisition
                                     (
                                         group.Key,
                                         group.First().Language,
-                                        group.Select(row => row.Origin).ToArray()
+                                        group.Select(row => row.Origin).ToArray(),
+                                        group
+                                            .Select(row => row.SavePath)
+                                            .Where(savePath => savePath.Length > 0)
+                                            .ToArray()
                                     )
                                 );
                         return result.ToArray();
@@ -338,6 +354,7 @@ internal sealed partial class Acquisition
                         path.Path,
                         path.Language,
                         deletion.Origins,
+                        path.SavePaths,
                         path.Origins.Any(permanent.Contains)
                             ? DeletionMode.Permanent
                             : DeletionMode.Recycle
@@ -360,7 +377,13 @@ internal sealed partial class Acquisition
         CancellationToken cancellation;
         lock (_requestSync)
             cancellation = _requests.Token;
-        (string Path, string Language, IReadOnlySet<string> Origins, DeletionMode Mode)[] deletions;
+        (
+            string Path,
+            string Language,
+            IReadOnlySet<string> Origins,
+            string[] SavePaths,
+            DeletionMode Mode
+        )[] deletions;
         lock (_deletions)
             deletions = _deletions.ToArray();
         if (deletions.Length == 0)
@@ -404,6 +427,11 @@ internal sealed partial class Acquisition
                         await Task.Run(() => File.Delete(path), cancellation).ConfigureAwait(false);
                     else
                         await RecycleBin.Delete(path, cancellation).ConfigureAwait(false);
+                    await Task.Run(
+                            () => DeleteEmptyFolders(path, deletion.SavePaths),
+                            CancellationToken.None
+                        )
+                        .ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -422,6 +450,30 @@ internal sealed partial class Acquisition
         }
     }
 
+    // Deletes the folders that the subtitle's deletion left empty, up to the
+    // torrent's save folder, which the person chose. The engine does the same
+    // after it deletes the movie, but it cannot delete a folder that still
+    // holds the subtitle, so whichever deletion ends last deletes the folder.
+    private static void DeleteEmptyFolders(string path, string[] savePaths)
+    {
+        try
+        {
+            for (
+                var folder = Path.GetDirectoryName(path);
+                folder is not null
+                    && savePaths.Any(savePath => FolderComparer.Instance.Contains(savePath, folder));
+                folder = Path.GetDirectoryName(folder)
+            )
+            {
+                Directory.Delete(folder);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The folder holds other files, or the engine has deleted it.
+        }
+    }
+
     private sealed record Association(
         string Path,
         string Language,
@@ -432,8 +484,9 @@ internal sealed partial class Acquisition
     );
 }
 
-// Paths holds each subtitle with the origins its sources name.
+// Paths holds each subtitle with the origins its sources name and the save
+// folders of their torrents.
 internal sealed record Deletion(
     IReadOnlySet<string> Origins,
-    (string Path, string Language, string[] Origins)[] Paths
+    (string Path, string Language, string[] Origins, string[] SavePaths)[] Paths
 );

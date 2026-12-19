@@ -54,6 +54,12 @@ without an error for a torrent that has no storage, such as a magnet without
 metadata; that one ends without a notice, because there are no files to
 delete.
 
+After its files, a deletion deletes each folder of the torrent that is then
+empty, because the torrent created that folder and it has no use without the
+files. The save folder stays also when it is empty, because the person chose
+it. A folder that still holds a subtitle goes when the window
+[deletes that subtitle](../subtitles/files.md#saving-and-following-the-movie).
+
 Ordinary Remove also retains a transient file hold until libtorrent reports
 that its disk work has stopped. It keeps payload and partfiles, and removes the
 row as soon as membership commits. A later Delete of shared payload waits for

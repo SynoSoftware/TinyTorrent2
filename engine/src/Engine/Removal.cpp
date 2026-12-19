@@ -606,8 +606,11 @@ void Engine::State::Erase(std::vector<std::filesystem::path> const& files, Delet
             }
             for (auto folder = parent; !SamePath(folder, root); folder = folder.parent_path())
             {
-                std::error_code ignored;
-                if (!std::filesystem::remove(folder, ignored))
+                // A folder that is already gone is no error, so the folder
+                // above it is still tried.
+                std::error_code error;
+                std::filesystem::remove(Payload::Extended(folder), error);
+                if (error)
                 {
                     break;
                 }
