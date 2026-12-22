@@ -287,9 +287,11 @@ the default options, and the torrents they add are selected in the list, so the
 person sees that all of them arrived. A torrent already in the list is selected
 where it is and keeps its trackers, because offering a merge would be a
 question. A source that fails is reported in the window's error toast and
-dropped. File choices for each torrent are made later in the Files view. One
-drop of thirty torrents opens nothing, because a cascade of dialogs is the
-failure this protects against. Several files chosen through Add torrent file
+dropped. The toast names the first source that failed, gives its reason and
+counts the others, so the person knows which file to look at. File choices for
+each torrent are made later in the Files view. One drop of thirty torrents opens
+nothing, because a cascade of dialogs is the failure this protects against.
+Several files chosen through Add torrent file
 open one Add dialog, unless the person turned that dialog off; then they are added
 with the default options, and a source the engine refuses opens the dialog with
 its error. Sources that arrive

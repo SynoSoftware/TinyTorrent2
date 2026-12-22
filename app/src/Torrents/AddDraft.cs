@@ -312,26 +312,48 @@ public sealed class AddDraft : IDraft
         if (!CanEdit || IsOpen || IsAdditionCancelled)
             return;
         Exception? failure = null;
+        string? subject = null;
         var rejected = Sources.Where(source => source.NeedsFiles).ToArray();
-        if (rejected.Length > 0)
+        var count = rejected.Length;
+        if (count > 0)
         {
             failure = new CommandException("invalid_priorities", null, "add");
+            subject = rejected[0].Subject;
             await Discard(rejected);
         }
         if (CanEdit && !IsOpen && HasDraft && !await Submit() && Failure is { } error)
         {
-            failure = error;
-            await Discard(
-                Sources
-                    .Where(source =>
-                        FailureOf(source) is not null
-                        && source.Problem is not SourceProblem.Unconfirmed
-                    )
-                    .ToArray()
-            );
+            var failed = Sources
+                .Where(source =>
+                    FailureOf(source) is not null
+                    && source.Problem is not SourceProblem.Unconfirmed
+                )
+                .ToArray();
+            count += failed.Length;
+            // A lost connection is no source's failure, and an unconfirmed
+            // source may have been added, so neither is named as not added.
+            // The notice still counts the unconfirmed ones as problems.
+            var unnamed = _failure is not null || count == 0;
+            if (failure is null && !unnamed)
+            {
+                failure = FailureOf(failed[0]);
+                subject = failed[0].Subject;
+            }
+            count += Sources.Count(source => source.Problem is SourceProblem.Unconfirmed);
+            await Discard(failed);
+            if (unnamed)
+            {
+                _owner.Notifications.Report(error);
+                return;
+            }
         }
         if (failure is not null)
-            _owner.Notifications.Report(failure);
+            _owner.Notifications.Report(
+                failure,
+                "not_added",
+                subject is null ? null : () => subject,
+                () => _strings.Problems(_strings.Error(failure), count)
+            );
     }
 
     private async Task<ArrivalOutcome> AddOwned()
@@ -1164,6 +1186,13 @@ public sealed class AddSource : INotifyPropertyChanged
     public string Source => Inputs[0];
     public FileSelection Files { get; }
     public string Name { get; private set; }
+
+    // What a notice names: the .torrent file, or the name a preview gave the
+    // magnet. Null for a magnet without a preview, whose Name is its whole link.
+    internal string? Subject =>
+        !Source.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(Source)
+        : Hashes.Length > 0 ? Name
+        : null;
     public ICommand SelectAll { get; }
     public long Size { get; private set; }
     internal SourceContent Content { get; private set; } = new SourceContent.Pending();
