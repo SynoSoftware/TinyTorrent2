@@ -38,12 +38,17 @@ void SpeedHistory::Range::Sample(std::int64_t time, double download, double uplo
         // the same second; that second already has its sample.
         if (time == previous)
             return;
-        // A clock that steps back restarts the history, because points dated
-        // ahead of the clock would stop the history until it catches up.
+        // A clock that steps back takes the history with it, so the last tick
+        // stays one second ago. Points dated ahead of the clock would stop the
+        // history until it catches up.
         if (time < previous)
         {
-            points.clear();
-            bucket = {};
+            Finish();
+            auto step = previous + 1 - time;
+            for (auto& point : points)
+            {
+                point.time = std::uint32_t(point.time - step);
+            }
         }
         else if (time - previous > sampleGap)
         {

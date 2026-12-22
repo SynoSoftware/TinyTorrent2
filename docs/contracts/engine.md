@@ -228,6 +228,8 @@ sample still ends where a recent sample ends, and the oldest sample reaches at
 most that far before its range. Each torrent owns its bounded history, which is
 removed with the torrent; the same implementation records session totals for
 diagnostics.
+When the system clock steps back, the samples move back with it, so a corrected
+clock does not erase the day.
 History is not saved: the time while the engine was stopped is
 unknown in any case, so after a restart the chart starts empty.
 
