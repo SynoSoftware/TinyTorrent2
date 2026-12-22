@@ -112,14 +112,10 @@
           FontSize="{StaticResource TinyTorrentInlineIconSize}"
           VerticalAlignment="Center"
         />
-        <TextBlock
+        <controls:PathLine
           Grid.Column="1"
-          Text="{x:Bind}"
-          controls:Trimming.ShowsToolTip="True"
-          Style="{StaticResource TinyTorrentBodyTextStyle}"
-          FontWeight="SemiBold"
-          TextWrapping="NoWrap"
-          TextTrimming="CharacterEllipsis"
+          Folder="{x:Bind}"
+          TextStyle="{StaticResource TinyTorrentIdentityTextStyle}"
           FlowDirection="LeftToRight"
           VerticalAlignment="Center"
         />
@@ -333,18 +329,22 @@
           Style="{StaticResource TinyTorrentBodyTextStyle}"
           VerticalAlignment="Center"
         />
-        <TextBlock
+        <controls:PathLine
           Grid.Column="1"
           Margin="12,0,0,0"
-          Text="{x:Bind Move.FolderText, Mode=OneWay}"
-          controls:Trimming.ShowsToolTip="True"
-          Style="{StaticResource TinyTorrentSecondaryTextStyle}"
-          TextWrapping="NoWrap"
-          TextTrimming="CharacterEllipsis"
-          IsTextSelectionEnabled="True"
+          Folder="{x:Bind Move.FolderText, Mode=OneWay}"
           FlowDirection="LeftToRight"
           VerticalAlignment="Center"
-        />
+        >
+          <controls:PathLine.TextStyle>
+            <Style
+              TargetType="TextBlock"
+              BasedOn="{StaticResource TinyTorrentSecondaryTextStyle}"
+            >
+              <Setter Property="IsTextSelectionEnabled" Value="True" />
+            </Style>
+          </controls:PathLine.TextStyle>
+        </controls:PathLine>
         <TextBlock
           Grid.Row="1"
           x:Name="DestinationLabel"

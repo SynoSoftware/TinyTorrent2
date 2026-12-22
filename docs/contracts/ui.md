@@ -179,6 +179,16 @@ out of automation; icon-only actions have explicit accessible names.
 Actionable controls carry a stable `AutomationProperties.AutomationId`, so UI
 checks find them; decorative content has none.
 
+**Owner ruling: a path that does not fit keeps, in this order, its file name or
+last folder, its drive or share, its parent folder, then its first folder.** The
+folders between them fill the width that is left, and the start of the name is
+cut only when nothing else can go. The name says what the path is and the drive
+says where, so cutting the end of a path hides what the person looks for.
+`PathLine` owns the rule and shows every path the window shortens, with the
+whole path in its tooltip while it is cut. Its `File` shows a file's path and
+its `Folder` a folder's, which ends with a backslash, because without one the
+last folder reads as a file.
+
 Every failure shows one glyph, the circled cross (`Segoe.CircleX`): an
 errored torrent or tracker, a failed check, a folder that Add cannot use, an
 error notification, the Pieces map's error and a Library file that did not

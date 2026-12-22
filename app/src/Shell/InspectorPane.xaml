@@ -463,12 +463,11 @@
                           />
                         </Button>
                       </controls:Field.Action>
-                      <TextBlock
+                      <controls:PathLine
                         x:Name="FolderPath"
-                        Text="{x:Bind Model.Folder, Mode=OneWay}"
-                        Style="{StaticResource InspectorValueStyle}"
+                        Folder="{x:Bind Model.Folder, Mode=OneWay}"
+                        TextStyle="{StaticResource InspectorValueStyle}"
                         FlowDirection="LeftToRight"
-                        controls:Trimming.ShowsToolTip="True"
                       />
                     </controls:Field>
                     <controls:Field

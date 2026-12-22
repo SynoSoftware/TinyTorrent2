@@ -382,7 +382,16 @@ internal sealed partial class Details : UserControl, IDisposable
         {
             if (value.Length == 0)
                 return null;
-            var block = key == "year" ? LinkedValue(key, value) : Value(value);
+            FrameworkElement block = key switch
+            {
+                "year" => LinkedValue(key, value),
+                "folder" => new PathLine
+                {
+                    Folder = value,
+                    TextStyle = (Style)Application.Current.Resources["InspectorValueStyle"],
+                },
+                _ => Value(value),
+            };
             if (key is "name" or "folder")
                 block.FlowDirection = FlowDirection.LeftToRight;
             var field = new Field
