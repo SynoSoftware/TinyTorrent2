@@ -85,10 +85,12 @@ read-only attribute; on FAT, where Windows uses the classic delete, a read-only
 file is made writable first. Antivirus scanners and indexers hold files open
 for a moment, so a refused delete is tried again for up to 200 ms, as rimraf
 does. The Recycle Bin mode uses `IFileOperation`, because only Explorer can
-recycle files. Once Exit starts, its progress sink refuses the next file, and
-Windows then cancels that file and every file after it and leaves them where
-they were, so Exit stops a recycle between files as it stops a permanent
-deletion.
+recycle files. It tries every file, as the permanent deletion does: a file that
+Windows cannot recycle, such as one that another program holds open, stays, and
+the deletion reports one failure after the others went. Once Exit starts, its
+progress sink refuses the next file, and Windows then cancels that file and
+every file after it and leaves them where they were, so Exit stops a recycle
+between files as it stops a permanent deletion.
 
 A Recycle Bin deletion removes exactly what the person was told goes to the
 Recycle Bin. Windows destroys a file that the Recycle Bin cannot take, after a

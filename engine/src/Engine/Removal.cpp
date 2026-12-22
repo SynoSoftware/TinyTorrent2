@@ -470,11 +470,17 @@ struct Sorted
     std::exception_ptr failure;
 };
 
+// Whether the error of a call on a file means that the file is already gone,
+// which counts as deleted.
+bool IsGone(DWORD error)
+{
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
 // Sorts the files by RecycleBin's rule, with the Recycle Bin of each file's
 // folder. A path that cannot be read or is a folder stays and sets the
 // failure, and the other files are still sorted, as Payload::Delete tries
-// every file. A file that is already gone is left out, because it counts as
-// deleted.
+// every file. A file that is already gone is left out.
 Sorted Sort(std::vector<std::filesystem::path> const& files)
 {
     Sorted sorted;
@@ -487,7 +493,7 @@ Sorted Sort(std::vector<std::filesystem::path> const& files)
         if (!GetFileAttributesExW(Payload::Extended(file).c_str(), GetFileExInfoStandard, &data))
         {
             error = GetLastError();
-            if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+            if (IsGone(error))
                 continue;
         }
         else if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
@@ -509,8 +515,9 @@ Sorted Sort(std::vector<std::filesystem::path> const& files)
     return sorted;
 }
 
-// Sends the files, which Sort found, to the Recycle Bin and throws the first
-// failure. Once `stop` is requested, it sends no further file and leaves the
+// Sends the files, which Sort found, to the Recycle Bin. A file that Windows
+// cannot recycle stays, and the first failure is thrown after every file was
+// tried. Once `stop` is requested, it sends no further file and leaves the
 // rest without a failure.
 void Recycle(std::vector<std::filesystem::path> const& files, std::stop_token stop)
 {
@@ -521,32 +528,55 @@ void Recycle(std::vector<std::filesystem::path> const& files, std::stop_token st
     auto result = FAILED(apartment.Result()) ? apartment.Result() : CoCreateInstance(CLSID_FileOperation, nullptr,
         CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&operation));
     if (SUCCEEDED(result))
-        result = operation->SetOperationFlags(FOFX_RECYCLEONDELETE | FOFX_EARLYFAILURE |
-            FOF_NOERRORUI | FOF_SILENT | FOF_NOCONFIRMATION | FOF_NO_CONNECTED_ELEMENTS);
+        result = operation->SetOperationFlags(FOFX_RECYCLEONDELETE | FOF_NOERRORUI | FOF_SILENT |
+            FOF_NOCONFIRMATION | FOF_NO_CONNECTED_ELEMENTS);
     auto sink = Microsoft::WRL::Make<StopBeforeNext>(stop);
     DWORD cookie = 0;
     if (SUCCEEDED(result))
         result = sink ? operation->Advise(sink.Get(), &cookie) : E_OUTOFMEMORY;
-    for (auto const& file : files)
+    bool queued = false;
+    // The first failure to queue a file, apart from the operation's own
+    // result, so that the queued files still go.
+    HRESULT refusal = S_OK;
+    if (SUCCEEDED(result))
     {
-        if (FAILED(result))
-            break;
-        IShellItem* item = nullptr;
-        result = SHCreateItemFromParsingName(file.c_str(), nullptr, IID_PPV_ARGS(&item));
-        if (SUCCEEDED(result))
-            result = operation->DeleteItem(item, nullptr);
-        if (item)
-            item->Release();
+        for (auto const& file : files)
+        {
+            IShellItem* item = nullptr;
+            auto added = SHCreateItemFromParsingName(file.c_str(), nullptr, IID_PPV_ARGS(&item));
+            if (SUCCEEDED(added))
+            {
+                added = operation->DeleteItem(item, nullptr);
+                item->Release();
+            }
+            else
+            {
+                // The shell also fails for a path that is too long for it, so
+                // its error does not say that the file is gone.
+                WIN32_FILE_ATTRIBUTE_DATA data{};
+                if (!GetFileAttributesExW(Payload::Extended(file).c_str(), GetFileExInfoStandard, &data) &&
+                    IsGone(GetLastError()))
+                    continue;
+            }
+            if (SUCCEEDED(added))
+                queued = true;
+            else if (SUCCEEDED(refusal))
+                refusal = added;
+        }
     }
-    if (SUCCEEDED(result))
-        result = operation->PerformOperations();
     BOOL aborted = FALSE;
-    if (SUCCEEDED(result))
-        result = operation->GetAnyOperationsAborted(&aborted);
+    if (queued)
+    {
+        result = operation->PerformOperations();
+        if (SUCCEEDED(result))
+            result = operation->GetAnyOperationsAborted(&aborted);
+    }
     if (operation)
         operation->Release();
     if (stop.stop_requested())
         return;
+    if (FAILED(refusal))
+        result = refusal;
     if (FAILED(result))
         throw std::system_error(
             HRESULT_FACILITY(result) == FACILITY_WIN32 ? HRESULT_CODE(result) : result,
