@@ -288,7 +288,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 return null;
             if (_stopped is { } condition)
                 return StoppedStatus(condition);
-            if (_locations.Count > 0 && !LocationsSilenced)
+            if (_locations.Count > 0 && !LocationsSnoozed)
                 return LocationStatus();
             if (_missing is { } missing)
                 return MissingStatus(missing);

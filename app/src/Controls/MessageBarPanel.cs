@@ -1,28 +1,38 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 
 namespace Syno.TinyTorrent.Controls;
 
-// Lays out a message bar's title, message, actions and close button, in that
-// order, as WinUI's InfoBar and the Fluent 2 message bar do: on one line while
-// they fit, otherwise the title, the message and the actions each on their own
-// line, with the actions at the bottom right. The spacing is WinUI's InfoBar
-// spacing.
+// Lays out a message bar's title, message and actions, in that order: on one
+// line while they fit, otherwise the message under the title with the actions
+// beside both, so the bar needs no row for its actions. Only when that leaves
+// the text too little width do the actions take their own row. The spacing is
+// WinUI's InfoBar spacing.
 public sealed partial class MessageBarPanel : Panel
 {
     private const double TextTop = 14;
     private const double MessageGap = 12;
-    private const double MessageTop = 4;
     private const double ActionGap = 16;
     private const double ActionTop = 8;
     private const double ActionRowTop = 12;
-    private const double Bottom = 16;
 
-    private bool _stacked;
+    // The narrowest text beside the actions; a shorter text needs only its own
+    // width.
+    private const double TextWidth = 320;
+
+    private enum Arrangement
+    {
+        Line,
+        Beside,
+        Below,
+    }
+
+    private Arrangement _arrangement;
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (Children is not [var title, var message, var action, var close])
+        if (Children is not [var title, var message, var action])
         {
             return default;
         }
@@ -31,90 +41,63 @@ public sealed partial class MessageBarPanel : Panel
         {
             child.Measure(unlimited);
         }
-        var hasAction = action.DesiredSize.Width > 0;
+        var actions = action.DesiredSize.Width > 0 ? ActionGap + action.DesiredSize.Width : 0;
         var line =
-            title.DesiredSize.Width
-            + MessageGap
-            + message.DesiredSize.Width
-            + (hasAction ? ActionGap + action.DesiredSize.Width : 0)
-            + ActionGap
-            + close.DesiredSize.Width;
-        _stacked = line > availableSize.Width;
-        if (!_stacked)
+            title.DesiredSize.Width + MessageGap + message.DesiredSize.Width + actions + ActionGap;
+        if (line <= availableSize.Width)
         {
+            _arrangement = Arrangement.Line;
             var height = Math.Max(
                 TextTop + Math.Max(title.DesiredSize.Height, message.DesiredSize.Height),
-                Math.Max(
-                    hasAction ? ActionTop + action.DesiredSize.Height : 0,
-                    close.DesiredSize.Height
-                )
+                actions > 0 ? ActionTop + action.DesiredSize.Height : 0
             );
             return new Size(line, height);
         }
-        // The close button stays at the top right, beside the title and the
-        // message; the action row below them has the full width.
+        var needed = Math.Min(TextWidth, Math.Max(title.DesiredSize.Width, message.DesiredSize.Width));
+        var beside = availableSize.Width - ActionGap - actions;
+        _arrangement = beside >= needed ? Arrangement.Beside : Arrangement.Below;
         var text = new Size(
-            Math.Max(0, availableSize.Width - close.DesiredSize.Width),
+            _arrangement == Arrangement.Beside ? beside : Math.Max(0, availableSize.Width - ActionGap),
             double.PositiveInfinity
         );
         title.Measure(text);
         message.Measure(text);
-        var stacked = Math.Max(
-            close.DesiredSize.Height,
-            TextTop + title.DesiredSize.Height + MessageTop + message.DesiredSize.Height
-        );
-        if (hasAction)
+        var stacked = TextTop + TitleHeight(title) + message.DesiredSize.Height + TextTop;
+        if (_arrangement == Arrangement.Below && actions > 0)
         {
             stacked += ActionRowTop + action.DesiredSize.Height;
         }
-        return new Size(availableSize.Width, stacked + Bottom);
+        return new Size(availableSize.Width, stacked);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        if (Children is not [var title, var message, var action, var close])
+        if (Children is not [var title, var message, var action])
         {
-            return finalSize;
-        }
-        close.Arrange(
-            new Rect(
-                finalSize.Width - close.DesiredSize.Width,
-                0,
-                close.DesiredSize.Width,
-                close.DesiredSize.Height
-            )
-        );
-        var actionLeft = finalSize.Width - ActionGap - action.DesiredSize.Width;
-        if (!_stacked)
-        {
-            title.Arrange(new Rect(new Point(0, TextTop), title.DesiredSize));
-            message.Arrange(
-                new Rect(
-                    new Point(title.DesiredSize.Width + MessageGap, TextTop),
-                    message.DesiredSize
-                )
-            );
-            action.Arrange(
-                new Rect(
-                    new Point(actionLeft - close.DesiredSize.Width, ActionTop),
-                    action.DesiredSize
-                )
-            );
             return finalSize;
         }
         title.Arrange(new Rect(new Point(0, TextTop), title.DesiredSize));
         message.Arrange(
             new Rect(
-                new Point(0, TextTop + title.DesiredSize.Height + MessageTop),
+                _arrangement == Arrangement.Line
+                    ? new Point(title.DesiredSize.Width + MessageGap, TextTop)
+                    : new Point(0, TextTop + TitleHeight(title)),
                 message.DesiredSize
             )
         );
-        action.Arrange(
-            new Rect(
-                new Point(actionLeft, finalSize.Height - Bottom - action.DesiredSize.Height),
-                action.DesiredSize
-            )
-        );
+        var top = _arrangement switch
+        {
+            Arrangement.Line => ActionTop,
+            Arrangement.Beside => (finalSize.Height - action.DesiredSize.Height) / 2,
+            _ => finalSize.Height - TextTop - action.DesiredSize.Height,
+        };
+        var left = finalSize.Width - ActionGap - action.DesiredSize.Width;
+        action.Arrange(new Rect(new Point(left, top), action.DesiredSize));
         return finalSize;
     }
+
+    // An empty text block still measures one line high, which would leave a gap
+    // above the message of a bar without a title.
+    private static double TitleHeight(UIElement title) =>
+        title.DesiredSize.Width > 0 ? title.DesiredSize.Height : 0;
 }

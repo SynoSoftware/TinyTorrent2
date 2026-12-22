@@ -41,6 +41,7 @@ public static class Segoe
     public const string Bell = "\uEA8F";
     public const string BellMinus = "\uE7ED";
     public const string BellOff = "\uE7ED";
+    public static readonly string BellSnooze = Windows11 ? "\uF4BD" : "\uE7ED";
     public static readonly string BookOpenCheck = Windows11 ? "\uF28B" : "\uE9D5";
     public const string Building2 = "\uEC06";
     public const string BuildingComplex = "\uEC07";

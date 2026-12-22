@@ -1312,7 +1312,7 @@
       >
         <InfoBar.ActionButton>
           <controls:ActionButton
-            Glyph="{x:Bind icons:Segoe.RotateCw}"
+            Glyph="{x:Bind icons:Segoe.RotateCcw}"
             ToolTipService.ToolTip="{x:Bind Model.RetryToolTip, Mode=OneWay}"
             x:Name="Retry"
             Text="{x:Bind Model.Text.Get('inspector', 'retry')}"

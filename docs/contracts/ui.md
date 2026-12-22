@@ -372,6 +372,10 @@ Label wording and icon use follow
   and a button uses its one word, with the full name in the tooltip. A
   person who learns Pause once recognizes it everywhere, while two names for one
   act read as two acts.
+- **Buttons in one row have one design.** All have a word, or all are
+  icon-only, because an icon-only button beside labelled ones looks like a
+  different kind of control. An icon-only Close belongs in a surface's corner,
+  apart from labelled buttons.
 - **The accent marks the default button.** The platform's accent style goes on a
   surface's default button, the one Enter runs, and every other button keeps the
   standard style. The default is the commit, such as Add or Save, and in a
@@ -386,8 +390,8 @@ Label wording and icon use follow
   pane's Close then looks like the window's Close, and one act does not look
   like two different controls.
   A native button that must look subtle in its own template, such as the
-  workspace switch and the InfoBar's Close, takes
-  `Controls/SubtleButtonResources.xaml`, which points its brushes at WinUI's
+  workspace switch, takes `Controls/SubtleButtonResources.xaml`,
+  which points its brushes at WinUI's
   app-bar button brushes in each theme.
 
 ## Windows, layout, and themes

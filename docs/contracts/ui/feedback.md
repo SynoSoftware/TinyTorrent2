@@ -361,37 +361,53 @@ does not go at the top of the page.
   requires one: Restart, Open folder, Retry, Repair or Settings. A problem the
   person fixes outside the app may add Open folder before Retry, because
   Fluent 2 allows a second action.
-- Title, message and actions share one line while they fit. Otherwise each
-  takes its own line, with the actions at the bottom right, as the WinUI
-  InfoBar and the Fluent 2 message bar place them.
+- **Its buttons have one design:** each has an icon and a word, and all are as
+  wide as the widest. Close is one of them, last in the row, instead of the
+  InfoBar's X, because an icon-only button beside labelled ones looks like a
+  different kind of control.
+- **The severity colours only the icon,** and every bar has the InfoBar's
+  neutral background, because a whole bar in yellow or pink is louder than its
+  message. The title and the mark in the icon carry the severity too, so it does
+  not depend on the colour. An error icon keeps WinUI's colours. A warning icon
+  is yellow with a dark mark in both themes, because WinUI's caution icon is
+  brown in the light theme. A
+  toast has the same filled icons as the InfoBar. A warning icon without a
+  filled shape behind it, as in the status bar, keeps WinUI's caution colour, because plain yellow disappears on a light
+  background.
+- Title, message and actions share one line while they fit. Otherwise the
+  message goes under the title and the actions stay beside both, so the bar
+  covers no extra row of the page. Only when that leaves the text too narrow do
+  the actions take a row of their own, at the bottom right. No text wraps: a
+  message that is too long is cut at its end, and its tooltip shows all of it.
 - The person may close it. It returns when the problem changes and at the
   next start while the problem lasts, as Fluent 2 asks, so a closed bar never
   hides an unresolved problem for good.
-- Download-location warnings also offer a More menu with Silence for 1 hour,
-  Silence for 8 hours and Silence until restart. Silence covers this category
-  for the current window session, including changing counts, reconnects and
+- Download-location warnings also have a Snooze button, whose menu offers
+  Snooze for 1 hour, Snooze for 8 hours and Snooze until restart. Windows uses
+  the same word on its own notifications. Snooze covers
+  this category for the current window session, including changing counts, reconnects and
   other unavailable locations, because a share that keeps retrying must not
   interrupt the person repeatedly. It changes no torrent or engine setting
-  and never hides higher-priority problems. A timed silence expires against
+  and never hides higher-priority problems. A timed snooze expires against
   elapsed time; the next engine snapshot restores an unresolved warning.
 - It overlays the content instead of taking room, so showing or hiding it
   moves nothing under the person. The WinUI InfoBar takes room in the layout,
   but a message that appears must not move what the person is looking at.
   While it shows, it covers the bottom of the content; Close uncovers it. Its
-  severity colour sits on a solid base so the page does not show through.
+  translucent background sits on a solid base so the page does not show through.
 
-Timed silence is specific to the download-location warning, whose automatic
+Timed snooze is specific to the download-location warning, whose automatic
 retries can keep changing the affected torrent count. Other message categories
 keep these dismissal policies, because hiding a failed action or a required
 repair would conceal work the person still needs to do:
 
 | Messages | Dismissal |
 | --- | --- |
-| Engine startup, disconnection, version mismatch or unreadable download state | Close until the condition changes; no timed silence. |
+| Engine startup, disconnection, version mismatch or unreadable download state | Close until the condition changes; no timed snooze. |
 | Stopped torrents that require Retry | Close until the condition changes; the row keeps Retry and its error. |
 | Torrents whose files are missing | Close until the condition changes; the row and the details pane keep the command that opens the dialog. |
-| Library/subtitle failures, paused subtitle suppliers or an unsaved language | Close until the condition changes; no timed silence for a required setup, repair or save. |
-| Failed commands, subtitles or background work | Close the failure; no timed silence for the result of an attempted action. |
+| Library/subtitle failures, paused subtitle suppliers or an unsaved language | Close until the condition changes; no timed snooze for a required setup, repair or save. |
+| Failed commands, subtitles or background work | Close the failure; no timed snooze for the result of an attempted action. |
 | Starts waiting for the global pause | Close that explanation, or resume to clear it. |
 | Success and cancellation results | Expire after their time on screen. |
 | Engine download-completion and background problem toasts | Retain the engine-owned notification switches in More and Settings. |

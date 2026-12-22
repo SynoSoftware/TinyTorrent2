@@ -1582,10 +1582,11 @@
     "start_in_tray": "Iniciar en el área de notificación"
   },
   "notifications": {
-    "silence_location": "Silenciar los avisos de ubicación de descarga",
-    "silence_hour": "Silenciar durante 1 hora",
-    "silence_hours": "Silenciar durante 8 horas",
-    "silence_restart": "Silenciar hasta reiniciar",
+    "snooze": "Posponer",
+    "snooze_location": "Posponer los avisos de ubicación de descarga",
+    "snooze_hour": "Posponer 1 hora",
+    "snooze_hours": "Posponer 8 horas",
+    "snooze_restart": "Posponer hasta reiniciar",
     "location_unavailable": "Ubicación de descarga no disponible",
     "location_torrents_one": "{0} torrent no puede acceder a su ubicación de descarga.",
     "location_torrents_other": "{0} torrents no pueden acceder a su ubicación de descarga.",

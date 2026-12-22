@@ -1582,10 +1582,11 @@
     "start_in_tray": "Démarrer dans la zone de notification"
   },
   "notifications": {
-    "silence_location": "Masquer les alertes d’emplacement de téléchargement",
-    "silence_hour": "Masquer pendant 1 heure",
-    "silence_hours": "Masquer pendant 8 heures",
-    "silence_restart": "Masquer jusqu’au redémarrage",
+    "snooze": "Reporter",
+    "snooze_location": "Reporter les alertes d’emplacement de téléchargement",
+    "snooze_hour": "Reporter d’une heure",
+    "snooze_hours": "Reporter de 8 heures",
+    "snooze_restart": "Reporter jusqu’au redémarrage",
     "location_unavailable": "Emplacement de téléchargement indisponible",
     "location_torrents_one": "{0} torrent ne peut pas accéder à son emplacement de téléchargement.",
     "location_torrents_other": "{0} torrents ne peuvent pas accéder à leur emplacement de téléchargement.",

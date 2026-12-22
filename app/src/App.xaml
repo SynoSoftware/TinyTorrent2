@@ -25,6 +25,11 @@
             ResourceKey="SolidBackgroundFillColorBaseBrush"
           />
           <SolidColorBrush x:Key="TinyTorrentUploadBrush" Color="#7756A3" />
+          <!-- The dark theme's caution yellow with a dark mark, because WinUI's
+               light caution colour is brown. WinUI's own keys, set here, do not
+               reach the InfoBar. -->
+          <SolidColorBrush x:Key="TinyTorrentWarningIconBrush" Color="#FCE100" />
+          <SolidColorBrush x:Key="TinyTorrentWarningMarkBrush" Color="#E4000000" />
           <SolidColorBrush
             x:Key="ListViewItemBackgroundSelected"
             Color="{ThemeResource SystemAccentColorDark1}"
@@ -81,6 +86,14 @@
             ResourceKey="CardBackgroundFillColorSecondaryBrush"
           />
           <SolidColorBrush x:Key="TinyTorrentUploadBrush" Color="#C5A3E6" />
+          <StaticResource
+            x:Key="TinyTorrentWarningIconBrush"
+            ResourceKey="SystemFillColorCautionBrush"
+          />
+          <StaticResource
+            x:Key="TinyTorrentWarningMarkBrush"
+            ResourceKey="TextFillColorInverseBrush"
+          />
           <SolidColorBrush
             x:Key="ListViewItemBackgroundSelected"
             Color="{ThemeResource SystemAccentColorLight2}"
@@ -182,6 +195,14 @@
           <SolidColorBrush
             x:Key="TinyTorrentAlternativeBrush"
             Color="{ThemeResource SystemColorWindowColor}"
+          />
+          <StaticResource
+            x:Key="TinyTorrentWarningIconBrush"
+            ResourceKey="SystemColorHighlightColorBrush"
+          />
+          <StaticResource
+            x:Key="TinyTorrentWarningMarkBrush"
+            ResourceKey="SystemColorHighlightTextColorBrush"
           />
           <StaticResource
             x:Key="TinyTorrentCautionTextBrush"
@@ -382,13 +403,14 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
       </Style>
       <!-- WinUI's InfoBar template keeps its native states and resources;
-                 MessageBarPanel places the actions at the right of the line, or
-                 at the bottom right when the line is full. Content is a second
+                 MessageBarPanel places the actions at the right of the text, or
+                 at the bottom right when the text is too narrow. Content is a second
                  action before ActionButton, as a Fluent 2 message bar allows,
-                 instead of WinUI's row below the message. -->
+                 instead of WinUI's row below the message. The severity colours
+                 only the icon, and no bar has WinUI's X: a bar that the person
+                 may close has a Close button in its row of actions. -->
       <Style TargetType="InfoBar">
         <Setter Property="IsTabStop" Value="False" />
-        <Setter Property="CloseButtonStyle" Value="{StaticResource InfoBarCloseButtonStyle}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="{ThemeResource InfoBarBorderBrush}" />
         <Setter Property="BorderThickness" Value="{ThemeResource InfoBarBorderThickness}" />
@@ -412,10 +434,6 @@
                     <VisualState x:Name="Error">
                       <VisualState.Setters>
                         <Setter
-                          Target="ContentRoot.Background"
-                          Value="{ThemeResource InfoBarErrorSeverityBackgroundBrush}"
-                        />
-                        <Setter
                           Target="IconBackground.Foreground"
                           Value="{ThemeResource InfoBarErrorSeverityIconBackground}"
                         />
@@ -432,12 +450,8 @@
                     <VisualState x:Name="Warning">
                       <VisualState.Setters>
                         <Setter
-                          Target="ContentRoot.Background"
-                          Value="{ThemeResource InfoBarWarningSeverityBackgroundBrush}"
-                        />
-                        <Setter
                           Target="IconBackground.Foreground"
-                          Value="{ThemeResource InfoBarWarningSeverityIconBackground}"
+                          Value="{ThemeResource TinyTorrentWarningIconBrush}"
                         />
                         <Setter
                           Target="StandardIcon.Text"
@@ -445,16 +459,12 @@
                         />
                         <Setter
                           Target="StandardIcon.Foreground"
-                          Value="{ThemeResource InfoBarWarningSeverityIconForeground}"
+                          Value="{ThemeResource TinyTorrentWarningMarkBrush}"
                         />
                       </VisualState.Setters>
                     </VisualState>
                     <VisualState x:Name="Success">
                       <VisualState.Setters>
-                        <Setter
-                          Target="ContentRoot.Background"
-                          Value="{ThemeResource InfoBarSuccessSeverityBackgroundBrush}"
-                        />
                         <Setter
                           Target="IconBackground.Foreground"
                           Value="{ThemeResource InfoBarSuccessSeverityIconBackground}"
@@ -484,14 +494,6 @@
                       </VisualState.Setters>
                     </VisualState>
                     <VisualState x:Name="NoIconVisible" />
-                  </VisualStateGroup>
-                  <VisualStateGroup>
-                    <VisualState x:Name="CloseButtonVisible" />
-                    <VisualState x:Name="CloseButtonCollapsed">
-                      <VisualState.Setters>
-                        <Setter Target="CloseButton.Visibility" Value="Collapsed" />
-                      </VisualState.Setters>
-                    </VisualState>
                   </VisualStateGroup>
                   <VisualStateGroup x:Name="InfoBarVisibility">
                     <VisualState x:Name="InfoBarVisible" />
@@ -567,7 +569,9 @@
                       x:Name="Title"
                       Text="{TemplateBinding Title}"
                       Foreground="{ThemeResource InfoBarTitleForeground}"
-                      TextWrapping="WrapWholeWords"
+                      TextWrapping="NoWrap"
+                      TextTrimming="CharacterEllipsis"
+                      controls:Trimming.ShowsToolTip="True"
                       FontWeight="{StaticResource InfoBarTitleFontWeight}"
                       FontSize="{StaticResource InfoBarTitleFontSize}"
                     />
@@ -607,24 +611,6 @@
                       />
                       <ContentPresenter Content="{TemplateBinding ActionButton}" />
                     </StackPanel>
-                    <Button
-                      Name="CloseButton"
-                      Command="{TemplateBinding CloseButtonCommand}"
-                      CommandParameter="{TemplateBinding CloseButtonCommandParameter}"
-                      Style="{TemplateBinding CloseButtonStyle}"
-                    >
-                      <Button.Resources>
-                        <ResourceDictionary Source="ms-appx:///Controls/SubtleButtonResources.xaml" />
-                      </Button.Resources>
-                      <Viewbox
-                        Width="{StaticResource InfoBarCloseButtonGlyphSize}"
-                        Height="{StaticResource InfoBarCloseButtonGlyphSize}"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                      >
-                        <SymbolIcon Symbol="{StaticResource InfoBarCloseButtonSymbol}" />
-                      </Viewbox>
-                    </Button>
                   </controls:MessageBarPanel>
                 </Grid>
               </Border>

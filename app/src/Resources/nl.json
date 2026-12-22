@@ -1579,10 +1579,11 @@
     "start_in_tray": "Starten in het systeemvak"
   },
   "notifications": {
-    "silence_location": "Waarschuwingen over downloadlocaties dempen",
-    "silence_hour": "Dempen voor 1 uur",
-    "silence_hours": "Dempen voor 8 uur",
-    "silence_restart": "Dempen tot herstart",
+    "snooze": "Uitstellen",
+    "snooze_location": "Waarschuwingen over downloadlocaties uitstellen",
+    "snooze_hour": "1 uur uitstellen",
+    "snooze_hours": "8 uur uitstellen",
+    "snooze_restart": "Uitstellen tot herstart",
     "location_unavailable": "Downloadlocatie niet beschikbaar",
     "location_torrents_one": "{0} torrent heeft geen toegang tot de downloadlocatie.",
     "location_torrents_other": "{0} torrents hebben geen toegang tot hun downloadlocatie.",

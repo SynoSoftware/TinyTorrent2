@@ -268,10 +268,10 @@ shows representative completed, cancelled and failed work results, with counts,
 error details and a title-only result, to review their information hierarchy.
 Requests do not leave the process, and no installer runs.
 
-`Capture.ps1 -Review location-warning` opens the real warning's silence menu
+`Capture.ps1 -Review location-warning` opens the real warning's snooze menu
 and invokes all three choices. It checks that a cleared and re-raised condition
 with a changed count stays silent, a higher-priority torrent problem still
-shows, and a short silence expires. It captures the menu for layout review and
+shows, and a short snooze expires. It captures the menu for layout review and
 uses only the disposable capture session.
 
 `app/tests/NotificationChecks.ps1 -BinaryDirectory <built-app-folder>` exercises

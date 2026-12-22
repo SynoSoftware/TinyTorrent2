@@ -1582,10 +1582,11 @@
     "start_in_tray": "Iniciar na área de notificação"
   },
   "notifications": {
-    "silence_location": "Silenciar avisos de local de download",
-    "silence_hour": "Silenciar por 1 hora",
-    "silence_hours": "Silenciar por 8 horas",
-    "silence_restart": "Silenciar até reiniciar",
+    "snooze": "Adiar",
+    "snooze_location": "Adiar avisos de local de download",
+    "snooze_hour": "Adiar por 1 hora",
+    "snooze_hours": "Adiar por 8 horas",
+    "snooze_restart": "Adiar até reiniciar",
     "location_unavailable": "Local de download indisponível",
     "location_torrents_one": "{0} torrent não consegue acessar seu local de download.",
     "location_torrents_other": "{0} torrents não conseguem acessar seus locais de download.",

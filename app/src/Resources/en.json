@@ -1579,10 +1579,11 @@
     "start_in_tray": "Start in the notification area"
   },
   "notifications": {
-    "silence_location": "Silence download location warnings",
-    "silence_hour": "Silence for 1 hour",
-    "silence_hours": "Silence for 8 hours",
-    "silence_restart": "Silence until restart",
+    "snooze": "Snooze",
+    "snooze_location": "Snooze download location warnings",
+    "snooze_hour": "Snooze for 1 hour",
+    "snooze_hours": "Snooze for 8 hours",
+    "snooze_restart": "Snooze until restart",
     "location_unavailable": "Download location unavailable",
     "location_torrents_one": "{0} torrent cannot access its download location.",
     "location_torrents_other": "{0} torrents cannot access their download location.",

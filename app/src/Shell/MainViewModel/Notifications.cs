@@ -17,18 +17,24 @@ public sealed partial class MainViewModel
     // A lasting problem and the action that resolves it, which Fluent 2
     // requires on an error or warning message bar. Fluent 2 allows a second
     // action, shown before it, such as Open folder for a file in the data
-    // folder that the person fixes outside the app.
+    // folder that the person fixes outside the app. The engine saves that the
+    // person closed a CanPostpone status, so it stays closed after a restart.
+    // Details, shown last, opens the list behind a status that covers several
+    // torrents.
     internal sealed record Status(
         string Title,
         string Body,
         InfoBarSeverity Severity,
         StatusAction? Action,
         StatusAction? Secondary = null,
-        bool CanSilence = false
+        StatusAction? Details = null,
+        bool CanSnooze = false,
+        bool CanPostpone = false
     )
     {
         internal bool HasAction => Action is not null;
         internal bool HasSecondary => Secondary is not null;
+        internal bool HasDetails => Details is not null;
     }
 
     internal sealed record StatusAction(ICommand Command, string Text, string Glyph, string Tip);
@@ -64,11 +70,11 @@ public sealed partial class MainViewModel
 
     // In the order the engine raised them, keyed by its condition key.
     private readonly List<(string Key, LocationCondition Location)> _locations = [];
-    private (long Started, TimeSpan Duration)? _locationSilence;
+    private (long Started, TimeSpan Duration)? _locationSnooze;
 
-    private bool LocationsSilenced => _locationSilence is { } silence
-        && (silence.Duration == Timeout.InfiniteTimeSpan
-            || Environment.TickCount64 - silence.Started < silence.Duration.TotalMilliseconds);
+    private bool LocationsSnoozed => _locationSnooze is { } snooze
+        && (snooze.Duration == Timeout.InfiniteTimeSpan
+            || Environment.TickCount64 - snooze.Started < snooze.Duration.TotalMilliseconds);
 
     // The events the window reports as toasts.
     public Notifications Notifications { get; }
@@ -153,12 +159,12 @@ public sealed partial class MainViewModel
         SyncStatus();
     }
 
-    internal void SilenceLocations(TimeSpan duration)
+    internal void SnoozeLocations(TimeSpan duration)
     {
-        if (CurrentStatus?.CanSilence != true)
+        if (CurrentStatus?.CanSnooze != true)
             return;
-        _locationSilence = (Environment.TickCount64, duration);
-        if (_dismissedStatus?.CanSilence == true)
+        _locationSnooze = (Environment.TickCount64, duration);
+        if (_dismissedStatus?.CanSnooze == true)
             _dismissedStatus = null;
         SyncStatus();
     }
@@ -252,7 +258,7 @@ public sealed partial class MainViewModel
             Text.Problems(Text.Format("errors", "line", location.Root, reason), _locations.Count),
             InfoBarSeverity.Warning,
             ShowErrorsAction,
-            CanSilence: true
+            CanSnooze: true
         );
     }
 
@@ -278,7 +284,7 @@ public sealed partial class MainViewModel
         new(
             ShowErrors,
             Text.Get("notifications", "show_torrents"),
-            Syno.Segoe.List,
+            Syno.Segoe.LocateFixed,
             Text.Get("notifications", "show_torrents_tip")
         );
 

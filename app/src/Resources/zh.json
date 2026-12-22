@@ -1582,10 +1582,11 @@
     "start_in_tray": "在通知区域启动"
   },
   "notifications": {
-    "silence_location": "静音下载位置警告",
-    "silence_hour": "静音一小时",
-    "silence_hours": "静音八小时",
-    "silence_restart": "静音直到重启",
+    "snooze": "稍后提醒",
+    "snooze_location": "稍后提醒下载位置警告",
+    "snooze_hour": "1 小时后提醒",
+    "snooze_hours": "8 小时后提醒",
+    "snooze_restart": "重启后提醒",
     "location_unavailable": "下载位置不可用",
     "location_torrents_one": "{0} 个下载任务无法访问其下载位置。",
     "location_torrents_other": "{0} 个下载任务无法访问其下载位置。",

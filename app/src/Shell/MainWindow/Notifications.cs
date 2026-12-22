@@ -67,7 +67,35 @@ public sealed partial class MainWindow
             );
         Root.SizeChanged += (_, _) => UpdateToasts();
         ToastStack.SizeChanged += (_, _) => PlaceToasts();
-        AppStatusLayer.SizeChanged += (_, _) => PlaceToasts();
+        AppStatusLayer.SizeChanged += (_, _) =>
+        {
+            AlignStatusActions();
+            PlaceToasts();
+        };
+        StatusSnooze.Flyout = MenuItems.Flyout(
+            () =>
+                [
+                    new MenuCommand(Model.Text.Get("notifications", "snooze_hour"), Segoe.BellSnooze,
+                        new RelayCommand(() => Model.SnoozeLocations(TimeSpan.FromHours(1)), () => true)),
+                    new MenuCommand(Model.Text.Get("notifications", "snooze_hours"), Segoe.BellSnooze,
+                        new RelayCommand(() => Model.SnoozeLocations(TimeSpan.FromHours(8)), () => true)),
+                    new MenuCommand(Model.Text.Get("notifications", "snooze_restart"), Segoe.BellSnooze,
+                        new RelayCommand(() => Model.SnoozeLocations(Timeout.InfiniteTimeSpan), () => true)),
+                ],
+            () => Model.Text
+        );
+        StatusSnooze.Flyout.Placement = FlyoutPlacementMode.TopEdgeAlignedRight;
+        foreach (var action in StatusActions)
+        {
+            action.RegisterPropertyChangedCallback(
+                ActionButton.TextProperty,
+                (_, _) => AlignStatusActions()
+            );
+            action.RegisterPropertyChangedCallback(
+                UIElement.VisibilityProperty,
+                (_, _) => AlignStatusActions()
+            );
+        }
         // A toast that arrives while the person works in another window
         // waits until they return, as Windows and VS Code notifications do.
         Activated += (_, args) =>
@@ -90,6 +118,12 @@ public sealed partial class MainWindow
         };
         Closed += (_, _) => _toastTimer.Stop();
     }
+
+    private ActionButton[] StatusActions =>
+        [StatusSecondary, StatusSnooze, StatusMain, StatusDetails, StatusClose];
+
+    // The message bar's buttons share the widest one's width.
+    private void AlignStatusActions() => ActionButton.Align(StatusActions);
 
     private void UpdateToastTimer()
     {
@@ -191,25 +225,7 @@ public sealed partial class MainWindow
     private void OnStackPointerExited(object sender, PointerRoutedEventArgs args) =>
         _stackHovered = false;
 
-    private void OnDismissStatus(InfoBar sender, object args) => Model.DismissStatus();
-
-    private void OnStatusMore(object sender, RoutedEventArgs args)
-    {
-        var menu = MenuItems.Flyout(
-            () =>
-                [
-                    new MenuCommand(Model.Text.Get("notifications", "silence_hour"), Segoe.BellOff,
-                        new RelayCommand(() => Model.SilenceLocations(TimeSpan.FromHours(1)), () => true)),
-                    new MenuCommand(Model.Text.Get("notifications", "silence_hours"), Segoe.BellOff,
-                        new RelayCommand(() => Model.SilenceLocations(TimeSpan.FromHours(8)), () => true)),
-                    new MenuCommand(Model.Text.Get("notifications", "silence_restart"), Segoe.BellOff,
-                        new RelayCommand(() => Model.SilenceLocations(Timeout.InfiniteTimeSpan), () => true)),
-                ],
-            () => Model.Text
-        );
-        menu.ShowAt((Button)sender,
-            new FlyoutShowOptions { Placement = FlyoutPlacementMode.TopEdgeAlignedRight });
-    }
+    private void OnCloseStatus(object sender, RoutedEventArgs args) => Model.DismissStatus();
 
     private void OnCloseToast(object sender, RoutedEventArgs args) =>
         Model.Notifications.Dismiss((Toast)((FrameworkElement)sender).DataContext);

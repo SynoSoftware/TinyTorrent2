@@ -656,7 +656,9 @@ public sealed partial class MainWindow
                 ? "中文"
                 : Model.Text.Language.Split('-')[0].ToUpperInvariant();
         IconButton.Name(LanguageButton, Model.Text.Get("settings", "language"));
-        IconButton.Name(StatusMore, Model.Text.Get("notifications", "silence_location"));
+        IconButton.Name(StatusSnooze, Model.Text.Get("notifications", "snooze_location"));
+        StatusSnooze.Text = Model.Text.Get("notifications", "snooze");
+        StatusClose.Text = Model.Text.Get("commands", "close");
         IconButton.Name(
             BackButton,
             Model.Text.ShortcutTip(Model.Text.Get("menus", "back"), ShortcutText(Back))
