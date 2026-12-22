@@ -291,6 +291,17 @@ bool Window::Close()
     return true;
 }
 
+OwnedHandle Window::Process() const
+{
+    HANDLE copy = nullptr;
+    if (process_)
+    {
+        DuplicateHandle(GetCurrentProcess(), process_.get(), GetCurrentProcess(), &copy, 0, FALSE,
+            DUPLICATE_SAME_ACCESS);
+    }
+    return OwnedHandle(copy);
+}
+
 void Window::End()
 {
     wait_ = Wait{WindowWait::Closing, std::nullopt};
@@ -356,7 +367,10 @@ void Window::OnReady(std::shared_ptr<Pipe::Connection> const& client, Reply cons
     client_ = client;
     if (auto processId = client->processId)
     {
-        auto actual = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+        // The window of a headless engine is a test's own process, which Exit
+        // must not end.
+        auto actual = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION |
+            (headless_ ? 0 : PROCESS_TERMINATE), FALSE, processId);
         if (actual)
         {
             process_.reset(actual);
@@ -460,6 +474,14 @@ void Window::OnCloseReply(std::shared_ptr<Pipe::Connection> const& client, Close
     if (state == CloseState::Closing)
     {
         wait_->since = GetTickCount64();
+        // The window sends the engine nothing after this reply, so the final
+        // save need not wait for its process to end.
+        commands_.shutdown();
+        return;
+    }
+    // The final save has started, so Exit can no longer be cancelled.
+    if (engine_.IsShuttingDown())
+    {
         return;
     }
     wait_.reset();

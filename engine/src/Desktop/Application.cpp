@@ -84,21 +84,19 @@ LRESULT CALLBACK Broadcast(HWND window, UINT message, WPARAM first, LPARAM secon
     return DefWindowProcW(window, message, first, second);
 }
 
-// Ends the process with `code` at `deadline`, unless the thread is stopped
-// first, as replacing or releasing it does.
-std::jthread Watchdog(std::chrono::steady_clock::time_point deadline, UINT code)
+// Waits for the process until `limit` and then ends it, whatever it still
+// does.
+void EndProcess(HANDLE process, std::chrono::steady_clock::time_point limit)
 {
-    return std::jthread([deadline, code](std::stop_token stop)
+    if (!process)
     {
-        std::mutex gate;
-        std::condition_variable_any ended;
-        std::unique_lock lock(gate);
-        ended.wait_until(lock, stop, deadline, [] { return false; });
-        if (!stop.stop_requested())
-        {
-            TerminateProcess(GetCurrentProcess(), code);
-        }
-    });
+        return;
+    }
+    auto left = std::chrono::ceil<std::chrono::milliseconds>(limit - std::chrono::steady_clock::now()).count();
+    if (WaitForSingleObject(process, left > 0 ? static_cast<DWORD>(left) : 0) != WAIT_OBJECT_0)
+    {
+        TerminateProcess(process, 2);
+    }
 }
 }
 
@@ -214,6 +212,7 @@ int Application::Run(bool background, std::vector<std::string> sources)
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    EndWindow();
     return static_cast<int>(message.wParam);
 }
 
@@ -535,7 +534,36 @@ void Application::StartWatchdog()
     if (watchdog_.joinable())
         return;
     exitDeadline_ = std::chrono::steady_clock::now() + exitLimit;
-    watchdog_ = Watchdog(exitDeadline_, 2);
+    Watch(exitDeadline_, 2);
+}
+
+void Application::Watch(std::chrono::steady_clock::time_point deadline, UINT code)
+{
+    // Windows ends the window itself when the session ends.
+    auto window = exit_ == ExitPhase::SessionEnding ? OwnedHandle() : window_->Process();
+    // Replacing or releasing the thread stops it.
+    watchdog_ = std::jthread([deadline, code, limit = exitDeadline_, window = std::move(window)](std::stop_token stop)
+    {
+        std::mutex gate;
+        std::condition_variable_any ended;
+        std::unique_lock lock(gate);
+        ended.wait_until(lock, stop, deadline, [] { return false; });
+        if (!stop.stop_requested())
+        {
+            EndProcess(window.get(), limit);
+            TerminateProcess(GetCurrentProcess(), code);
+        }
+    });
+}
+
+void Application::EndWindow()
+{
+    if (exit_ == ExitPhase::Exiting)
+    {
+        // Requests get no answer any more, so the window must not wait for one.
+        pipe_.reset();
+        EndProcess(window_->Process().get(), exitDeadline_);
+    }
 }
 
 void Application::Shutdown()
@@ -548,6 +576,7 @@ void Application::Shutdown()
         if (end != ShutdownEnd::Saved)
         {
             tray_->Remove();
+            EndWindow();
             TerminateProcess(GetCurrentProcess(), end == ShutdownEnd::Cut ? 0 : 1);
         }
         // Everything is saved, so a teardown that waits on a drive that
@@ -555,7 +584,7 @@ void Application::Shutdown()
         auto teardownEnd = std::chrono::steady_clock::now() + teardownLimit;
         if (teardownEnd < exitDeadline_)
         {
-            watchdog_ = Watchdog(teardownEnd, 0);
+            Watch(teardownEnd, 0);
         }
         endSaved_ = true;
         if (exit_ == ExitPhase::SessionEnding)

@@ -351,8 +351,23 @@ seconds the process is ended, whatever still runs. Within that time Exit stops
 gracefully. When Exit comes in the middle of long work, it saves that work's
 state, and the next start resumes the work in a logical way, or restarts it
 when resuming is impossible. Every case has its own graceful stop and logical
-continuation; no work is exempt. A normal Exit ends in 2 to 3 seconds; the 10
-seconds are only the watchdog.
+continuation; no work is exempt. A normal Exit ends in 1 to 2 seconds. The 10
+seconds are only the watchdog, so no step of Exit is designed around them.
+
+The final save starts as soon as the window replies that its edits are settled
+(`close_reply` with `closing`), not when the window's process has ended, so a
+slow window cannot use up the time in which the engine saves. The window ends
+its own process once its last file is saved, without the WinUI teardown, which
+can take many seconds and saves nothing. First it hands the text that the
+person copied over to Windows, because the clipboard otherwise asks the ended
+process for it. The engine ends after the window's process, because Setup
+replaces the files of both once Exit returns. It closes the pipe before it
+waits, so the window never waits for a reply.
+
+At 10 seconds the engine and the window are both ended, whatever they still do,
+even when unsaved work is lost: a window that stopped responding, a prompt that
+waits for the person, or a save that has not finished does not extend the
+limit. Reaching it is always a defect to fix, never a way for Exit to end.
 
 The person who chooses Exit wants the program gone, so Exit never waits for
 file work. The work in progress is already saved as
@@ -429,9 +444,10 @@ teardown takes steps 1 to 3, then removes the tray icon and ends the process.
    icon left on screen during it looks like an exit that did nothing.
 
 An active draft prompt is not an unresponsive window. WinUI acknowledges when
-Exit is waiting for that choice; the window timeout pauses for the person and
-resumes when closing continues. A failed window-close preparation cancels Exit
-and preserves the window. Open during Exit is refused as shutting down rather than
+Exit is waiting for that choice, and Cancel in the prompt cancels Exit and
+stops the 10-second clock; without an answer the clock ends both processes. A
+failed window-close preparation cancels Exit and preserves the window, until
+the final save has started. Open during Exit is refused as shutting down rather than
 acknowledged and discarded. Reopening a disconnected but living window retains its
 process and starts the same bounded readiness wait used for a new window; a
 window already on screen is raised instead.

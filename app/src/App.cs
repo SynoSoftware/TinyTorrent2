@@ -165,6 +165,17 @@ public partial class App : Application
         }
     }
 
+    // Ends the process once everything is saved. Closing the window instead
+    // runs WinUI's teardown, which saves nothing, can take many seconds and
+    // keeps the engine's Exit waiting.
+    internal static void End()
+    {
+        // The clipboard reads what the person copied from this process, unless
+        // the data is written to it first. A refusal only loses the copy.
+        _ = OleFlushClipboard();
+        TerminateProcess(GetCurrentProcess(), 0);
+    }
+
 #if DEBUG
     // Returns whether it stopped a window started from another path.
     private static bool StopOtherWindow()
@@ -269,6 +280,15 @@ public partial class App : Application
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
     private static extern uint SetErrorMode(uint mode);
+
+    [DllImport("ole32.dll", ExactSpelling = true)]
+    private static extern int OleFlushClipboard();
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern bool TerminateProcess(IntPtr process, uint exitCode);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);

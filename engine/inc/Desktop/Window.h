@@ -31,8 +31,8 @@ public:
     // What the window's state decides for Exit, which the desktop host owns.
     struct Commands
     {
-        // The window has gone while Exit closed it, or a headless engine's
-        // window stopped answering.
+        // The window has settled its edits for Exit, or has gone while Exit
+        // closed it, or a headless engine's window stopped answering.
         std::function<void()> shutdown;
         // The window cancelled Exit, vanished while it asked, or stopped
         // answering.
@@ -61,6 +61,9 @@ public:
     // Asks the window to end for Exit and waits for it; false when no window
     // runs.
     bool Close();
+    // The caller's own handle to the window's process, through which Exit
+    // waits for it and ends it; empty when no window was started.
+    OwnedHandle Process() const;
     // Windows ends the session and the window with it, so nothing more is
     // waited for and a window that closes is not reported. Only a window
     // whose `ready` reply the splash still holds is sent `close`.

@@ -887,9 +887,8 @@ public sealed partial class MainWindow : Window
                 await ForgetPlacement();
             else
                 await SavePlacement();
-            _settingsPage?.Release();
             _allowClose = true;
-            Close();
+            App.End();
         }
         catch (Exception error)
         {

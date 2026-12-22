@@ -16,10 +16,11 @@ namespace tt::desktop
 {
 class Application
 {
-    // Ends the process 10 seconds after Exit starts, also when a thread waits
-    // on a drive that stopped responding; cancelling Exit stops it. After the
-    // final save it ends the teardown sooner. The first member, so it is
-    // released last, and it still ends a teardown that runs out of time.
+    // Ends the window and this process 10 seconds after Exit starts, whatever
+    // they still do, also when a thread waits on a drive that stopped
+    // responding; cancelling Exit stops it. After the final save it ends the
+    // teardown sooner. The first member, so it is released last, and it still
+    // ends a teardown that runs out of time.
     std::jthread watchdog_;
 
 public:
@@ -44,6 +45,12 @@ private:
     bool ConfirmExit();
     void BeginExit();
     void StartWatchdog();
+    // Ends both processes at `deadline`, this one with `code`. Before the
+    // Exit limit, the window still gets the time until then.
+    void Watch(std::chrono::steady_clock::time_point deadline, UINT code);
+    // Exit's last wait, which closes the pipe: the window's process ends by
+    // itself, or is ended at the Exit limit.
+    void EndWindow();
     void Shutdown();
     bool IsExiting() const;
     void CancelExit();

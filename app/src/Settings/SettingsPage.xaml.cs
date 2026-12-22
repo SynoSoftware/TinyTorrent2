@@ -97,7 +97,7 @@ public sealed partial class SettingsPage : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs args) => Release();
 
-    internal void Release()
+    private void Release()
     {
         _automatic?.SetVisible(false);
         (SubtitlesContent?.Content as SubtitleSettings)?.SetVisible(false);
