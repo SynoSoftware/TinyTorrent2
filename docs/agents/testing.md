@@ -610,6 +610,20 @@ the captured client area also excludes native frame dimensions. Use the recorded
 capture dimensions and scale for actual size claims. A scene labelled 720x560
 does not prove a literal 720-pixel client width when Windows clamps the request.
 
+### Storage checks that need a person and a real share
+
+The automated checks imitate an absent drive and a locked file, but no check
+makes a network share hang. After a change to how the engine handles storage
+that stops answering, the owner can run these on a share that can be made to
+hang and to disconnect, most valuable first:
+
+| Do | Expect |
+| --- | --- |
+| Make the share hang while a torrent seeds from it, during a download, a rename, a deletion and a check | Torrents on other drives keep their transfers, checks, renames and deletions. |
+| Make the share hang, and then disconnect it, during a download; bring it back after 3 minutes | The location notice appears 2 to 3 minutes after the share stops answering. The torrent resumes by itself and the notice disappears. |
+| Disconnect the share during a check; reconnect | The check continues from its position. Stop during the check cancels it. |
+| Choose Exit while the share is away and a move, a deletion or finished files wait for it; start again, once with the share back and once without | Exit ends within 10 seconds. The next start continues the work, and work on an absent share waits with its location notice. |
+
 ## Resource checks
 
 `Capture.ps1 -Review memory` records private committed memory, working set,
