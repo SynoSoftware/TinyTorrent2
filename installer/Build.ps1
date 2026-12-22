@@ -349,6 +349,7 @@ try {
         MaxMindDb = 'installer/notices/MaxMind.Db.txt'
         Win2D = 'installer/notices/Win2D.txt'
         DBIP = 'installer/notices/DB-IP.txt'
+        Lucide = 'installer/notices/Lucide.txt'
     }
     foreach ($notice in $notices.GetEnumerator()) {
         $directory = Join-Path $licenses $notice.Key

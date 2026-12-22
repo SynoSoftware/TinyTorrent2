@@ -166,6 +166,8 @@ public static class Segoe
     public const string RadioButton = "\uECCA";
     public const string RadioButtonOn = "\uECCB";
     public const string RadioTower = "\uEC05";
+    // Windows draws the two turning arrows only clockwise.
+    public const string RefreshCcw = "\uE895";
     public const string RefreshCw = "\uE72C";
     public const string RotateCcw = "\uE777";
     public const string RotateCw = "\uE72C";

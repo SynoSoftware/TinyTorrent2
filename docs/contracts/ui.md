@@ -171,7 +171,9 @@ Every button carries a Segoe icon, as [Buttons](#buttons) rules; elsewhere,
 add an icon when it helps recognition or scanning. Application-authored icons
 come from Windows' own icon font through `Syno.Segoe`: Segoe Fluent Icons on
 Windows 11 and Segoe MDL2 Assets on Windows 10, so the product ships no icon
-font. Retain platform-owned control glyphs. Preserve
+font. An icon the owner chose that the font lacks is a small drawing instead:
+`DrawnIcon` holds its shape, and `ActionButton` draws it in the button's text
+colour. Retain platform-owned control glyphs. Preserve
 native sizing, padding, hit areas, and button semantics. Decorative icons stay
 out of automation; icon-only actions have explicit accessible names.
 Actionable controls carry a stable `AutomationProperties.AutomationId`, so UI

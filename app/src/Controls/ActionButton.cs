@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 
 namespace Syno.TinyTorrent.Controls;
 
@@ -17,6 +19,9 @@ public sealed partial class ActionButton : Button
         FontSize = (double)Application.Current.Resources["TinyTorrentInlineIconSize"],
         VerticalAlignment = VerticalAlignment.Center,
     };
+
+    // Made when Glyph first names a DrawnIcon, because most buttons never do.
+    private PathIcon? _drawing;
     private readonly TextBlock _text = new()
     {
         TextWrapping = TextWrapping.NoWrap,
@@ -34,6 +39,7 @@ public sealed partial class ActionButton : Button
         Visibility = Visibility.Collapsed,
     };
 
+    // A Segoe character, or a DrawnIcon.
     public string Glyph
     {
         get => (string)GetValue(GlyphProperty);
@@ -103,7 +109,30 @@ public sealed partial class ActionButton : Button
         var name = AutomationProperties.GetName(this);
         if (name.Length == 0 || name == _text.Text)
             AutomationProperties.SetName(this, Text);
-        _icon.Glyph = Glyph;
+        ShowIcon();
         _text.Text = Text;
+    }
+
+    private void ShowIcon()
+    {
+        var drawn = DrawnIcon.Contains(Glyph);
+        _icon.Visibility = drawn ? Visibility.Collapsed : Visibility.Visible;
+        if (_drawing is not null)
+            _drawing.Visibility = drawn ? Visibility.Visible : Visibility.Collapsed;
+        if (!drawn)
+        {
+            _icon.Glyph = Glyph;
+            return;
+        }
+        if (_drawing is null)
+        {
+            _drawing = new PathIcon { VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetAccessibilityView(
+                _drawing,
+                Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw
+            );
+            ((StackPanel)Content).Children.Insert(0, _drawing);
+        }
+        _drawing.Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), Glyph);
     }
 }

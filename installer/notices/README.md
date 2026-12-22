@@ -20,6 +20,10 @@ so their required distribution texts live here:
 `DB-IP.txt` is the attribution that DB-IP's CC BY 4.0 data requires. The
 flag font's notice is `lib/Glyphs/LICENSE.Twemoji`.
 
+`Lucide.txt` is the ISC notice of the icon that `app/src/Controls/DrawnIcon.cs`
+draws after Lucide's, from
+<https://github.com/lucide-icons/lucide/blob/main/LICENSE>.
+
 `Win2D.txt` preserves the native map renderer's MIT notice from
 <https://github.com/microsoft/Win2D/blob/master/LICENSE.txt>.
 
