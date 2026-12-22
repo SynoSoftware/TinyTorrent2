@@ -78,8 +78,10 @@ public sealed partial class Inspector
 
     /// <summary>
     /// The person chose other peers: another torrent, scope or place. The table
-    /// keeps its rows until the new ones come, and then shows them whole, even
-    /// under the pointer.
+    /// keeps its rows until the new ones come, and then shows them at once from
+    /// the first row, even under the pointer. A torrent that joins or leaves the
+    /// scope by itself does not raise it, because the table would jump to its
+    /// first row.
     /// </summary>
     internal event EventHandler? PeersWithdrawn;
 
@@ -87,6 +89,10 @@ public sealed partial class Inspector
     // change, so the next rows reach it as a new list even when they are the
     // same peers.
     private bool _withdrawn;
+
+    // The person chose other torrents while the table shows peers, and their
+    // rows have not been joined yet.
+    private bool _choseScope;
 
     private void WithdrawPeers()
     {
@@ -471,7 +477,7 @@ public sealed partial class Inspector
         if (!_viewSwarms.SequenceEqual(swarms))
         {
             var first = Peers is null;
-            if (!await ShowSwarms(swarms, context, release: !first))
+            if (!await ShowSwarms(swarms, context, release: !first && _choseScope))
                 return false;
             // The first rows came from kept swarms.
             if (first && Peers is not null)
@@ -485,6 +491,7 @@ public sealed partial class Inspector
             Filter();
             ShowMap();
         }
+        _choseScope = false;
 #if CAPTURE
         // The capture's fixture answers one torrent at a time, as its
         // measurements always have.

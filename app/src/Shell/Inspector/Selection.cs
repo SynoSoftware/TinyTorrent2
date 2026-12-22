@@ -68,13 +68,16 @@ public sealed partial class Inspector
 
     internal bool ChangesSubject(IReadOnlyList<Torrent> previous, IReadOnlyList<Torrent> selected)
     {
-        // Filtering a row out is not the person's choice of another subject.
-        var selection = previous.ToHashSet();
-        var dropped =
-            selected.All(selection.Contains)
-            && !previous.Except(selected).ToHashSet().Overlaps(_owner.VisibleTorrents);
-        return !(dropped && (_target is not null || HasPeerScope))
+        return !(OnlyDrops(previous, selected) && (_target is not null || HasPeerScope))
             && ((selected.Count == 1 ? selected[0] : null) != _target || HasPeerScope);
+    }
+
+    // Filtering a row out is not the person's choice of another subject.
+    private bool OnlyDrops(IReadOnlyList<Torrent> previous, IReadOnlyList<Torrent> selected)
+    {
+        var selection = previous.ToHashSet();
+        return selected.All(selection.Contains)
+            && !previous.Except(selected).ToHashSet().Overlaps(_owner.VisibleTorrents);
     }
 
     private void OnSelection(object? sender, EventArgs args) => QueueSubject();
@@ -110,7 +113,7 @@ public sealed partial class Inspector
         if (changed && ChangesSubject(_selection, selected))
             Show(selected.Count == 1 ? selected[0] : null);
         else if (changed && _target is null && !HasPeerScope)
-            RefreshScope();
+            RefreshScope(chosen: !OnlyDrops(_selection, selected));
         _selection = selected;
         if (!HasContent)
             IsReplacing = false;

@@ -782,9 +782,11 @@ public sealed partial class Inspector : INotifyPropertyChanged
             );
     }
 
-    internal void RefreshScope()
+    /// <param name="chosen">The person chose the scope's torrents; no filter or removal took one out.</param>
+    private void RefreshScope(bool chosen)
     {
         RenewPeerSubject();
+        _choseScope |= chosen;
         IsReplacing = IsVisible && HasContent;
         History = null;
         _readFailure = null;

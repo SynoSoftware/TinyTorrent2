@@ -7,7 +7,9 @@ implementation map. Fable's review changed four parts of this design:
 still sets a container's content (the placement) in its own phase and
 `Placement.RowOf` reads the row; a placement is never given out again; and every flip raises one structure-changed event
 while a client listens. Request 1, the peers-pane switch (sections 2.7 and 9),
-stays open for the owner's host decisions. Every platform fact below comes from WinUI's source in
+is coded on 22 December 2026 and not yet built: the owner ruled "switch
+instantly". Every scope the person chooses flips (A1, B1); a filter that hides a
+selected torrent does not (F1). Every platform fact below comes from WinUI's source in
 `3rdParty/microsoft-ui-xaml/src/dxaml/xcp/dxaml/lib` (named "WinUI" with a
 file and a function) or from the table's code in `lib/TableView/src`.
 

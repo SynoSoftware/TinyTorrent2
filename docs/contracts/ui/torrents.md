@@ -717,6 +717,10 @@ Library. These commands use the existing inspector: hide filters, select Peers,
 choose Map only and maximise the pane. The selected scope stays on those
 transfers even when a table filter drops their rows; All includes new transfers
 as they arrive. Neither command changes the table's selection or filters.
+Another torrent, selection, scope or place on the map is another list, so the
+peers table shows it at once, from its first row and without animation. A
+torrent that joins or leaves the scope by itself changes the rows in place,
+because a jump to the first row would then come from nothing the person did.
 The window layout remembers an open map and its scope, so a window closed on
 the map opens on it again, over the restored workspace that Back returns to.
 A new installation, which has no saved window layout, opens on All connections
