@@ -98,7 +98,9 @@ finished, so the saved pieces decide meanwhile; otherwise every stopped torrent
 would show Paused for a moment at each start. A finished torrent that runs has
 the status `seeding`, also when the person skipped some of its files: it
 uploads the files it has, so another status would look as if Resume did
-nothing.
+nothing. A torrent whose files all match the skip patterns also has the status
+`stopped`, because it has nothing to download and no queue limit holds it. It
+starts when the person chooses a file.
 
 Callbacks and worker completions wake the owner through an engine-owned window.
 Create that window before producers start and retain it until they have stopped.

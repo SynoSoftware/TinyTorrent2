@@ -980,9 +980,16 @@ Status Torrent::ClassifyTransfer(bool sessionPaused) const
     }
     // A torrent the engine holds keeps the status its choice gives it, because
     // Queued would claim that a queue limit holds it.
-    if (bool(status.flags & lt::torrent_flags::paused) && !IsHeld(status.has_metadata))
+    if (!IsHeld(status.has_metadata))
     {
-        return Status::Queued;
+        if (nothingWanted)
+        {
+            return Status::Stopped;
+        }
+        if (status.flags & lt::torrent_flags::paused)
+        {
+            return Status::Queued;
+        }
     }
     if (completion.IsDownloading())
     {
@@ -1792,9 +1799,10 @@ void Torrent::ApplyIntent()
     }
     auto priorities = ChosenPriorities(metadata);
     handle.prioritize_files(priorities);
-    if (facts.intent == Intent::Paused || (metadata && facts.Priorities().empty() &&
+    nothingWanted = metadata && facts.Priorities().empty() &&
         std::none_of(priorities.begin(), priorities.end(),
-        [](auto priority) { return priority != lt::dont_download; })))
+        [](auto priority) { return priority != lt::dont_download; });
+    if (facts.intent == Intent::Paused || nothingWanted)
     {
         handle.unset_flags(lt::torrent_flags::auto_managed);
         handle.pause();
@@ -1814,6 +1822,15 @@ void Torrent::ApplyIntent()
         handle.resume();
     }
     unsaved = true;
+}
+
+void Torrent::ApplyPriorities()
+{
+    handle.prioritize_files(facts.Priorities());
+    if (nothingWanted)
+    {
+        ApplyIntent();
+    }
 }
 
 void Torrent::Retry()

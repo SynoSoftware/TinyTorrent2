@@ -1144,7 +1144,7 @@ void Engine::State::ApplyWaiting(Torrent& torrent)
     if (torrent.prioritiesPending)
     {
         torrent.prioritiesPending = false;
-        torrent.handle.prioritize_files(torrent.facts.Priorities());
+        torrent.ApplyPriorities();
         Invalidate(torrent.torrentId);
     }
     if (torrent.needsRecheck && torrent.checkReads == CheckReads::None)

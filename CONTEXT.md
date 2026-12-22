@@ -164,6 +164,8 @@ _Avoid_: stopped, for a torrent that still has data to download.
 
 **Stopped**: a torrent past its completion that the person paused or that a
 seeding limit ended. It neither downloads nor seeds until the person resumes it.
+A torrent whose files all match the skip patterns is also stopped, until the
+person chooses a file.
 _Avoid_: paused, for a finished torrent; stopped, for a torrent that a fault
 halted, which is an error.
 

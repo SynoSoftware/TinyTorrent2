@@ -256,7 +256,7 @@ keeps the chosen criteria, identified by the status label.
 Escape closes the drawer when focus is inside it. Clear filters lives inside
 the drawer and calls the existing filter owner. Downloading includes metadata
 acquisition and Seeding includes Files missing. Paused holds the
-torrents with the Paused or Stopped status, which wait for the person's Resume,
+torrents with the Paused or Stopped status, which wait for the person,
 and leaves out All paused, because a torrent that a session pause holds starts
 again by itself. Queued also includes Waiting to check and Waiting to
 move, because those torrents wait for their turn too. One shared owner keeps pane visibility and its expanded or compact

@@ -695,6 +695,9 @@ struct Torrent
     // Verification and file choices that wait until the files are not busy.
     bool needsRecheck = false;
     bool prioritiesPending = false;
+    // The skip patterns match every file and the person has chosen none, so
+    // ApplyIntent stops the torrent whatever its intent.
+    bool nothingWanted = false;
     // The pieces that its last add claimed, kept while the engine holds the
     // torrent until libtorrent has judged them, and after a rejection until
     // the look and the reload. libtorrent discards rejected pieces, so these
@@ -919,6 +922,9 @@ struct Torrent
     std::optional<std::vector<lt::download_priority_t>> ShownPriorities(Detail const& detail) const;
     std::vector<lt::announce_entry> const& Trackers() const;
     void ApplyIntent();
+    // Gives libtorrent the file priorities the person saved, and starts a
+    // torrent that was stopped only because it wanted no file.
+    void ApplyPriorities();
     // Clears libtorrent's error and upload mode, and the copies of them that
     // the engine holds.
     void ClearDiskError();

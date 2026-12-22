@@ -443,7 +443,7 @@ void Engine::State::CommitEdit(std::string const& id, std::vector<ResolvedChoice
         {
             torrent.prioritiesPending = false;
             torrent.priorityCompletion = completion;
-            torrent.handle.prioritize_files(torrent.facts.Priorities());
+            torrent.ApplyPriorities();
             Invalidate(id);
             QueryPriorities(torrent);
         }
