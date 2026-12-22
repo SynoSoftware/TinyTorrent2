@@ -145,10 +145,12 @@ downloads, which the owner writes by hand (20 November 2026); see
 The person switches on the option while gozler is not installed. The dialog is
 one `Shared.Dialog` that `MainWindow` opens through `Interact`, and
 `ShowEditor` with a draft, so it stays open while the work is pending or has
-failed. It says what gozler does for the feature, that it runs as a Windows
-service, that it uses memory, and that Windows asks for administrator
-permission. Its buttons are Install (default) and Cancel. Nothing reaches
-the network before Install.
+failed. Before Install it says what gozler does for the feature, that it always
+runs in the background as a Windows service, how much memory it uses, and that
+it needs administrator permission. After Install these facts no longer help, so
+each stage says only what happens now and what comes next, and the title says
+that Gozler is installing or was not installed. Its buttons are Install
+(default) and Cancel. Nothing reaches the network before Install.
 
 The same dialog updates a gozler that is [too old](#what-the-person-sees),
 which Update in Settings and in Library's message opens. Its title is "Update
@@ -162,14 +164,14 @@ Update again.
 | What happens | What the person sees and gets |
 | --- | --- |
 | Cancel | The dialog closes. The option stays off. Nothing is downloaded. |
-| GitHub has no release of the gozler version TinyTorrent names, or the release has no uploaded setup yet | The dialog says that Library needs that gozler version, which is not released yet, and names gozler's releases page. Its only button is Close, because asking again fails the same way until that release is published; the person asks again with Install or Update. Nothing is downloaded. |
+| GitHub has no release of the gozler version TinyTorrent names, or the release has no uploaded setup yet | The title says that Gozler is not available yet. The dialog says which gozler version Library needs and links to gozler's releases page. Its only button is Close, because asking again fails the same way until that release is published; the person asks again with Install or Update. Nothing is downloaded. |
 | Download fails | The dialog stays open and shows the cause; the button reads Retry. The option stays off. |
-| The SHA-256 differs | The file is deleted. The dialog says the download is damaged and offers Retry. |
-| The person declines the Windows permission prompt | When Windows reports the refusal to TinyTorrent (error 1223, for a setup that asks for permission as it starts), the dialog says Windows did not give permission and the setup did not run, with Retry. gozler's Inno Setup can instead ask from its own process; it then exits without installing, and the next row applies. |
-| gozler's setup is cancelled or fails | Decided from the result, not the exit code: setup has exited and the service `gozler` does not exist, so gozler is not installed, with Retry. An update that is cancelled or fails leaves the older gozler, which still does not know Library's options, so the dialog says this version of gozler is too old, with Retry. |
+| The SHA-256 differs | The file is deleted. The dialog says that the download was damaged and did not run, with Retry. |
+| The person declines the Windows permission prompt | When Windows reports the refusal to TinyTorrent (error 1223, for a setup that asks for permission as it starts), the dialog says that gozler's setup did not get permission to run, with Retry. gozler's Inno Setup can instead ask from its own process; it then exits without installing, and the next row applies. |
+| gozler's setup is cancelled or fails | Decided from the result, not the exit code: setup has exited and the service `gozler` does not exist, so the dialog says that setup closed before it finished, with Retry. An update that is cancelled or fails leaves the older gozler, which still does not know Library's options, so the dialog says that the installed gozler is still too old, with Retry. |
 | Install succeeds | The dialog closes, the option switches on and the first refresh starts. No restart is needed. The first answers can be incomplete while the index builds. |
 
-Cancel works until gozler's setup starts. gozler's setup runs with its own
+Cancel works until gozler's setup starts, and is disabled while it runs. gozler's setup runs with its own
 wizard, never silently, because a silent setup grants nobody gozler's "see
 every file" right, and that choice decides which folders Library can see.
 TinyTorrent starts it through the Windows shell, as a double-click does, and

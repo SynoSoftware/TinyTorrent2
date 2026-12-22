@@ -21,13 +21,6 @@
   >
     <Grid.Resources>
       <Style
-        x:Key="DataCautionIconStyle"
-        TargetType="FontIcon"
-        BasedOn="{StaticResource TinyTorrentStatusIconStyle}"
-      >
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
-      </Style>
-      <Style
         x:Key="TinyTorrentWorkDividerStyle"
         TargetType="Border"
         BasedOn="{StaticResource TinyTorrentVerticalDividerStyle}"

@@ -251,7 +251,10 @@ public sealed partial class MainWindow
             _settingsPage.UpdateRequested += async (_, download) =>
                 await ConfirmDownload(download, () => Model.DownloadData(download));
             _settingsPage.DeleteRequested += async (_, download) =>
-                await ConfirmDataDeletion(download);
+            {
+                if (download.Installed is { } data)
+                    await ConfirmDataDeletion(download.Section, data.Length, download.Delete);
+            };
             _settingsPage.ConnectionRequested += async (_, _) => await ShowConnection();
             _settingsPage.FoldersRequested += async (_, _) => await ShowFolders();
             _settingsPage.ResetRequested += async (_, _) => await ConfirmReset();
@@ -398,37 +401,36 @@ public sealed partial class MainWindow
         return false;
     }
 
-    private async Task<bool> Ask(IDraft draft, ClosePolicy.Ask question)
+    // Asks whether to submit or drop a draft that the closing window found. The
+    // person chose neither, so Cancel is the default.
+    private async Task<bool> AskDraft(IDraft draft, ClosePolicy.Ask question)
     {
         var focused = FocusManager.GetFocusedElement(Root.XamlRoot) as Control;
         return await Interact(
             async interaction =>
             {
-                var prompt = new Dialog
-                {
-                    DefaultButton = ContentDialogButton.Close,
-                    Glyph = question.Glyph,
-                    PrimaryGlyph = question.Glyph,
-                    SecondaryGlyph = Syno.Segoe.Undo2,
-                };
-                var choice = await ShowDialog(
+                var choice = await Ask(
                     interaction,
-                    prompt,
+                    new Dialog(),
                     () =>
-                    {
-                        prompt.Title = Model.Text.Get("changes", question.Key + "_title");
-                        prompt.Content = Lines([question.Subject()]);
-                        prompt.PrimaryButtonText = question.Submit();
-                        prompt.PrimaryToolTip = Model.Text.Get(
-                            "changes",
-                            question.Key + "_save_tip"
-                        );
-                        prompt.SecondaryButtonText = Model.Text.Get("changes", "discard");
-                        prompt.SecondaryToolTip = Model.Text.Get(
-                            "changes",
-                            question.Key + "_discard_tip"
-                        );
-                    }
+                        new DialogLabels(
+                            Model.Text.Get("changes", question.Key + "_title"),
+                            question.Glyph,
+                            new DialogButton(
+                                question.Submit(),
+                                question.Glyph,
+                                Model.Text.Get("changes", question.Key + "_save_tip")
+                            )
+                        )
+                        {
+                            Secondary = new DialogButton(
+                                Model.Text.Get("changes", "discard"),
+                                Syno.Segoe.Undo2,
+                                Model.Text.Get("changes", question.Key + "_discard_tip")
+                            ),
+                            Default = ContentDialogButton.Close,
+                        },
+                    () => Lines([question.Subject()])
                 );
                 var resolved = choice == ContentDialogResult.Primary
                     ? await draft.Submit()

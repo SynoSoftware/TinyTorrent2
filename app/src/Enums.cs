@@ -255,6 +255,18 @@ internal enum EngineFailure
     Move,
 }
 
+// Where a dialog is between opening and the end of its work.
+internal enum DialogState
+{
+    Open,
+
+    /// <summary>The closing window hid it. A close that fails opens it again.</summary>
+    Suspended,
+
+    /// <summary>The person submitted or left it, or the closing window settled its draft.</summary>
+    Resolved,
+}
+
 // Who requested an engine command. Only an accepted command the person
 // requested ends the command error; the window requests reads, which change
 // nothing, and the messages it sends on its own, such as its handshakes.

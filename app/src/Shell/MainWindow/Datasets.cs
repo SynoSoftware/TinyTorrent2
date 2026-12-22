@@ -17,12 +17,8 @@ public sealed partial class MainWindow
     {
         var installed = download.Installed;
         var current = download.IsCurrent;
-        var dialog = new Dialog
-        {
-            Glyph = Segoe.Database,
-            PrimaryGlyph = Segoe.Download,
-            IsPrimaryButtonEnabled = download.CanStart,
-        };
+        var section = download.Section;
+        var dialog = new Dialog { IsPrimaryButtonEnabled = download.CanStart };
         void Follow(object? sender, PropertyChangedEventArgs args)
         {
             if (args.PropertyName is nameof(DataDownload.CanStart) or "")
@@ -44,36 +40,51 @@ public sealed partial class MainWindow
             await Confirm(
                 dialog,
                 () =>
+                    installed is null
+                        ? new DialogLabels(
+                            Model.Text.Get(section, "download_title"),
+                            Segoe.Database,
+                            new DialogButton(
+                                Model.Text.Get(section, "download"),
+                                Segoe.Download,
+                                Model.Text.Get(section, "download_tip")
+                            )
+                        )
+                        : new DialogLabels(
+                            Model.Text.Get(section, "update_title"),
+                            Segoe.Database,
+                            new DialogButton(
+                                Model.Text.Get(section, "update"),
+                                Segoe.Download,
+                                Model.Text.Get(section, "update_tip")
+                            )
+                        ),
+                () =>
                 {
-                    var section = download.Section;
                     if (installed is null)
                     {
-                        dialog.Title = Model.Text.Get(section, "download_title");
-                        dialog.Content = DataConfirmation(
+                        return Lines(
+                            [Model.Text.Get(section, "download_body")],
                             [
-                                Model.Text.Get(section, "download_body"),
                                 Model.Text.Get(section, "download_local"),
-                            ],
-                            [Model.Text.Get(section, "preparation_time")]
+                                Model.Text.Get(section, "preparation_time"),
+                            ]
                         );
-                        dialog.PrimaryButtonText = Model.Text.Get(section, "download");
-                        dialog.PrimaryToolTip = Model.Text.Get(section, "download_tip");
-                        return;
                     }
-                    // Current data warns, as the dataset's IsCurrent explains;
+                    // Current data says so, as the dataset's IsCurrent explains;
                     // data less than a week old notes that little has changed.
                     var days = DatasetRow.Age(installed);
-                    dialog.Title = Model.Text.Get(section, "update_title");
                     var body =
                         current ? Model.Text.Get(section, "update_current")
                         : days < 7 ? Model.Text.FormatCount(section, "update_recent", days)
                         : Model.Text.Format(section, "update_age", days);
-                    dialog.Content = DataConfirmation(
-                        [body, Model.Text.Get(section, "update_frequency")],
-                        [Model.Text.Get(section, "preparation_time")]
+                    return Lines(
+                        [body],
+                        [
+                            Model.Text.Get(section, "update_frequency"),
+                            Model.Text.Get(section, "preparation_time"),
+                        ]
                     );
-                    dialog.PrimaryButtonText = Model.Text.Get(section, "update");
-                    dialog.PrimaryToolTip = Model.Text.Get(section, "update_tip");
                 }
             );
         }
@@ -83,73 +94,24 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task ConfirmDataDeletion(DataDownload download)
-    {
-        if (download.Installed is not { } data)
-            return;
-        var dialog = new Dialog
-        {
-            Glyph = Segoe.Database,
-            PrimaryGlyph = Segoe.Trash2,
-        };
-        await Confirm(
-            dialog,
+    private Task<bool> ConfirmDataDeletion(string section, long size, Func<Task>? delete = null) =>
+        Confirm(
+            new Dialog(),
             () =>
-            {
-                var section = download.Section;
-                dialog.Title = Model.Text.Get(section, "delete_title");
-                dialog.Content = DataConfirmation(
+                new DialogLabels(
+                    Model.Text.Get(section, "delete_title"),
+                    Segoe.Database,
+                    DialogButton.Delete(Model.Text, Model.Text.Get(section, "delete_tip"))
+                ),
+            () =>
+                Lines(
+                    [Model.Text.Format(section, "delete_body", Model.Text.Bytes(size))],
                     [
-                        Model.Text.Format(
-                            section,
-                            "delete_body",
-                            Model.Text.Bytes(data.Length)
-                        ),
                         Model.Text.Get(section, "delete_kept"),
-                    ],
-                    [
                         Model.Text.Get(section, "restore_time"),
                         Model.Text.Get(section, "preparation_time"),
                     ]
-                );
-                dialog.PrimaryButtonText = Model.Text.Get("file_action", "delete");
-                dialog.PrimaryToolTip = Model.Text.Get(section, "delete_tip");
-            },
-            download.Delete
+                ),
+            delete
         );
-    }
-
-    private StackPanel DataConfirmation(IEnumerable<string> facts, IEnumerable<string> caution)
-    {
-        var icon = new FontIcon
-        {
-            FontFamily = Segoe.Font,
-            Glyph = Segoe.TriangleAlert,
-            Style = (Style)Root.Resources["DataCautionIconStyle"],
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(
-            icon,
-            Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw
-        );
-        var message = Lines(caution);
-        Grid.SetColumn(message, 1);
-        return new StackPanel
-        {
-            Spacing = 12,
-            Children =
-            {
-                Lines(facts),
-                new Grid
-                {
-                    ColumnSpacing = 8,
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition { Width = GridLength.Auto },
-                        new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) },
-                    },
-                    Children = { icon, message },
-                },
-            },
-        };
-    }
 }

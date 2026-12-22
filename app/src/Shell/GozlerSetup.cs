@@ -27,6 +27,10 @@ internal sealed class GozlerSetup(MainViewModel owner, ProviderHttp http) : IDra
     // Whether discovery switches on after the installation; each request sets it.
     internal bool Discovers { get; set; } = true;
 
+    // An installed gozler that is too old gets the same prompt in the words
+    // of an update.
+    internal bool IsUpdate { get; private set; }
+
     internal InstallStage Stage
     {
         get => _stage;
@@ -45,6 +49,61 @@ internal sealed class GozlerSetup(MainViewModel owner, ProviderHttp http) : IDra
     public bool IsPending => Stage is InstallStage.Running;
 
     public ClosePolicy ClosePolicy => new ClosePolicy.Discard();
+
+    public DialogLabels Labels
+    {
+        get
+        {
+            var text = owner.Text;
+            if (Stage is InstallStage.Failed failed)
+            {
+                // Until the owner publishes the release that TinyTorrent
+                // names, asking again fails the same way, so only Close stays.
+                var retries = failed.Reason is not InstallFailure.NotReleased;
+                return new(
+                    text.Get(
+                        "gozler",
+                        !retries ? "unavailable_title"
+                            : IsUpdate ? "update_failed_title"
+                            : "failed_title"
+                    ),
+                    Segoe.FolderSearch,
+                    retries
+                        ? new DialogButton(
+                            text.Get("inspector", "retry"),
+                            Segoe.RotateCcw,
+                            text.Get("gozler", "install_tip")
+                        )
+                        : null
+                )
+                {
+                    Close = retries ? null : DialogButton.Close(text),
+                    IsFailure = true,
+                };
+            }
+            var asks = Stage is InstallStage.Ready;
+            return new(
+                text.Get(
+                    "gozler",
+                    IsUpdate
+                        ? asks ? "update_title" : "updating_title"
+                        : asks ? "title" : "installing_title"
+                ),
+                Segoe.FolderSearch,
+                new DialogButton(
+                    text.Get("gozler", IsUpdate ? "update" : "install"),
+                    Segoe.Download,
+                    text.Get("gozler", "install_tip")
+                )
+            )
+            {
+                IsCloseEnabled = Stage is not InstallStage.Running,
+            };
+        }
+    }
+
+    // Reads which words the prompt uses, each time it opens.
+    internal void Begin() => IsUpdate = Gozler.Locate() == GozlerProgram.Installed;
 
     // The installation continues while the dialog stays open, so Cancel can
     // stop its download. The Installed stage closes the dialog.

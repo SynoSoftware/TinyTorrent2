@@ -156,19 +156,27 @@ public sealed class AddDraft : IDraft
         Sources.Count != 1 ? string.Empty
         : Sources[0].MetadataReady ? _strings.Bytes(Sources[0].Size)
         : _strings.Get("add", "metadata");
-    public string SubmitText => _strings.Get("add", IsPending ? "pending" : "submit");
-    public string SubmitToolTip =>
-        _strings.Format(
-            "add",
-            (SubmitCount > 1, _paused) switch
-            {
-                (true, true) => "submit_tip_all_paused",
-                (true, false) => "submit_tip_all",
-                (false, true) => "submit_tip_paused",
-                (false, false) => "submit_tip",
-            },
-            SubmitCount
+    public DialogLabels Labels =>
+        new(
+            string.Empty,
+            string.Empty,
+            new DialogButton(
+                SubmitText,
+                Segoe.CirclePlus,
+                _strings.Format(
+                    "add",
+                    (SubmitCount > 1, _paused) switch
+                    {
+                        (true, true) => "submit_tip_all_paused",
+                        (true, false) => "submit_tip_all",
+                        (false, true) => "submit_tip_paused",
+                        (false, false) => "submit_tip",
+                    },
+                    SubmitCount
+                )
+            )
         );
+    private string SubmitText => _strings.Get("add", IsPending ? "pending" : "submit");
 
     // Magnet text not yet accepted becomes one more source when Add runs.
     private int SubmitCount => Sources.Count + (Magnet.Trim().Length > 0 ? 1 : 0);

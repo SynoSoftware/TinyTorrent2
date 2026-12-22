@@ -19,11 +19,7 @@ public abstract class FileDraft : IDraft
     public abstract bool HasDraft { get; }
     public abstract bool CanSubmit { get; }
     public abstract ClosePolicy ClosePolicy { get; }
-    public abstract string Title { get; }
-    public abstract string Glyph { get; }
-    public abstract string SubmitText { get; }
-    public abstract string SubmitGlyph { get; }
-    public abstract string SubmitToolTip { get; }
+    public abstract DialogLabels Labels { get; }
     public bool CanEdit => Owner.CanEdit && !IsPending;
     public bool CanRefresh => CanEdit && !_reading && _torrentIds.Length > 0;
     public bool HasShared => SharedLocations.Length > 0;

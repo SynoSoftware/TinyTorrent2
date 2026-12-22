@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
@@ -89,93 +90,66 @@ public sealed partial class MainWindow
     }
 
     // The prompt stays open while gozler's setup runs, and closes when gozler
-    // is installed. Cancel stops a download, not a running setup. An installed
-    // gozler that is too old gets the same prompt in the words of an update;
-    // the refresh that follows shows whether the update worked.
+    // is installed. Cancel stops a download, not a running setup. The refresh
+    // that follows an update shows whether it worked.
     private async Task InstallGozler()
     {
         var setup = Model.GozlerSetup;
-        var updating = Gozler.Locate() == GozlerProgram.Installed;
         await Interact(async interaction =>
         {
-            var body = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            var progress = new ProgressBar();
-            // Selectable, so the address that a failure names can be copied.
-            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-            AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+            setup.Begin();
+            var lead = Line(string.Empty);
+            AutomationProperties.SetLiveSetting(lead, AutomationLiveSetting.Polite);
+            var progress = new ProgressBar { Margin = new Thickness(0, 4, 0, 4) };
+            var support = new StackPanel { Spacing = 4 };
             var dialog = new Dialog
             {
-                Content = new StackPanel
-                {
-                    Spacing = 12,
-                    Children =
-                    {
-                        body,
-                        new StackPanel { Spacing = 8, Children = { progress, status } },
-                    },
-                },
-                Glyph = Segoe.FolderSearch,
-                PrimaryGlyph = Segoe.Download,
+                Content = new StackPanel { Spacing = 4, Children = { lead, progress, support } },
+                IsMessage = true,
             };
-            void Show()
+            void ShowProgress()
             {
-                var stage = setup.Stage;
-                // The bar keeps its place while hidden, so the dialog does not
-                // grow when the installation starts.
-                var working = stage is InstallStage.Downloading or InstallStage.Running;
-                progress.Opacity = working ? 1 : 0;
-                AutomationProperties.SetAccessibilityView(
-                    progress,
-                    working ? AccessibilityView.Content : AccessibilityView.Raw
-                );
-                if (stage is InstallStage.Downloading { Progress: WorkProgress.Fraction fraction })
+                var fraction =
+                    (setup.Stage as InstallStage.Downloading)?.Progress as WorkProgress.Fraction;
+                // A hidden bar would keep animating.
+                progress.IsIndeterminate =
+                    fraction is null && progress.Visibility == Visibility.Visible;
+                if (fraction is not null)
                 {
-                    progress.IsIndeterminate = false;
                     progress.Maximum = fraction.Total;
                     progress.Value = fraction.Completed;
                 }
-                else
-                    progress.IsIndeterminate = working;
-                status.Text = stage switch
-                {
-                    InstallStage.Downloading => Model.Text.Get("gozler", "downloading"),
-                    InstallStage.Running => Model.Text.Get("gozler", "running"),
-                    InstallStage.Failed failed => Failure(failed),
-                    _ => string.Empty,
-                };
-                // Until the owner publishes the release that TinyTorrent
-                // names, asking again fails the same way, so only Close stays.
-                var unreleased = stage is InstallStage.Failed { Reason: InstallFailure.NotReleased };
-                dialog.PrimaryButtonText =
-                    unreleased ? string.Empty
-                    : stage is InstallStage.Failed ? Model.Text.Get("inspector", "retry")
-                    : Model.Text.Get("gozler", updating ? "update" : "install");
-                dialog.CloseButtonText = unreleased
-                    ? Model.Text.Get("commands", "close")
-                    : Model.Text.Get("dialog", "cancel");
+            }
+            void Show()
+            {
+                var working = setup.Stage is InstallStage.Downloading or InstallStage.Running;
+                progress.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
+                ShowProgress();
+                lead.Text = Lead(setup);
+                support.Children.Clear();
+                foreach (var line in Support(setup))
+                    support.Children.Add(line);
             }
             void Follow(object? sender, PropertyChangedEventArgs args)
             {
-                if (setup.Stage is InstallStage.Installed)
-                    dialog.Hide();
-                else
-                    Show();
+                switch (setup.Stage)
+                {
+                    case InstallStage.Installed:
+                        dialog.Hide();
+                        break;
+                    // A download reports often, and only its bar changes.
+                    case InstallStage.Downloading { Progress: WorkProgress.Fraction }:
+                        ShowProgress();
+                        break;
+                    default:
+                        Show();
+                        break;
+                }
             }
             setup.PropertyChanged += Follow;
             try
             {
-                await ShowEditor(
-                    interaction,
-                    dialog,
-                    setup,
-                    () =>
-                    {
-                        dialog.Title = Model.Text.Get("gozler", updating ? "update_title" : "title");
-                        body.Text = Model.Text.Get("gozler", updating ? "update_body" : "body");
-                        dialog.PrimaryToolTip = Model.Text.Get("gozler", "install_tip");
-                        Show();
-                    }
-                );
+                await ShowEditor(interaction, dialog, setup, Show);
             }
             finally
             {
@@ -185,24 +159,46 @@ public sealed partial class MainWindow
         });
     }
 
-    // A setup that leaves no service, or a gozler still too old, reads as
-    // Settings says it.
-    private string Failure(InstallStage.Failed failed)
-    {
-        var message = failed.Reason switch
+    // The one fact that matters at the prompt's stage.
+    private string Lead(GozlerSetup setup) =>
+        setup.Stage switch
         {
-            InstallFailure.NotInstalled => Model.Text.Get("discovery", "notinstalled"),
-            InstallFailure.Older => Model.Text.Get("discovery", "older"),
-            InstallFailure.NotReleased => Model.Text.Format(
+            InstallStage.Downloading => Model.Text.Get("gozler", "downloading"),
+            InstallStage.Running => Model.Text.Get("gozler", "running"),
+            InstallStage.Failed { Detail: { } detail } => detail,
+            InstallStage.Failed { Reason: InstallFailure.NotReleased } => Model.Text.Format(
                 "gozler",
                 "failure_notreleased",
-                Gozler.SetupRelease.ToString(3),
-                Gozler.Releases
+                Gozler.SetupRelease.ToString(3)
             ),
-            _ => Model.Text.Get("gozler", "failure_" + failed.Reason.ToString().ToLowerInvariant()),
+            InstallStage.Failed failed => Model.Text.Get(
+                "gozler",
+                "failure_" + failed.Reason.ToString().ToLowerInvariant()
+            ),
+            _ => Model.Text.Get("gozler", setup.IsUpdate ? "update_body" : "body"),
         };
-        return failed.Detail is { } detail
-            ? Model.Text.Format("errors", "detail", message, detail)
-            : message;
+
+    // What the lead means for the person: what an installation needs, what
+    // comes next, or how to go on after a failure.
+    private IEnumerable<TextBlock> Support(GozlerSetup setup)
+    {
+        string[] keys = setup.Stage switch
+        {
+            InstallStage.Downloading => ["downloading_next"],
+            InstallStage.Running => ["running_next"],
+            InstallStage.Failed { Reason: InstallFailure.Damaged } => ["retry_download"],
+            InstallStage.Failed failed => ["retry_" + failed.Reason.ToString().ToLowerInvariant()],
+            _ when setup.IsUpdate => ["update_permission"],
+            _ => ["service", "memory", "permission"],
+        };
+        var lines = keys.Select(key => SupportLine(Model.Text.Get("gozler", key))).ToArray();
+        if (setup.Stage is InstallStage.Failed { Reason: InstallFailure.NotReleased })
+        {
+            var releases = new Hyperlink { NavigateUri = new Uri(Gozler.Releases) };
+            releases.Inlines.Add(new Run { Text = Model.Text.Get("gozler", "releases") });
+            lines[0].Inlines.Add(new Run { Text = " " });
+            lines[0].Inlines.Add(releases);
+        }
+        return lines;
     }
 }

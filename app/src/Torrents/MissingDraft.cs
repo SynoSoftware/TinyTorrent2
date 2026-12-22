@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Engine;
 using Syno.TinyTorrent.Shell;
@@ -21,17 +22,29 @@ public sealed class MissingDraft : FileDraft
     public override bool HasDraft => false;
     public override bool CanSubmit => CanSend && Checked.Any();
     public override ClosePolicy ClosePolicy => new ClosePolicy.Discard();
-    public override string Title => Text.Get("missing", "title");
 
-    // The title asks two acts, so its icon names the subject.
-    public override string Glyph => Segoe.Files;
-    public override string SubmitText => Text.Get("missing", "redownload");
-    public override string SubmitGlyph => Segoe.Download;
-    public override string SubmitToolTip =>
-        Text.FormatCount("missing", "redownload_tip", _questions.Count);
-    public string SkipText => Text.Get("missing", "skip");
-    public string SkipToolTip => Text.FormatCount("missing", "skip_tip", _questions.Count);
-    public string CancelToolTip => Text.Get("missing", "cancel_tip");
+    // The title asks two acts, so its icon names the subject. The person chose
+    // neither act, and Skip is the default because the files were most likely
+    // deleted on purpose. The total stays as an empty
+    // footer while no torrent is checked, so the buttons do not move.
+    public override DialogLabels Labels =>
+        new(
+            Text.Get("missing", "title"),
+            Segoe.Files,
+            DialogButton.Redownload(
+                Text,
+                Text.FormatCount("missing", "redownload_tip", _questions.Count)
+            )
+        )
+        {
+            Secondary = DialogButton.Skip(
+                Text,
+                Text.FormatCount("missing", "skip_tip", _questions.Count)
+            ),
+            Close = DialogButton.Cancel(Text, Text.Get("missing", "cancel_tip")),
+            Detail = ShowsChecks ? Total : null,
+            Default = ContentDialogButton.Secondary,
+        };
     public QuestionFolder[] Folders { get; private set; } = [];
 
     // A dialog for one torrent has no check boxes, as unchecking its only

@@ -5,6 +5,9 @@ namespace Syno.TinyTorrent.Shared;
 // The input that an editor dialog's primary button submits.
 internal interface IDraft : INotifyPropertyChanged
 {
+    // Read again after each PropertyChanged, so a change of any label raises it.
+    DialogLabels Labels { get; }
+
     // Enables the primary button, so a change raises PropertyChanged.
     bool CanSubmit { get; }
 

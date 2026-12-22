@@ -88,7 +88,9 @@ public sealed partial class MainWindow
         Model.Library.FetchMetadataRequested += async (_, source) =>
         {
             if (Model.Library.Selection.Items.Count == 1 && Model.Library.Selected is { } selected)
-                await FetchMetadata(new MetadataDialog(Model.Library, selected.Entry, source));
+                await FetchMetadata(
+                    new MetadataDialog(new MetadataDraft(Model.Library, selected.Entry, source))
+                );
             else
                 await FetchBatch(source);
         };
@@ -285,23 +287,8 @@ public sealed partial class MainWindow
             var content = new Library.BatchDialog(Model.Library, source, plan, videos);
             await Interact(async interaction =>
             {
-                var dialog = new Dialog
-                {
-                    Content = content,
-                    Glyph = Segoe.Film,
-                    PrimaryGlyph = Segoe.Download,
-                };
-                await ShowEditor(
-                    interaction,
-                    dialog,
-                    content,
-                    () =>
-                    {
-                        dialog.Title = Model.Text.Get("library", "fetch_metadata");
-                        dialog.PrimaryButtonText = Model.Text.Get("library", "fetch");
-                        content.RefreshText();
-                    }
-                );
+                var dialog = new Dialog { Content = content };
+                await ShowEditor(interaction, dialog, content, content.RefreshText);
                 return true;
             });
         }
@@ -317,16 +304,11 @@ public sealed partial class MainWindow
         await Interact(async interaction =>
         {
             interaction.Restore = () => FetchMetadata(content);
-            var dialog = new Dialog
-            {
-                Content = content,
-                Glyph = Segoe.Film,
-                PrimaryGlyph = Segoe.Check,
-            };
+            var dialog = new Dialog { Content = content };
             dialog.Opened += async (_, _) =>
             {
-                if (!content.HasDraft)
-                    await content.Find();
+                if (!content.Draft.HasDraft)
+                    await content.Draft.Find();
             };
             void OpenSettings(object? sender, SettingTarget target)
             {
@@ -334,28 +316,16 @@ public sealed partial class MainWindow
                 dialog.Hide();
             }
             content.SettingsRequested += OpenSettings;
-            void UpdateSubmit(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
-            {
-                dialog.PrimaryButtonText = content.SubmitText;
-                dialog.PrimaryToolTip = content.SubmitTip;
-            }
-            content.PropertyChanged += UpdateSubmit;
             try
             {
                 await ShowEditor(
                     interaction,
                     dialog,
-                    content,
-                    () =>
-                    {
-                        dialog.Title = Model.Text.Get("library", "fetch_metadata");
-                        dialog.PrimaryButtonText = content.SubmitText;
-                        dialog.PrimaryToolTip = content.SubmitTip;
-                        content.RefreshText();
-                    },
+                    content.Draft,
+                    content.RefreshText,
                     async () =>
                     {
-                        if (!await content.Submit())
+                        if (!await content.Draft.Submit())
                             return false;
                         Model.Notifications.Announce(Model.Text.Get("library", "metadata_saved"));
                         return true;
@@ -365,7 +335,6 @@ public sealed partial class MainWindow
             finally
             {
                 content.SettingsRequested -= OpenSettings;
-                content.PropertyChanged -= UpdateSubmit;
             }
             return true;
         });

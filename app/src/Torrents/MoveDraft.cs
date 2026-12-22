@@ -26,12 +26,24 @@ public sealed class MoveDraft : FileDraft
         CanSend && IsLoaded && HasDestination && (IsDownload || !HasShared || IncludeShared);
     public override ClosePolicy ClosePolicy =>
         new ClosePolicy.Ask(IsDownload ? "download" : "move", Glyph, () => Destination, () => SubmitText);
-    public override string Title =>
-        Text.FormatCount("file_action", IsDownload ? "download_title" : "move_title", Locations.Length);
-    public override string Glyph => IsDownload ? Segoe.Download : Segoe.FolderInput;
-    public override string SubmitText => Text.Get("file_action", IsDownload ? "download" : "move");
-    public override string SubmitGlyph => Glyph;
-    public override string SubmitToolTip => Text.Get("file_action", IsDownload ? "download_tip" : "move_tip");
+
+    // Only Move's footer gives the count and size: Removal's footer is its
+    // opt-out, so its title and check box carry them instead.
+    public override DialogLabels Labels =>
+        new(
+            Text.FormatCount("file_action", IsDownload ? "download_title" : "move_title", Locations.Length),
+            Glyph,
+            new DialogButton(
+                SubmitText,
+                Glyph,
+                Text.Get("file_action", IsDownload ? "download_tip" : "move_tip")
+            )
+        )
+        {
+            Detail = Total.Length > 0 ? Total : null,
+        };
+    private string Glyph => IsDownload ? Segoe.Download : Segoe.FolderInput;
+    private string SubmitText => Text.Get("file_action", IsDownload ? "download" : "move");
     public bool ShowsShared => !IsDownload && HasShared;
     public bool HasDestination => !string.IsNullOrWhiteSpace(Destination);
 

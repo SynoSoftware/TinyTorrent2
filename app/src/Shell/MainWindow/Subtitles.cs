@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Subtitles;
 
@@ -24,13 +22,20 @@ public sealed partial class MainWindow
             };
             content.Attach(subtitles);
             content.SetVisible(true);
-            var dialog = new Dialog { Content = content, Glyph = Segoe.Captions };
+            var dialog = new Dialog { Content = content };
+            DialogLabels Labels() =>
+                new(
+                    Model.Text.Get("subtitles", "download_title"),
+                    Segoe.Captions,
+                    new DialogButton(content.ActionText, content.ActionGlyph, content.ActionHint)
+                )
+                {
+                    Close = DialogButton.Close(Model.Text),
+                };
             content.PropertyChanged += (_, _) =>
             {
                 dialog.IsPrimaryButtonEnabled = content.CanAct;
-                dialog.PrimaryGlyph = content.ActionGlyph;
-                dialog.PrimaryButtonText = content.ActionText;
-                dialog.PrimaryToolTip = content.ActionHint;
+                ShowLabels(dialog, Labels());
             };
             dialog.PrimaryButtonClick += async (_, args) =>
             {
@@ -39,17 +44,9 @@ public sealed partial class MainWindow
             };
             try
             {
-                await ShowDialog(
-                    interaction,
-                    dialog,
-                    () =>
-                    {
-                        dialog.Title = Model.Text.Get("subtitles", "download_title");
-                        dialog.CloseButtonText = Model.Text.Get("commands", "close");
-                        content.Refresh();
-                    }
-                );
-                interaction.IsResolved |= !interaction.IsSuspended;
+                await ShowDialog(interaction, dialog, Labels, content.Refresh);
+                if (interaction.State == DialogState.Open)
+                    interaction.Resolve();
             }
             finally
             {
@@ -123,64 +120,23 @@ public sealed partial class MainWindow
     {
         if (Model.Subtitles is not { } subtitles)
             return;
-        content ??= new ChoiceDialog(Model.Text, subtitles, entryId);
+        content ??= new ChoiceDialog(new ChoiceDraft(Model.Text, subtitles, entryId));
+        var draft = content.Draft;
         await Interact(async interaction =>
         {
             interaction.Restore = () => ChooseSubtitle(entryId, content);
-            var dialog = new Dialog
-            {
-                Content = content,
-                Glyph = Segoe.Captions,
-                PrimaryGlyph = Segoe.Download,
-                SecondaryGlyph = Segoe.Search,
-            };
-            void RefreshActions(object? sender, PropertyChangedEventArgs args)
-            {
-                dialog.PrimaryButtonText = content.HasResults
-                    ? Model.Text.Get("subtitles", "download_choice")
-                    : string.Empty;
-                dialog.PrimaryToolTip = Model.Text.Get("subtitles", "choose_tip");
-                dialog.SecondaryButtonText = content.CanSearch
-                    ? Model.Text.Get("subtitles", "search_again")
-                    : string.Empty;
-                dialog.SecondaryToolTip = content.SearchHint;
-                dialog.CloseButtonText = Model.Text.Get(
-                    content.IsSearching ? "dialog" : "commands",
-                    content.IsSearching ? "cancel" : "close"
-                );
-                dialog.DefaultButton =
-                    content.HasResults ? ContentDialogButton.Primary
-                    : content.CanSearch ? ContentDialogButton.Secondary
-                    : ContentDialogButton.Close;
-            }
-            content.PropertyChanged += RefreshActions;
+            var dialog = new Dialog { Content = content };
             dialog.SecondaryButtonClick += async (_, args) =>
             {
                 args.Cancel = true;
-                await content.Find(true);
+                await draft.Find(true);
             };
             dialog.Opened += async (_, _) =>
             {
-                if (!content.HasDraft)
-                    await content.Find();
+                if (!draft.HasDraft)
+                    await draft.Find();
             };
-            try
-            {
-                await ShowEditor(
-                    interaction,
-                    dialog,
-                    content,
-                    () =>
-                    {
-                        dialog.Title = Model.Text.Get("subtitles", "choose");
-                        content.RefreshText();
-                    }
-                );
-            }
-            finally
-            {
-                content.PropertyChanged -= RefreshActions;
-            }
+            await ShowEditor(interaction, dialog, draft, content.RefreshText);
             return true;
         });
     }

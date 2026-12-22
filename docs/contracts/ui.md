@@ -280,16 +280,31 @@ right-aligned buttons, so the buttons are centred with equal margins instead.
 Every dialog therefore uses the shared Dialog control, which draws the row this
 way from its Footer and the space its buttons leave free. Dialog content and
 the action row share the uniform `ContentDialogPadding` token, so the title,
-footer content and actions have the same inset on every side. The footer is
-one item: the Don't show this dialog again check box, one fact such as a count
-and total size, or a check's result with the
-button that runs it. Dialog's footer type has only these kinds and refuses to
+footer content and actions have the same inset on every side. The space
+between the title and the content equals the space under the content, from
+`ContentDialogTitleMargin` and `ContentDialogContentMargin`, because unequal
+gaps read as accidental. App.xaml sets these tokens and no dialog states a
+spacing of its own for them.
+
+A dialog that holds only text starts it at the title's left edge, not under
+the title's icon, and has one width, so it holds still while its text changes.
+Its first line is the fact that matters now, and the lines that support it use
+the secondary colour. A title that states a failure shows the error icon in
+place of its own. Close is disabled through a long act that nothing can stop,
+so it does not look usable; short work only refuses the close, because a button
+that dims for a moment flashes.
+
+The footer is one item: the Don't show this dialog again check box, one fact
+such as a count and total size, or a check's result with the button that runs
+it. Dialog's footer type has only these kinds and refuses to
 replace the check box, because two stacked items crowd the row. A dialog with
 the check box shows its other facts in the body. The buttons keep the Windows order: the action first, then Cancel. A
 dialog opens with focus on its first text box that leaves Enter and Escape to
 the dialog, or otherwise on its default button. GettingFocus redirects WinUI's
 initial target before focus lands, so Remove starts on Remove and no cue jumps
-from a content check box to the action after the dialog opens.
+from a content check box to the action after the dialog opens. The redirect
+lasts until a control in the dialog has focus, because the dialog can finish
+loading before any focus lands.
 
 Natural button widths share `ContentDialogButtonMinWidth`. Add's Paste and
 Preview actions reuse that width token and the same uniform padding token as
@@ -329,11 +344,11 @@ beyond its title and buttons has no body.
 Remove, Delete and Exit default to the requested act, not Cancel, because the
 person already chose the act and the dialog only confirms it, as File Explorer's
 permanent-delete confirmation does. A Cancel default answers a request with its
-opposite. The exceptions are questions about an act the person did not choose,
-so Cancel is their default: the question that a pending Add or Move raises when
-the window closes, and the question whether to redownload or skip files that
-were deleted or moved outside TinyTorrent, where the person chose neither
-answer.
+opposite. The exceptions are questions about an act the person did not choose.
+The question that a pending Add or Move raises when the window closes defaults
+to Cancel. The question whether to redownload or skip files that were deleted
+or moved outside TinyTorrent defaults to Skip, because the files were most
+likely deleted on purpose.
 
 A button runs a command or opens a surface. A control that directly changes a
 setting, such as View > Toolbar, is a toggle or a selection control: it

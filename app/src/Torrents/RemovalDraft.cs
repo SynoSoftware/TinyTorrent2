@@ -29,14 +29,24 @@ public sealed class RemovalDraft : FileDraft
     // keeps files that other torrents use.
     public override bool CanSubmit => CanSend;
     public override ClosePolicy ClosePolicy => new ClosePolicy.Discard();
-    public override string Title => Text.FormatCount("remove", "title", Locations.Length);
-    public override string Glyph => Segoe.Trash2;
-    public override string SubmitText => Text.Get("commands", "remove");
-    public override string SubmitGlyph => Segoe.ListX;
-    public override string SubmitToolTip =>
-        !DeletesFiles ? Text.Get("remove", "tip")
-        : DeletesPermanently ? Text.Get("remove", "delete_tip")
-        : Text.Get("remove", "recycle_tip");
+
+    // The check boxes change what the button deletes, so its tooltip follows
+    // them.
+    public override DialogLabels Labels =>
+        new(
+            Text.FormatCount("remove", "title", Locations.Length),
+            Segoe.Trash2,
+            new DialogButton(
+                Text.Get("commands", "remove"),
+                Segoe.ListX,
+                Text.Get(
+                    "remove",
+                    !DeletesFiles ? "tip"
+                        : DeletesPermanently ? "delete_tip"
+                        : "recycle_tip"
+                )
+            )
+        );
     public DialogPreference Confirmation { get; }
     public FolderGroup[] Folders { get; private set; } = [];
     public bool DeleteDownloaded

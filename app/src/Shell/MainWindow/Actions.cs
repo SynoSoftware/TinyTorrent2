@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Windows.Input;
 using DispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority;
 using Microsoft.UI.Xaml;
@@ -520,16 +519,21 @@ public sealed partial class MainWindow
     {
         await Interact(async interaction =>
         {
-            var dialog = new Dialog { Glyph = Syno.Segoe.Merge, PrimaryGlyph = Syno.Segoe.Merge };
-            var choice = await ShowDialog(
+            var choice = await Ask(
                 interaction,
-                dialog,
+                new Dialog(),
                 () =>
-                {
-                    dialog.Title = Model.Text.Get("add", "merge_title");
-                    dialog.PrimaryButtonText = Model.Text.Get("add", "merge");
-                    dialog.PrimaryToolTip = Model.Text.Get("add", "merge_tip");
-                    dialog.Content = Lines(
+                    new DialogLabels(
+                        Model.Text.Get("add", "merge_title"),
+                        Syno.Segoe.Merge,
+                        new DialogButton(
+                            Model.Text.Get("add", "merge"),
+                            Syno.Segoe.Merge,
+                            Model.Text.Get("add", "merge_tip")
+                        )
+                    ),
+                () =>
+                    Lines(
                         Model
                             .AddDraft.Sources.Select(source =>
                                 source.MetadataReady
@@ -542,8 +546,7 @@ public sealed partial class MainWindow
                                     : source.Name
                             )
                             .Append(Model.Text.Get("add", "already_listed"))
-                    );
-                }
+                    )
             );
             // Either way the person is taken to the torrents already in the list.
             foreach (var source in Model.AddDraft.Sources)
@@ -572,20 +575,7 @@ public sealed partial class MainWindow
                     draft.Destination = folder;
             };
             var dialog = new Dialog { Content = content };
-            await ShowFileDialog(
-                interaction,
-                dialog,
-                initialize,
-                () =>
-                {
-                    // Only Move's footer gives the count and size: Removal's
-                    // footer is its opt-out, so its title and check box carry
-                    // them instead.
-                    if (draft.Total.Length > 0)
-                        dialog.Footer = new DialogFooter.Detail(draft.Total);
-                },
-                draft.Submit
-            );
+            await ShowFileDialog(interaction, dialog, initialize, draft.Submit);
             return true;
         });
     }
@@ -634,40 +624,21 @@ public sealed partial class MainWindow
                 Content = content,
                 Footer = new DialogFooter.OptOut(draft.Confirmation),
             };
-            // The check boxes change what the button deletes, so its tooltip
-            // follows them.
-            void FollowChoices(object? sender, PropertyChangedEventArgs args) =>
-                ShowLabels(dialog, draft);
-            draft.PropertyChanged += FollowChoices;
-            try
-            {
-                await ShowFileDialog(interaction, dialog, initialize: false, null, Submit);
-            }
-            finally
-            {
-                draft.PropertyChanged -= FollowChoices;
-            }
+            await ShowFileDialog(interaction, dialog, initialize: false, Submit);
             return submitted;
         });
     }
 
-    // The question about lost files. Neither answer is the act the person
-    // chose, so Cancel is the default and Enter decides nothing. ShowEditor
-    // connects Redownload, the primary button; Skip is connected here as
-    // AskUnfinished connects its second answer, and is enabled with
-    // Redownload.
+    // The question about lost files. ShowEditor connects Redownload, the
+    // primary button; Skip is connected here as AskUnfinished connects its
+    // second answer, and is enabled with Redownload.
     private async Task ShowMissing(Torrent[] torrents)
     {
         await Interact(async interaction =>
         {
             var draft = Model.MissingDraft;
             draft.Begin(torrents);
-            var dialog = new Dialog
-            {
-                Content = new FileDialog(Model, draft),
-                DefaultButton = ContentDialogButton.Close,
-                SecondaryGlyph = Syno.Segoe.CircleSlash,
-            };
+            var dialog = new Dialog { Content = new FileDialog(Model, draft) };
             dialog.SetBinding(
                 ContentDialog.IsSecondaryButtonEnabledProperty,
                 new Binding
@@ -679,41 +650,19 @@ public sealed partial class MainWindow
             );
             dialog.SecondaryButtonClick += async (_, args) =>
                 await Submit(interaction, args, draft.Skip);
-            // The fact follows the check boxes. It stays as an empty footer
-            // while none is checked, so the buttons do not move.
-            void ShowAnswers()
-            {
-                dialog.SecondaryButtonText = draft.SkipText;
-                dialog.SecondaryToolTip = draft.SkipToolTip;
-                dialog.CloseToolTip = draft.CancelToolTip;
-                if (draft.ShowsChecks)
-                    dialog.Footer = new DialogFooter.Detail(draft.Total);
-            }
-            void FollowChecks(object? sender, PropertyChangedEventArgs args) => ShowAnswers();
-            draft.PropertyChanged += FollowChecks;
-            try
-            {
-                // The rows come from the snapshot, so the dialog reads no
-                // file scope before it opens.
-                await ShowFileDialog(interaction, dialog, initialize: false, ShowAnswers, draft.Submit);
-            }
-            finally
-            {
-                draft.PropertyChanged -= FollowChecks;
-            }
+            // The rows come from the snapshot, so the dialog reads no file
+            // scope before it opens.
+            await ShowFileDialog(interaction, dialog, initialize: false, draft.Submit);
             return true;
         });
     }
 
     // What Move, Remove and the question about lost files share: the
-    // dialog's size, its title and button from the draft, and the scope read
-    // before it opens. showOwn shows what the dialog adds to them, such as
-    // its footer.
+    // dialog's size, and the scope read before it opens.
     private async Task ShowFileDialog(
         DialogInteraction interaction,
         Dialog dialog,
         bool initialize,
-        Action? showOwn,
         Func<Task<bool>> submit
     )
     {
@@ -732,12 +681,6 @@ public sealed partial class MainWindow
         // files, so the dialog opens with every row it shows.
         if (initialize)
             await draft.RefreshScope();
-        void RefreshText()
-        {
-            ShowLabels(dialog, draft);
-            showOwn?.Invoke();
-            content.RefreshText();
-        }
         try
         {
             if (draft is RemovalDraft)
@@ -747,11 +690,12 @@ public sealed partial class MainWindow
                     // Membership changes only after WinUI finishes closing its
                     // modal popup and restores focus to the existing table.
                     if (
-                        await ShowDialog(interaction, dialog, RefreshText, draft) == ContentDialogResult.Primary
+                        await ShowDraft(interaction, dialog, draft, content.RefreshText)
+                            == ContentDialogResult.Primary
                         && !Model.IsClosing
                     )
                     {
-                        interaction.IsResolved = true;
+                        interaction.Resolve();
                         if (!await submit() && draft.Failure is { } error)
                             Model.Notifications.Report(error);
                     }
@@ -763,22 +707,13 @@ public sealed partial class MainWindow
                 }
             }
             else
-                await ShowEditor(interaction, dialog, draft, RefreshText, submit);
+                await ShowEditor(interaction, dialog, draft, content.RefreshText, submit);
         }
         finally
         {
             Root.SizeChanged -= Resize;
             _fileDialog = null;
         }
-    }
-
-    private static void ShowLabels(Dialog dialog, FileDraft draft)
-    {
-        dialog.Title = draft.Title;
-        dialog.Glyph = draft.Glyph;
-        dialog.PrimaryGlyph = draft.SubmitGlyph;
-        dialog.PrimaryButtonText = draft.SubmitText;
-        dialog.PrimaryToolTip = draft.SubmitToolTip;
     }
 
     private async Task ShowSpeedLimit(Torrent[] torrents, bool initialize = true)
@@ -790,24 +725,8 @@ public sealed partial class MainWindow
             interaction.Restore = () =>
                 torrents.All(Model.Contains) ? ShowSpeedLimit(torrents, false) : Task.CompletedTask;
             var content = new SpeedLimitDialog(Model);
-            var dialog = new Dialog
-            {
-                Content = content,
-                Glyph = Syno.Segoe.Gauge,
-                PrimaryGlyph = Syno.Segoe.Check,
-            };
-            await ShowEditor(
-                interaction,
-                dialog,
-                Model.SpeedLimit,
-                () =>
-                {
-                    dialog.Title = Model.Text.Get("speed_limit", "title");
-                    dialog.PrimaryButtonText = Model.Text.Get("dialog", "save");
-                    dialog.PrimaryToolTip = Model.Text.Get("speed_limit", "save_tip");
-                    content.RefreshText();
-                }
-            );
+            var dialog = new Dialog { Content = content };
+            await ShowEditor(interaction, dialog, Model.SpeedLimit, content.RefreshText);
             return true;
         });
     }
@@ -825,25 +744,11 @@ public sealed partial class MainWindow
             {
                 Content = content,
                 Footer = new DialogFooter.Check(content.Status),
-                Glyph = Syno.Segoe.Route,
-                PrimaryGlyph = Syno.Segoe.Check,
             };
             dialog.SizeToContent();
             try
             {
-                await ShowEditor(
-                    interaction,
-                    dialog,
-                    proxy,
-                    () =>
-                    {
-                        dialog.Title = Model.Text.Get("settings", "proxy_title");
-                        dialog.PrimaryButtonText = Model.Text.Get("dialog", "save");
-                        dialog.PrimaryToolTip = Model.Text.Get("settings", "proxy_save_tip");
-                        dialog.CloseToolTip = Model.Text.Get("settings", "proxy_cancel_tip");
-                        content.RefreshText();
-                    }
-                );
+                await ShowEditor(interaction, dialog, proxy, content.RefreshText);
             }
             finally
             {

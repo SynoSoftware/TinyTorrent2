@@ -132,7 +132,7 @@ public sealed partial class MainWindow
             await CaptureReady(Model.MissingDraft, () => Model.MissingDraft.CanSubmit);
             await CapturePage("missing-files");
             var first = FocusManager.GetFocusedElement(Root.XamlRoot) as Control;
-            if (first?.Name != "CloseButton")
+            if (first?.Name != "SecondaryButton")
                 throw new InvalidOperationException($"Missing files started with focus on {first?.GetType().Name}:{first?.Name}.");
             missing.Hide();
             await reviewing;

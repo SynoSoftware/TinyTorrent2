@@ -930,37 +930,7 @@ public sealed partial class MainWindow
         await ShowSettings(new(SettingsCategory.Plugins));
         await CaptureDialog(
             prefix + "-imdb-delete-confirmation",
-            () =>
-            {
-                var dialog = new Dialog
-                {
-                    Glyph = Segoe.Database,
-                    PrimaryGlyph = Segoe.Trash2,
-                };
-                return Confirm(
-                    dialog,
-                    () =>
-                    {
-                        dialog.Title = Model.Text.Get("imdb", "delete_title");
-                        dialog.Content = DataConfirmation(
-                            [
-                                Model.Text.Format(
-                                    "imdb",
-                                    "delete_body",
-                                    Model.Text.Bytes(496815309)
-                                ),
-                                Model.Text.Get("imdb", "delete_kept"),
-                            ],
-                            [
-                                Model.Text.Get("imdb", "restore_time"),
-                                Model.Text.Get("imdb", "preparation_time"),
-                            ]
-                        );
-                        dialog.PrimaryButtonText = Model.Text.Get("file_action", "delete");
-                        dialog.PrimaryToolTip = Model.Text.Get("imdb", "delete_tip");
-                    }
-                );
-            },
+            () => ConfirmDataDeletion("imdb", 496815309),
             () => _interaction?.Dialog
         );
         await CaptureInformation(

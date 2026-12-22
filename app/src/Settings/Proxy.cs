@@ -128,6 +128,15 @@ public sealed class Proxy : IDraft
     public bool CanSubmit => _owner.CanSave && !IsPending;
     public ClosePolicy ClosePolicy =>
         _owner.CanSave ? new ClosePolicy.Save() : new ClosePolicy.Discard();
+    public DialogLabels Labels =>
+        new(
+            Text.Get("settings", "proxy_title"),
+            Segoe.Route,
+            DialogButton.Save(Text, Text.Get("settings", "proxy_save_tip"))
+        )
+        {
+            Close = DialogButton.Cancel(Text, Text.Get("settings", "proxy_cancel_tip")),
+        };
 
     // Check stays enabled while it runs, so focus stays on it; Check ignores
     // a second press until the first ends.

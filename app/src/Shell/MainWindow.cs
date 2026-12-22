@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
@@ -405,23 +404,6 @@ public sealed partial class MainWindow : Window
         RefreshText();
     }
 
-    private void BindAddDraft(
-        FrameworkElement control,
-        DependencyProperty property,
-        string path,
-        BindingMode mode = BindingMode.OneWay
-    ) =>
-        control.SetBinding(
-            property,
-            new Binding
-            {
-                Source = Model.AddDraft,
-                Path = new PropertyPath(path),
-                Mode = mode,
-                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged,
-            }
-        );
-
     private static void Run(ICommand command)
     {
         if (command.CanExecute(null))
@@ -626,18 +608,11 @@ public sealed partial class MainWindow : Window
             var dialog = new Dialog
             {
                 Content = _addDialog,
-                PrimaryGlyph = Syno.Segoe.CirclePlus,
                 Footer = new DialogFooter.OptOut(Model.AddDraft.Confirmation),
             };
             dialog.SizeToContent();
             _addDialog.CloseRequested += (_, _) => dialog.Hide();
             Model.AddDraft.Open();
-            BindAddDraft(
-                dialog,
-                ContentDialog.PrimaryButtonTextProperty,
-                nameof(AddDraft.SubmitText)
-            );
-            BindAddDraft(dialog, Dialog.PrimaryToolTipProperty, nameof(AddDraft.SubmitToolTip));
             dialog.Opened += (_, _) => _addDialog?.FocusError();
             try
             {
@@ -781,22 +756,18 @@ public sealed partial class MainWindow : Window
         await Interact(async interaction =>
         {
             var preference = new DialogPreference(Model.Settings.Save);
-            var dialog = new Dialog
-            {
-                Glyph = Syno.Segoe.Power,
-                PrimaryGlyph = Syno.Segoe.Power,
-                Footer = new DialogFooter.OptOut(preference),
-            };
+            var dialog = new Dialog { Footer = new DialogFooter.OptOut(preference) };
             await Model.DeferClose();
-            var choice = await ShowDialog(
+            var choice = await Ask(
                 interaction,
                 dialog,
                 () =>
-                {
-                    dialog.Title = Model.Text.Get("exit", "title");
-                    dialog.Content = Model.Text.Get("exit", "active");
-                    dialog.PrimaryButtonText = Model.Text.Get("commands", "exit");
-                }
+                    new DialogLabels(
+                        Model.Text.Get("exit", "title"),
+                        Syno.Segoe.Power,
+                        new DialogButton(Model.Text.Get("commands", "exit"), Syno.Segoe.Power)
+                    ),
+                () => Model.Text.Get("exit", "active")
             );
             if (choice == ContentDialogResult.Primary)
             {
@@ -810,26 +781,27 @@ public sealed partial class MainWindow : Window
 
     private async Task ConfirmReset()
     {
-        var dialog = new Dialog
-        {
-            Glyph = Syno.Segoe.RotateCcw,
-            PrimaryGlyph = Syno.Segoe.RotateCcw,
-        };
         var confirmed = await Confirm(
-            dialog,
+            new Dialog(),
             () =>
-            {
-                dialog.Title = Model.Text.Get("settings", "reset_all_title");
-                dialog.Content = DataConfirmation(
+                new DialogLabels(
+                    Model.Text.Get("settings", "reset_all_title"),
+                    Syno.Segoe.RotateCcw,
+                    new DialogButton(
+                        Model.Text.Get("settings", "reset_all_confirm"),
+                        Syno.Segoe.RotateCcw,
+                        Model.Text.Get("settings", "reset_all_tip")
+                    )
+                ),
+            () =>
+                Lines(
                     [
                         Model.Text.Get("settings", "reset_all_body"),
-                        Model.Text.Get("settings", "reset_all_kept"),
+                        Model.Text.Get("settings", "reset_all_accounts"),
+                        Model.Text.Get("settings", "reset_all_network"),
                     ],
-                    [Model.Text.Get("settings", "reset_all_caution")]
-                );
-                dialog.PrimaryButtonText = Model.Text.Get("settings", "reset_all_confirm");
-                dialog.PrimaryToolTip = Model.Text.Get("settings", "reset_all_tip");
-            }
+                    [Model.Text.Get("settings", "reset_all_kept")]
+                )
         );
         // A close that began while the dialog was open owns the window.
         if (!confirmed || Model.IsClosing)
@@ -866,7 +838,7 @@ public sealed partial class MainWindow : Window
             suspended = _interaction;
             if (suspended is not null)
             {
-                suspended.IsSuspended = true;
+                suspended.Suspend();
                 suspended.Dialog?.Hide();
                 await suspended.Completion.Task;
             }
@@ -901,11 +873,8 @@ public sealed partial class MainWindow : Window
                 if (!AppWindow.IsVisible)
                     AppWindow.Show();
                 await Model.CancelClose();
-                if (suspended?.Restore is { } restore)
-                {
-                    if (!suspended.IsResolved)
-                        _ = restore();
-                }
+                if (suspended is { Restore: { } restore, State: not DialogState.Resolved })
+                    _ = restore();
                 ShowDeferredUnfinished();
                 ShowDeferredAdd();
                 // A page the person is already on stays as they left it, and

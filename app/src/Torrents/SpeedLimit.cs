@@ -25,6 +25,12 @@ public sealed class SpeedLimit : IDraft
     public bool CanSubmit => _owner.CanSave && !IsPending;
     public ClosePolicy ClosePolicy =>
         _owner.CanSave ? new ClosePolicy.Save() : new ClosePolicy.Discard();
+    public DialogLabels Labels =>
+        new(
+            _owner.Text.Get("speed_limit", "title"),
+            Segoe.Gauge,
+            DialogButton.Save(_owner.Text, _owner.Text.Get("speed_limit", "save_tip"))
+        );
     public string Subject =>
         _torrentIds.Length > 1
             ? _owner.Text.Format("window", "selected", _torrentIds.Length)

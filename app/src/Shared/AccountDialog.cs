@@ -66,7 +66,9 @@ internal sealed class AccountDialog : UserControl, IDraft
     private Exception? _saveFailure;
     private bool _incomplete;
     private Strings Text { get; }
-    internal string Title { get; }
+    private string Title { get; }
+    public DialogLabels Labels =>
+        new(Title, Segoe.KeyRound, DialogButton.Save(Text, Text.Get("account", "save_tip")));
 
     /// <summary>The check button and its progress, or null when the opener cannot check.</summary>
     internal CheckStatus? Status => _check is null ? null : _status;

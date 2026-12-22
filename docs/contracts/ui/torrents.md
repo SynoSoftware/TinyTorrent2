@@ -860,14 +860,14 @@ finish.
 - **Footer:** one fact, the count of checked torrents, of their missing files
   and their size, such as 2 torrents · 4 files · 6.0 GiB: what Redownload will
   fetch. With no torrent checked, the fact hides and both answers are disabled.
-- **Buttons:** Redownload, with the Download glyph, Skip, with the glyph the
-  Files tab shows for a skipped file, and Cancel. Their tooltips say what the
+- **Buttons:** Redownload, with the two turning arrows, Skip, with an arrow that
+  jumps over a dot, and Cancel. Their tooltips say what the
   word leaves out: Redownload downloads the missing files of the checked
   torrents again into their folders; Skip unchecks them, and the person can
   check them in Files later; Cancel decides later, and the message bar keeps
-  the question. Cancel is the default, by the
-  [Buttons](../ui.md#buttons) exception for an act the person did not choose,
-  so Enter decides nothing. There is no Don't show again: a remembered answer
+  the question. Skip is the default, by the
+  [Buttons](../ui.md#buttons) exception for an act the person did not choose:
+  the files were most likely deleted on purpose. There is no Don't show again: a remembered answer
   would download or skip files without asking.
 - **Answers:** the dialog sends each checked torrent with the question number
   that its row showed and closes at once. The engine looks before it applies

@@ -190,6 +190,11 @@
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <Thickness x:Key="ContentDialogPadding">16</Thickness>
+      <Thickness x:Key="ContentDialogTitleMargin">0,0,0,24</Thickness>
+      <!-- With the padding, the space under the content equals the space above it. -->
+      <Thickness x:Key="ContentDialogContentMargin">0,0,0,8</Thickness>
+      <!-- WinUI's minimum adds a gap under one line of text. -->
+      <x:Double x:Key="ContentDialogMinHeight">0</x:Double>
       <x:Double x:Key="ContentDialogButtonMinWidth">120</x:Double>
       <x:Double x:Key="TinyTorrentCaptionHeight">48</x:Double>
       <x:Double x:Key="TinyTorrentSettingsWidth">1200</x:Double>
@@ -828,6 +833,13 @@
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+      </Style>
+      <Style
+        x:Key="TinyTorrentFailureIconStyle"
+        TargetType="FontIcon"
+        BasedOn="{StaticResource TinyTorrentSurfaceIconStyle}"
+      >
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
       </Style>
       <Style
         x:Key="TinyTorrentGroupIconStyle"
@@ -1936,27 +1948,28 @@
                           Padding="{ThemeResource ContentDialogPadding}"
                           BorderThickness="{ThemeResource ContentDialogSeparatorThickness}"
                           BorderBrush="{ThemeResource ContentDialogSeparatorBorderBrush}"
+                          ColumnSpacing="12"
                         >
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
                           <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                           </Grid.RowDefinitions>
+                          <FontIcon
+                            x:Name="TitleIcon"
+                            Margin="{ThemeResource ContentDialogTitleMargin}"
+                            Style="{StaticResource TinyTorrentSurfaceIconStyle}"
+                          />
                           <Grid
                             x:Name="TitleArea"
+                            Grid.Column="1"
                             Margin="{ThemeResource ContentDialogTitleMargin}"
-                            ColumnSpacing="12"
                           >
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="Auto" />
-                              <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <FontIcon
-                              x:Name="TitleIcon"
-                              Style="{StaticResource TinyTorrentSurfaceIconStyle}"
-                            />
                             <ContentControl
                               x:Name="Title"
-                              Grid.Column="1"
                               Content="{TemplateBinding Title}"
                               ContentTemplate="{TemplateBinding TitleTemplate}"
                               FontFamily="{StaticResource ContentControlThemeFontFamily}"
@@ -1988,6 +2001,8 @@
                             FontFamily="{StaticResource ContentControlThemeFontFamily}"
                             Foreground="{TemplateBinding Foreground}"
                             Grid.Row="1"
+                            Grid.ColumnSpan="2"
+                            Margin="{ThemeResource ContentDialogContentMargin}"
                             TextWrapping="Wrap"
                           />
                         </Grid>
@@ -2060,6 +2075,8 @@
                           MinHeight="{ThemeResource ContentDialogButtonMinHeight}"
                           VerticalContentAlignment="Center"
                           Text="{TemplateBinding CloseButtonText}"
+                          IsEnabled="{TemplateBinding IsCloseButtonEnabled}"
+                          AllowFocusWhenDisabled="True"
                           Style="{TemplateBinding CloseButtonStyle}"
                           ElementSoundMode="FocusOnly"
                           HorizontalAlignment="Stretch"

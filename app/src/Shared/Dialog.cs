@@ -24,6 +24,7 @@ public sealed partial class Dialog : ContentDialog
     private string _optOutText = string.Empty;
     private long _checkText;
     private bool _focusInitialized;
+    private bool _isFailure;
 
     public static readonly DependencyProperty GlyphProperty = DependencyProperty.Register(
         nameof(Glyph),
@@ -33,7 +34,7 @@ public sealed partial class Dialog : ContentDialog
     );
 
     // Each button's Segoe icon and the tooltip that says what its one word does
-    // not. Every dialog's Close button is Cancel, so it defaults to Cancel's icon.
+    // not.
     public static readonly DependencyProperty PrimaryGlyphProperty = Text(
         nameof(PrimaryGlyph),
         string.Empty
@@ -44,7 +45,7 @@ public sealed partial class Dialog : ContentDialog
     );
     public static readonly DependencyProperty CloseGlyphProperty = Text(
         nameof(CloseGlyph),
-        Segoe.X
+        string.Empty
     );
     public static readonly DependencyProperty PrimaryToolTipProperty = Text(
         nameof(PrimaryToolTip),
@@ -58,6 +59,13 @@ public sealed partial class Dialog : ContentDialog
         nameof(CloseToolTip),
         null
     );
+    public static readonly DependencyProperty IsCloseButtonEnabledProperty =
+        DependencyProperty.Register(
+            nameof(IsCloseButtonEnabled),
+            typeof(bool),
+            typeof(Dialog),
+            new PropertyMetadata(true)
+        );
 
     // The opt-out is the footer for the dialog's whole life, so a dialog that
     // offers it shows its other facts in its content.
@@ -121,6 +129,26 @@ public sealed partial class Dialog : ContentDialog
         get => (string)GetValue(GlyphProperty);
         set => SetValue(GlyphProperty, value);
     }
+
+    // The title states a failure, so the error icon takes Glyph's place.
+    public bool IsFailure
+    {
+        get => _isFailure;
+        set
+        {
+            if (_isFailure == value)
+                return;
+            _isFailure = value;
+            ShowTitle();
+        }
+    }
+
+    // Text starts under the title, not under its icon, so the title and the
+    // text share one left edge, and the dialog has one width, so it holds
+    // still while its text changes. Fields and lists size themselves. Read when
+    // the dialog opens.
+    public bool IsMessage { get; set; }
+
     public string PrimaryGlyph
     {
         get => (string)GetValue(PrimaryGlyphProperty);
@@ -152,6 +180,13 @@ public sealed partial class Dialog : ContentDialog
         set => SetValue(CloseToolTipProperty, value);
     }
 
+    // ContentDialog has this property for its other two buttons only.
+    public bool IsCloseButtonEnabled
+    {
+        get => (bool)GetValue(IsCloseButtonEnabledProperty);
+        set => SetValue(IsCloseButtonEnabledProperty, value);
+    }
+
     private static DependencyProperty Text(string name, string? value) =>
         DependencyProperty.Register(
             name,
@@ -160,11 +195,8 @@ public sealed partial class Dialog : ContentDialog
             new PropertyMetadata(value)
         );
 
-    // The default button is the act the person chose, as the interface
-    // contract's button rulings require.
     public Dialog()
     {
-        DefaultButton = ContentDialogButton.Primary;
         Opened += (_, _) =>
         {
             AlignActions();
@@ -218,7 +250,7 @@ public sealed partial class Dialog : ContentDialog
         {
             root.GettingFocus += OnGettingFocus;
             root.Loading += (_, _) => _focusInitialized = false;
-            root.Loaded += (_, _) => _focusInitialized = true;
+            root.GotFocus += (_, _) => _focusInitialized = true;
         }
         foreach (
             var name in new[] { "CommandSpace", "PrimaryButton", "SecondaryButton", "CloseButton" }
@@ -232,6 +264,16 @@ public sealed partial class Dialog : ContentDialog
                     ActionButton.TextProperty,
                     (_, _) => AlignActions()
                 );
+        }
+        if (
+            IsMessage
+            && GetTemplateChild("Content") is FrameworkElement message
+            && GetTemplateChild("BackgroundElement") is FrameworkElement surface
+        )
+        {
+            Grid.SetColumn(message, 1);
+            Grid.SetColumnSpan(message, 1);
+            surface.MinWidth = surface.MaxWidth;
         }
         ShowTitle();
         ShowFooter();
@@ -289,8 +331,12 @@ public sealed partial class Dialog : ContentDialog
     {
         if (GetTemplateChild("TitleIcon") is FontIcon icon)
         {
+            icon.Style = (Style)
+                Application.Current.Resources[
+                    IsFailure ? "TinyTorrentFailureIconStyle" : "TinyTorrentSurfaceIconStyle"
+                ];
             icon.FontFamily = Segoe.Font;
-            icon.Glyph = Glyph;
+            icon.Glyph = IsFailure ? Segoe.CircleX : Glyph;
             icon.Visibility = Glyph.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         if (GetTemplateChild("TitleArea") is UIElement area)
@@ -313,10 +359,9 @@ public sealed partial class Dialog : ContentDialog
         {
             ContentDialogButton.Primary => "PrimaryButton",
             ContentDialogButton.Secondary => "SecondaryButton",
-            ContentDialogButton.Close => "CloseButton",
-            _ => null,
+            _ => "CloseButton",
         };
-        if (target is null && name is not null)
+        if (target is null)
             target = GetTemplateChild(name) as Button;
         if (target is { IsEnabled: true } && target != args.NewFocusedElement)
             args.TrySetNewFocusedElement(target);

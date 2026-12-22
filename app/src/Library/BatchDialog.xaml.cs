@@ -44,6 +44,12 @@ public sealed partial class BatchDialog : UserControl, IDraft
     public bool HasDraft => false;
     public bool CanSubmit => Chosen.Count > 0;
     public ClosePolicy ClosePolicy => new ClosePolicy.Discard();
+    public DialogLabels Labels =>
+        new(
+            _library.Text.Get("library", "fetch_metadata"),
+            Segoe.Film,
+            new DialogButton(_library.Text.Get("library", "fetch"), Segoe.Download)
+        );
 
     private (CheckBox Box, TextBlock Label, TextBlock Count, ProviderAnswer Answer)[] Groups =>
         [

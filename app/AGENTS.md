@@ -53,24 +53,32 @@ or through `Confirm` when it asks to confirm an act.
 These owners hold what every dialog shares, so a dialog states only its title,
 content, buttons and outcome:
 
-- `Dialog` places the buttons and the one `DialogFooter` item, makes the
-  primary button the default, sets focus when the dialog opens, and lifts the
-  size limit through `SizeToContent`.
+- `Dialog` places the buttons and the one `DialogFooter` item, sets focus when
+  the dialog opens, and lifts the size limit through `SizeToContent`. Its
+  `IsMessage` lays out a dialog that holds only text; `Ask` sets it.
 - `Interact` opens one dialog at a time and none while the window closes,
   except the question about an unfinished draft. WinUI throws when a second
   dialog opens, for example when Exit arrives from the tray.
-- `ShowDialog` sets the window root, the theme and the Cancel text, and
-  refreshes the dialog's text when the language changes. Given the `IDraft`
-  that the primary button submits, it enables the button from `CanSubmit`
-  except while the window closes.
-- `Confirm` opens a confirmation in its own interaction and runs the confirmed
-  act inside it, so no other dialog opens before the act ends.
+- `DialogLabels` is what a dialog shows around its content: the title, its
+  icon, each button as a `DialogButton`, and the footer's fact. The default
+  button follows from it. Save, Delete, Cancel, Close, Redownload and Skip come
+  from `DialogButton`, so each has one word and one icon. A draft states its own
+  labels, so the code that opens its dialog copies none and subscribes to no
+  change of one.
+- `ShowDialog` sets the window root and the theme, and shows the labels and the
+  content's text again when the language changes. `ShowDraft` also follows an
+  `IDraft`: it shows the draft's labels after each change, and enables the
+  primary button from `CanSubmit` except while the window closes.
+- `Confirm` opens a confirmation from its labels and its body in its own
+  interaction, and runs the confirmed act inside it, so no other dialog opens
+  before the act ends. `Ask` does the same for a question whose interaction is
+  already open.
 - `ShowEditor` takes the dialog's `IDraft`. It submits the draft and keeps the
   dialog open while the draft is pending or after a refused submit. When the
   dialog closes, it stops the draft's running work and discards the draft.
   When the window closes, it applies the draft's `ClosePolicy`: save, discard,
   or ask, as Add and Move do.
-- Remove confirms through `ShowDialog` and submits only after it closes, so
+- Remove confirms through `ShowDraft` and submits only after it closes, so
   membership changes cannot overlap the modal popup's teardown. A refused
   command is reported in the window; the confirmation does not reopen itself.
 
@@ -80,8 +88,8 @@ When a dialog needs something these owners lack, add it to the owner, because a
 copy in one dialog drifts from the others.
 
 Follow [dialog prose and facts](../docs/contracts/ui.md#text-icons-and-typography)
-when choosing a plain string or a `Lines` list for the body. Save and Cancel come
-from the `dialog` text section, so every dialog uses the same word. Button words,
+when choosing a plain string or a `Lines` list for the body. `Lines` takes the
+facts and then the lines that support them. Button words,
 icons, tooltips, colour, placement and the default button
 follow the [button rulings](../docs/contracts/ui.md#buttons).
 
