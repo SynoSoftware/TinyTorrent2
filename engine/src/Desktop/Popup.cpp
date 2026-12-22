@@ -35,6 +35,7 @@ constexpr wchar_t dismissGlyph = L'\uE711';
 constexpr UINT textFormat = DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX | DT_END_ELLIPSIS;
 constexpr UINT labelFormat = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
 constexpr UINT detailFormat = DT_SINGLELINE | DT_NOPREFIX;
+constexpr UINT subjectFormat = detailFormat | DT_END_ELLIPSIS;
 // A WM_KEYDOWN and WM_SYSKEYDOWN flag: the key was already down, because it
 // repeats or was held before the popup had the focus.
 constexpr LPARAM keyHeld = 1 << 30;
@@ -668,6 +669,7 @@ void Popup::Update(Content const& toast)
     if (!window_ || asking_)
         return;
     content_.title = toast.title;
+    content_.subject = toast.subject;
     content_.body = toast.body;
     content_.detail = toast.detail;
     content_.location = toast.location;
@@ -991,9 +993,28 @@ void Popup::Layout()
         return bounds;
     };
     title_ = measure(content_.title, headline_, header_.bottom + Scale(titleGap, dpi));
-    body_ = measure(content_.body, font_, title_.bottom +
-        (content_.body.empty() ? 0 : Scale(bodyGap, dpi)));
-    auto bottom = body_.bottom;
+    auto bottom = title_.bottom;
+    subject_ = {};
+    cut_ = false;
+    if (!content_.subject.empty())
+    {
+        auto previous = SelectObject(device, font_);
+        SIZE name{};
+        GetTextExtentPoint32W(device, content_.subject.c_str(), static_cast<int>(content_.subject.size()), &name);
+        SelectObject(device, previous);
+        auto top = bottom + Scale(bodyGap, dpi);
+        subject_ = {inset, top, width - inset, top + name.cy};
+        cut_ = name.cx > subject_.right - subject_.left;
+        bottom = subject_.bottom;
+    }
+    body_ = {};
+    if (!content_.body.empty())
+    {
+        // An empty line separates the message from the name.
+        auto gap = content_.subject.empty() ? Scale(bodyGap, dpi) : subject_.bottom - subject_.top;
+        body_ = measure(content_.body, font_, bottom + gap);
+        bottom = body_.bottom;
+    }
     detail_ = {};
     auto lines = Lines();
     if (!lines.empty())
@@ -1133,6 +1154,7 @@ void Popup::Paint(HWND window)
     }
     canvas.Text(closeGlyph, close_, DT_SINGLELINE | DT_CENTER | DT_VCENTER, glyphs_, foreground);
     canvas.Text(content_.title, title_, textFormat, headline_, foreground);
+    canvas.Text(content_.subject, subject_, subjectFormat, font_, foreground);
     canvas.Text(content_.body, body_, textFormat, font_, foreground);
     auto height = LineHeight(canvas.Device());
     auto bounds = detail_;
@@ -1241,11 +1263,18 @@ void Popup::SetTooltips()
         tool.lpszText = const_cast<LPWSTR>(content_.actions[index].tooltip.c_str());
         SendMessageW(tooltip_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
     }
+    tool.uId = actions_.size();
     if (content_.location)
     {
-        tool.uId = actions_.size();
         tool.rect = detail_;
         tool.lpszText = const_cast<LPWSTR>(content_.location->path.c_str());
+        SendMessageW(tooltip_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+        ++tool.uId;
+    }
+    if (cut_)
+    {
+        tool.rect = subject_;
+        tool.lpszText = const_cast<LPWSTR>(content_.subject.c_str());
         SendMessageW(tooltip_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
     }
 }
@@ -1317,7 +1346,14 @@ std::vector<Popup::Element> Popup::Elements(HWND window) const
         case PopupPart::Body:
         {
             // The whole content, which an alert announces.
-            auto text = content_.title + L"\n" + content_.body;
+            auto text = content_.title;
+            for (auto const& part : {content_.subject, content_.body})
+            {
+                if (!part.empty())
+                {
+                    text += L"\n" + part;
+                }
+            }
             for (auto const& line : Lines())
             {
                 text += L"\n" + line;

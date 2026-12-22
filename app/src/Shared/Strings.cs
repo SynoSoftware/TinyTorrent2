@@ -227,13 +227,19 @@ public sealed class Strings
     }
 
     /// <summary>
-    /// The first problem's text, followed by how many more occurred when
-    /// <paramref name="count"/>, the number of problems, is more than one.
+    /// The first problem's text, if it has one, followed by how many more
+    /// occurred when <paramref name="count"/>, the number of problems, is more
+    /// than one.
     /// </summary>
-    internal string Problems(string first, int count) =>
-        count > 1
-            ? Format("errors", "detail", first, Format("errors", "additional_problems", count - 1))
-            : first;
+    internal string Problems(string first, int count)
+    {
+        if (count <= 1)
+        {
+            return first;
+        }
+        var others = Format("errors", "additional_problems", count - 1);
+        return first.Length == 0 ? others : Format("errors", "detail", first, others);
+    }
 
     public string Error(Exception error) =>
         error is IFailure failure ? failure.Describe(this)

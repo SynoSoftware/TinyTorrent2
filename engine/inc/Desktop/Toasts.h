@@ -146,6 +146,9 @@ private:
     // A source as the person knows it: a torrent file's name, or a magnet
     // link's display name, or else Magnet link.
     std::wstring SourceName(std::string const& source) const;
+    // A torrent's download folder as a toast shows it. It ends with a
+    // backslash, because without one its last folder reads as a file.
+    Popup::Location Folder(std::string const& path) const;
     // The code's sentence. A code without one gets the generic sentence,
     // unless `explained`, because a detail follows that says what failed.
     static std::wstring ErrorText(Strings const& strings, std::string const& code, bool explained = false);

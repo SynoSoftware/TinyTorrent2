@@ -254,7 +254,7 @@ name, as a move to the final folder does. Any other refusal shows on the
 torrent and waits for the person.
 
 A failed copy deletes the copies and folders it made and renames files back.
-The member reports Move failed, its new marker clears, and the rest of the
+The member reports Files not moved, its new marker clears, and the rest of the
 group still moves. If a rename back fails, the files are split between the two
 folders, so the member keeps its marker and reports Move interrupted. The same
 applies to a member that shares a file an earlier member placed, because on
@@ -483,7 +483,7 @@ one. The tasks are:
 - A running move, and its members that wait, with the proof of its current
   copy in the torrent's marker. A marker that no task holds, such as one
   saved before a crash and before its task, is a running move too. A move
-  that failed by itself and kept its marker is no task: it shows Move failed
+  that failed by itself and kept its marker is no task: it shows Files not moved
   until the person acts, because continuing it on its own would repeat the
   failure.
 - The old files of a moved torrent whose new folder is saved but whose old
@@ -643,7 +643,7 @@ none goes first.
   current running intent. A check that stalls again before it reads further
   stops with Retry, as any storage failure does. Verify waits for that release
   before rechecking. A stalled move's copy is cancelled, and the move fails as
-  after any failed copy, which gives back what it placed and shows Move failed.
+  after any failed copy, which gives back what it placed and shows Files not moved.
   A failed move waits for the person. A copy whose source or destination does
   not answer before it places the files fails too, because Windows then
   reports the files there as missing; one that stops answering after the

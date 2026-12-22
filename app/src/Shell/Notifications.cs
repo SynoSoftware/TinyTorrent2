@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows.Input;
 using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Shared;
@@ -43,6 +44,16 @@ public sealed class Notifications
             AnnouncementRequested?.Invoke(this, message);
     }
 
+    private void Announce(Toast toast) =>
+        Announce(
+            string.Join(
+                Environment.NewLine,
+                new[] { toast.Title, toast.Subject, toast.Message, toast.File }.Where(value =>
+                    value.Length > 0
+                )
+            )
+        );
+
     internal void AnnounceAccepted(string group, string key) =>
         Announce(_text.Format("outcomes", "accepted", _text.Get(group, key)));
 
@@ -83,7 +94,7 @@ public sealed class Notifications
             toast.Failure = failure;
         }
         Describe(toast);
-        Announce(toast.Message);
+        Announce(toast);
     }
 
     private string ErrorTitle(Exception error) =>
@@ -203,7 +214,13 @@ public sealed class Notifications
                     ? torrentId.Length == 0 ? "unknown"
                         : "torrent_error"
                 : kind;
-            var error = new CommandException(code, detail);
+            // A torrent problem that concerns one file or folder sends only its
+            // path as the detail.
+            var file =
+                kind == "error" && code != "torrent_error" && Path.IsPathFullyQualified(detail)
+                    ? detail
+                    : null;
+            var error = new CommandException(code, file is null ? detail : null);
             // The title already says what failed, so the engine's reason
             // alone is the body; without one, the error code's text is. A
             // torrent problem's detail only names what it concerns, such as a
@@ -211,6 +228,9 @@ public sealed class Notifications
             // error, whose detail is the reason libtorrent gave.
             string Reason()
             {
+                // The title already says that the torrent was not added.
+                if (code == "add_failed" && detail.Length == 0)
+                    return _text.Problems(string.Empty, count);
                 var reason =
                     kind == "delete_failed" && detail is "recycle_failed" or "unrecyclable_kept"
                         ? _text.Get("errors", detail)
@@ -230,7 +250,7 @@ public sealed class Notifications
                 kind == "error" && torrentId.Length > 0 ? new FailurePlace.OfTorrent(torrentId, folder)
                 : folder is not null ? new FailurePlace.Folder(folder)
                 : null;
-            Report(new CommandFailure(error, title, () => name, Reason, place, @switch, recovery),
+            Report(new CommandFailure(error, title, () => name, Reason, place, @switch, recovery, file),
                 recovery is null ? kind : "move:" + recovery.TorrentIds[0]);
         }
     }
@@ -270,7 +290,7 @@ public sealed class Notifications
             () => true
         );
         Show(toast);
-        Announce(toast.Message);
+        Announce(toast);
     }
 
     // Opening the folder is what the toast offers, so the toast closes with it.
@@ -323,14 +343,7 @@ public sealed class Notifications
             Toasts.Remove(earlier);
         var toast = new Toast.Work(result);
         Show(toast);
-        Announce(
-            string.Join(
-                Environment.NewLine,
-                new[] { toast.Title, toast.Subject, toast.Message }.Where(value =>
-                    value.Length > 0
-                )
-            )
-        );
+        Announce(toast);
     }
 
     // Fetch metadata leaves a file unidentified when its title reached the
@@ -522,6 +535,7 @@ public sealed class Notifications
                 error.Message = error.NeedsFolder && !error.IsDestinationError
                     ? _text.Get("errors", "move_locations_unavailable")
                     : failure.Reason?.Invoke() ?? _text.Error(failure.Error);
+                error.File = error.NeedsFolder ? string.Empty : failure.File ?? string.Empty;
                 error.Folder = failure.Error switch
                 {
                     CommandException { Reason: EngineFailure.Destination } when failure.Place is FailurePlace.OfTorrent destination => destination.Path ?? string.Empty,
@@ -563,7 +577,7 @@ public sealed class Notifications
                 break;
             case Toast.Followed followed:
                 followed.Title = _text.Get("notifications", "followed");
-                followed.Message = _text.Format("notifications", "followed_message", followed.Name);
+                followed.Message = _text.Get("notifications", "followed_message");
                 followed.ActionText = _text.Get("commands", "open_folder");
                 followed.ActionTip = _text.Get("notifications", "files_folder_tip");
                 followed.ActionGlyph = Syno.Segoe.FolderOpen;
@@ -592,8 +606,9 @@ public sealed class Notifications
 
 // A failed command as its toast describes it: a title key from the
 // notifications text, the torrent it names, the reason when the engine sent
-// one instead of an error code, where Open folder goes, and the Settings
-// switch that turns off the problem.
+// one instead of an error code, where Open folder goes, the Settings switch
+// that turns off the problem, and the path of the file or folder that the
+// reason is about.
 internal sealed record CommandFailure(
     Exception Error,
     string Title,
@@ -601,7 +616,8 @@ internal sealed record CommandFailure(
     Func<string>? Reason,
     FailurePlace? Place,
     string? Switch,
-    MoveRecovery? Recovery = null
+    MoveRecovery? Recovery = null,
+    string? File = null
 );
 
 internal sealed record MoveRecovery(string[] TorrentIds, string Destination);
@@ -623,7 +639,7 @@ internal abstract record FailurePlace
 // One message in the window's toast stack. Each kind carries the facts it
 // reports, so closing the toast is what forgets them. Notifications describes
 // it again on every change, so its text follows the state and the language.
-public abstract class Toast : INotifyPropertyChanged
+public abstract partial class Toast : INotifyPropertyChanged
 {
     // Fluent 2: a timed toast closes after seven seconds on screen.
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(7);
@@ -631,6 +647,7 @@ public abstract class Toast : INotifyPropertyChanged
     private string _title = string.Empty;
     private string _subject = string.Empty;
     private string _message = string.Empty;
+    private string _file = string.Empty;
     private ICommand? _action;
     private string _actionText = string.Empty;
     private string _actionTip = string.Empty;
@@ -675,7 +692,11 @@ public abstract class Toast : INotifyPropertyChanged
         internal set
         {
             if (Set(ref _subject, value))
+            {
                 Changed(nameof(HasSubject));
+                Changed(nameof(HasOrigin));
+                Changed(nameof(HasContent));
+            }
         }
     }
     public bool HasSubject => Subject.Length > 0;
@@ -685,10 +706,31 @@ public abstract class Toast : INotifyPropertyChanged
         internal set
         {
             if (Set(ref _message, value))
+            {
+                Changed(nameof(Lines));
                 Changed(nameof(HasMessage));
+                Changed(nameof(HasContent));
+            }
         }
     }
     public bool HasMessage => Message.Length > 0;
+
+    // The message with each sentence on a line of its own, because the toast
+    // trims a line that is too long instead of wrapping it.
+    public string Lines => SentenceEnd().Replace(Message, "\n");
+
+    // The path of the file or folder that Message is about, apart from it so
+    // that a long path keeps its last name.
+    public string File
+    {
+        get => _file;
+        internal set
+        {
+            if (Set(ref _file, value))
+                Changed(nameof(HasFile));
+        }
+    }
+    public bool HasFile => File.Length > 0;
     public ICommand? Action
     {
         get => _action;
@@ -709,10 +751,16 @@ public abstract class Toast : INotifyPropertyChanged
         internal set
         {
             if (Set(ref _folder, value))
+            {
                 Changed(nameof(HasFolder));
+                Changed(nameof(HasOrigin));
+                Changed(nameof(HasContent));
+            }
         }
     }
     public bool HasFolder => Folder.Length > 0;
+    public bool HasOrigin => HasSubject || HasFolder;
+    public bool HasContent => HasOrigin || HasMessage;
     public ICommand? ShowTorrent
     {
         get => _showTorrent;
@@ -775,6 +823,12 @@ public abstract class Toast : INotifyPropertyChanged
         }
     }
     public bool HasSwitch => Switch is not null;
+
+    // Spaces after a sentence, before a capital or an opening Spanish mark.
+    // Chinese puts none after its full stop. Text after a backslash on the same
+    // line is a path, whose names can hold a full stop.
+    [GeneratedRegex(@"(?<!\\.*)(?:(?<=[.!?])\s+(?=[\p{Lu}¿¡])|(?<=[。！？])(?=.))")]
+    private static partial Regex SentenceEnd();
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string property = "")
     {
@@ -893,12 +947,10 @@ public abstract class Toast : INotifyPropertyChanged
         internal Followed(string name, string folder, string? @switch)
             : base(InfoBarSeverity.Informational, Lifetime)
         {
-            Name = name;
+            Subject = name;
             Folder = folder;
             Switch = @switch;
         }
-
-        internal string Name { get; }
     }
 
     // A folder the person left out of Library, which the toast can show again.
@@ -907,7 +959,7 @@ public abstract class Toast : INotifyPropertyChanged
         internal LeftOut(string folder)
             : base(InfoBarSeverity.Informational, Lifetime)
         {
-            Subject = folder;
+            Folder = folder;
         }
     }
 

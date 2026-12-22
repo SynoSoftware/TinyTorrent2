@@ -1,0 +1,32 @@
+<ResourceDictionary
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <!-- The button fills of the engine's popup, which Popup.cpp defines as
+       buttonOpacity, hoverOpacity and pressedOpacity over its text colour.
+       High Contrast keeps the system's own buttons. -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="ButtonBackground" Color="#0F000000" />
+      <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1A000000" />
+      <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#08000000" />
+      <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+      <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+      <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#1A000000" />
+      <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="#08000000" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="ButtonBackground" Color="#0FFFFFFF" />
+      <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#08FFFFFF" />
+      <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+      <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+      <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+      <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="#08FFFFFF" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

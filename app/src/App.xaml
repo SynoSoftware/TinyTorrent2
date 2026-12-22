@@ -224,6 +224,7 @@
       <!-- Every application-authored icon takes its size from one of these
            roles; Icon sizes in docs/contracts/ui.md assigns them. -->
       <x:Double x:Key="TinyTorrentChevronIconSize">12</x:Double>
+      <x:Double x:Key="TinyTorrentToastButtonIconSize">10</x:Double>
       <x:Double x:Key="TinyTorrentInlineIconSize">16</x:Double>
       <x:Double x:Key="TinyTorrentButtonIconSize">20</x:Double>
       <x:Double x:Key="TinyTorrentHeaderIconSize">20</x:Double>
@@ -744,6 +745,13 @@
       <Style x:Key="TinyTorrentStatusIconStyle" TargetType="FontIcon">
         <Setter Property="FontSize" Value="{StaticResource TinyTorrentInlineIconSize}" />
         <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+      <Style
+        x:Key="TinyTorrentToastIconStyle"
+        TargetType="FontIcon"
+        BasedOn="{StaticResource TinyTorrentStatusIconStyle}"
+      >
+        <Setter Property="FontSize" Value="{StaticResource TinyTorrentHeaderIconSize}" />
       </Style>
       <Style
         x:Key="TinyTorrentTitleDetailTextStyle"

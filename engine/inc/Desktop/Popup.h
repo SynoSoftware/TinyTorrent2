@@ -60,6 +60,9 @@ public:
     struct Content
     {
         std::wstring title;
+        // The name of what the toast is about, on one line: cut at its end when
+        // it is too long, with the whole name in its tooltip.
+        std::wstring subject;
         std::wstring body;
         // Runs when the person selects a toast's message; without it,
         // selecting the message does nothing, because only Close and Dismiss
@@ -263,6 +266,9 @@ private:
     RECT header_{};
     RECT close_{};
     RECT title_{};
+    RECT subject_{};
+    // The subject is wider than its line.
+    bool cut_ = false;
     RECT body_{};
     RECT detail_{};
     std::vector<RECT> actions_;

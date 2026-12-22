@@ -534,7 +534,10 @@ passes the engine each request's connection beside the request, so no request fi
 can claim another connection's previews.
 
 Toasts use `{type:"toast",kind,torrent_id,name,detail,code,folder,count,switch,condition,questions}` on that
-same connection while the window is open. `switch` names the Settings switch
+same connection while the window is open. For a failed addition, `name` is the
+last part of the source's path or a magnet link's display name, as in the
+engine's popup, because a toast's one line would cut that name off a whole path
+or link. `switch` names the Settings switch
 that turns the toast off: `finished`, `added`, `problems` or `background`, or
 null when none does. The window's More menu sends it back in `turn_off`, so
 the engine alone decides which switch a toast has. `condition` is null for an

@@ -21,7 +21,11 @@ toast the person turned on in Settings must still appear. It slides in from
 the screen's edge and back out, unless Windows animation effects are off or
 another monitor lies beyond that edge, takes no focus,
 stays for Windows' notification duration and stays while the pointer is over
-it. Every toast ends its buttons with Dismiss, and keeps its close button. A
+it. The name of what a toast is about stays on one line, cut at its end when it
+is too long, because a name broken in the middle is hard to read; its tooltip
+shows all of it. A download folder ends with a backslash, as
+[in the window](../ui.md#text-icons-and-typography).
+Every toast ends its buttons with Dismiss, and keeps its close button. A
 failure of something the person just asked for stays until dismissed,
 without a timeout or replacement by later toasts, so the repair instructions
 remain available. When it shows at once in

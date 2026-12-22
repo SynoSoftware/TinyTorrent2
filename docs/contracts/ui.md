@@ -210,9 +210,10 @@ role has one size. That dictionary owns their numeric values.
 | Role | Use |
 | --- | --- |
 | Chevron | Application-drawn replacement for a platform chevron |
-| Inline | Body-text lines, status, fields, cells, toasts, labelled and title-bar buttons |
+| Toast button | More and Close on a toast, as small as on the engine's popup |
+| Inline | Body-text lines, status, fields, cells, labelled and title-bar buttons |
 | Button | Icon-only buttons |
-| Header | Group, section or card identity |
+| Header | Group, section or card identity, a toast's severity |
 | Statistic | A statistic's caption and value, including Settings header facts |
 | Surface | Dialogs, Inspector heading, workspace switch and Settings navigation |
 | Toolbar | Toolbar buttons |

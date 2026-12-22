@@ -324,7 +324,7 @@ message cannot be the only explanation of unfinished or failed work.
 | Started torrents whose files were deleted or moved outside TinyTorrent and wait for the person's answer | The message bar as a warning, titled Files missing: the torrents wait for the person, and nothing failed. One torrent is named, several are counted, with the number and size of the missing files. The bar takes the answer itself, with Redownload and Skip for every torrent it counts, because the person must not have to search for the torrent that asks. For several torrents it adds Review, which opens the [missing files dialog](torrents.md#missing-files) for every started torrent with missing files, so the person can see their names and answer for some of them; one that the bar does not count yet is no surprise there. The person opens the dialog, because a dialog that opens by itself takes the focus from what the person is doing. An answer closes the bar at once, and the bar returns with the error when the engine refuses it. The row and the details pane show the count of missing files, and the row's command opens the same dialog, paused torrents included, so a closed bar never leaves a torrent without its answer; a paused torrent counts in the bar when it resumes. Closing the bar decides later for the torrents it counts: it stays closed for them, also after a restart, until more of their files go missing. The details pane offers Review beside the count once nothing is left to download, and while other files download it adds the count to the progress and keeps the rates. |
 | The selected torrent has an error | The details pane shows the error in its summary and progress bar; the window adds no message for it. |
 | A finished download | A success toast for each download, titled Download finished, with the torrent name below it and Open folder, as the [notification policy](../engine/notifications.md#notifications-and-sleep) defines a finished download. It closes by itself. |
-| Another torrent error, a move the person asked for that failed, or a deletion that failed after removal | A background error toast, titled Torrent stopped, Move failed or Files not deleted, separate from a failed user-command toast. A failed move's body gives the reason, then the file it concerns; it does not repeat the original folder below it. An unavailable-source move failure reports its failed group once, retains the destination, and offers Download here instead of Open folder. That action starts recovery directly for the failed group. An accepted recovery retires its earlier toast; an unavailable destination reports the attempted folder without offering to open it. A stopped torrent also stays in the Errors count. With the window closed, the engine's [notification policy](../engine/notifications.md#notifications-and-sleep) shows its native popup instead. |
+| Another torrent error, a move the person asked for that failed, or a deletion that failed after removal | A background error toast, titled Torrent stopped, Files not moved or Files not deleted, separate from a failed user-command toast. A failed move's body gives the reason, then the file it concerns; it does not repeat the original folder below it. An unavailable-source move failure reports its failed group once, retains the destination, and offers Download here instead of Open folder. That action starts recovery directly for the failed group. An accepted recovery retires its earlier toast; an unavailable destination reports the attempted folder without offering to open it. A stopped torrent also stays in the Errors count. With the window closed, the engine's [notification policy](../engine/notifications.md#notifications-and-sleep) shows its native popup instead. |
 | A decision requiring consent | The existing dialog for that operation. |
 
 **Owner ruling: a message bar or toast never repeats itself.** The person
@@ -422,9 +422,29 @@ above the status bar and above the message bar while it shows, following the
 [Fluent 2 toast](https://fluent2.microsoft.design/components/web/react/core/toast/usage):
 a finished download, a failed command, a torrent error that is not a storage
 condition, a
-subtitle that could not be saved, and a start that waits for a pause to end. A toast shows a severity icon, a bold
-title, the torrent it concerns, the reason or next step, and actions at
-the bottom right, and Close at the top right.
+subtitle that could not be saved, and a start that waits for a pause to end.
+
+**A toast looks like the engine's popup and is laid out like a dialog.** It
+takes the popup's surface, which lets a little of the page through, its shadow
+and thin edge, its flat buttons and hover colours, its small More and Close, and
+its one text colour, so TinyTorrent's messages look alike on the desktop and in
+the window, and a toast stands out from the page. It omits the popup's
+app name and Dismiss, because the window and Close already say both. From top
+to bottom it shows:
+
+1. The severity icon and the bold title, alone on their row, with More and Close
+   at the right.
+2. The name of what it concerns, with its folder directly under it, because the
+   two together say which one. The folder follows the
+   [path rule](../ui.md#text-icons-and-typography).
+3. The reason and the next step, each sentence on its own line, then the file or
+   folder that the reason is about, by the same path rule.
+4. The actions, which share the whole width equally.
+
+The gaps are the dialog's, scaled from its 20-pixel title to the toast's
+14-pixel one: 12 pixels inside the edge, and 16 after the title and before the
+actions. A toast has no darker footer, which in a dialog marks a decision that a
+toast does not ask for.
 
 Background problems have at most four visible error toasts, separate from the
 persistent failed-user-command toast. Torrent problems show their download
@@ -456,8 +476,8 @@ off.
   and a past-tense verb, such as Download finished, Pause failed or Torrent
   stopped. A failed command's title names the command, so the error text
   below keeps only the reason and the next step.
-- The title stays on one line. The subject, explanation and folder wrap, so
-  the person can read the failure and next step without finding a tooltip.
+- Nothing in a toast wraps, because a name or a path broken in the middle is
+  hard to read. A line that is too long is cut, and its tooltip shows all of it.
   The stack uses up to 480 DIPs of the available window width.
 - The action is a specific verb, such as Open folder.
 - A new toast arrives at the bottom and moves older ones up, 16 pixels apart.

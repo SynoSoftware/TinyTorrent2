@@ -163,7 +163,7 @@ void Toasts::Queue(Toast toast)
     if (headless_)
     {
         auto content = Message(toast);
-        auto message = content.title + L"\n" + content.body + L"\n";
+        auto message = content.title + L"\n" + content.subject + L"\n" + content.body + L"\n";
         OutputDebugStringW(message.c_str());
         return;
     }
@@ -194,7 +194,7 @@ void Toasts::ShowAdding(std::string const& source)
     {
         return;
     }
-    Show({.title = strings_.Text("notification", "adding"), .body = SourceName(source), .select = commands_.open},
+    Show({.title = strings_.Text("notification", "adding"), .subject = SourceName(source), .select = commands_.open},
         Setting::NotifyAdded);
     adding_ = true;
 }
@@ -261,6 +261,8 @@ void Toasts::Notify()
         auto toast = batch.first;
         if (!toast.condition)
             toast.count = batch.count;
+        if (toast.kind == ToastKind::AddFailed)
+            toast.name = Utf8(SourceName(toast.name));
         if ((!IsOn(toast.kind) && !toast.condition) || commands_.window(toast))
             next = batches_.erase(next);
         else
@@ -398,7 +400,7 @@ Popup::Content Toasts::Message(Toast const& toast) const
             {Strings::Number(toast.count)});
         if (!toast.detail.empty())
             content.body = ErrorText(strings_, toast.detail) + L"\n" + content.body;
-        content.location = Popup::Location{strings_.Text("notification", "download_folder"), Wide(toast.folder)};
+        content.location = Folder(toast.folder);
         content.actions = {OpenFolder(strings_, Wide(toast.folder),
             strings_.Text("notification", "files_folder_tip"))};
     }
@@ -422,7 +424,7 @@ Popup::Content Toasts::Message(Toast const& toast) const
     {
         content.title = strings_.Text("notification", "followed");
         content.body = strings_.Format("notification", "followed_body", {Wide(toast.name)});
-        content.location = Popup::Location{strings_.Text("notification", "download_folder"), Wide(toast.folder)};
+        content.location = Folder(toast.folder);
         content.actions = {OpenFolder(strings_, Wide(toast.folder),
             strings_.Text("notification", "files_folder_tip"))};
     }
@@ -446,7 +448,7 @@ Popup::Content Toasts::Message(Toast const& toast) const
     {
         content.title = strings_.Text("notification", "move_failed");
         content.body = strings_.Text("error", "move_source_unavailable");
-        content.location = Popup::Location{strings_.Text("notification", "download_folder"), Wide(toast.recovery->destination)};
+        content.location = Folder(toast.recovery->destination);
         content.actions.push_back({.glyph = L'\uE896', .label = strings_.Text("notification", "download"),
             .tooltip = strings_.Text("notification", "download_tip"),
             .run = [this, recovery = *toast.recovery] { commands_.recoverMove(recovery); },
@@ -460,7 +462,7 @@ Popup::Content Toasts::Message(Toast const& toast) const
             toast.code == "download_path_unavailable" || toast.code == "disk_full" ||
             toast.code == "drive_stalled" || toast.code == "alias_conflict"))
             content.title = strings_.Text("notification", "torrent_stopped");
-        content.body = Wide(toast.name);
+        content.subject = Wide(toast.name);
         auto problem = toast.code == "torrent_error" && !toast.detail.empty() ?
             std::wstring() : ErrorText(strings_, toast.code, !toast.detail.empty());
         if (!toast.detail.empty())
@@ -474,21 +476,14 @@ Popup::Content Toasts::Message(Toast const& toast) const
             auto known = toast.kind == ToastKind::DeleteFailed ? strings_.Find("error", toast.detail) : std::nullopt;
             problem += known.value_or(Wide(toast.detail));
         }
-        if (!problem.empty())
-        {
-            if (!content.body.empty())
-            {
-                content.body += L"\n\n";
-            }
-            content.body += problem;
-        }
+        content.body = std::move(problem);
         if (toast.kind == ToastKind::Error && !toast.torrentId.empty())
         {
             bool destinationError = DestinationError(toast);
             auto folder = destinationError ? toast.folder : commands_.folder(toast.torrentId);
             if (!folder.empty() && toast.code != "move_failed" && toast.code != "move_interrupted")
-                content.location = Popup::Location{strings_.Text("notification", "download_folder"), Wide(folder)};
-            content.actions.push_back({.glyph = L'\uEA37', .label = strings_.Text("notification", "show_torrent"),
+                content.location = Folder(folder);
+            content.actions.push_back({.glyph = L'\uE81D', .label = strings_.Text("notification", "show_torrent"),
                 .tooltip = strings_.Text("notification", "show_torrent_tip"), .run = content.select,
                 .closes = false, .automationId = L"ShowTorrent"});
             // A stopped torrent offers Retry instead; the toast still names
@@ -538,6 +533,12 @@ Popup::Content Toasts::Problems(Toast const& first, unsigned count) const
         content.actions.clear();
     }
     return content;
+}
+
+Popup::Location Toasts::Folder(std::string const& path) const
+{
+    // An empty last element adds the separator, and none to a drive's root.
+    return {strings_.Text("notification", "download_folder"), std::filesystem::path(Wide(path)) / L""};
 }
 
 std::wstring Toasts::SourceName(std::string const& source) const
