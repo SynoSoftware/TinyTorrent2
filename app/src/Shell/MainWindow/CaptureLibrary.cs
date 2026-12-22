@@ -115,7 +115,7 @@ public sealed partial class MainWindow
 
         ThemeButton.Focus(FocusState.Programmatic);
         Search.Text = target.Name;
-        Search.Focus(FocusState.Keyboard);
+        FocusSearch();
         await CaptureLayout();
         var suggestions = VisualTreeHelper
             .GetOpenPopupsForXamlRoot(Root.XamlRoot)

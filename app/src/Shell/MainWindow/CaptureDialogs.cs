@@ -178,13 +178,19 @@ public sealed partial class MainWindow
         {
             CaptureInvoke(dialog);
             await removing;
+            // The engine's reply can arrive before the snapshot without the torrent.
+            await CaptureReady(Model, () => !Model.Contains(target));
         }
         finally
         {
             Model.PropertyChanged -= MembershipChanged;
         }
-        if (removedWhileOpen || closing != 1 || closes != 1 || Model.Contains(target) || Model.Torrents.Count != count - 1)
-            throw new InvalidOperationException("Removal changed membership before the modal closed, reopened, or did not remove its target.");
+        if (removedWhileOpen)
+            throw new InvalidOperationException("Removal changed membership before the modal closed.");
+        if (closing != 1 || closes != 1)
+            throw new InvalidOperationException($"Remove closed {closes} times and started closing {closing} times.");
+        if (Model.Torrents.Count != count - 1)
+            throw new InvalidOperationException($"Removal left {Model.Torrents.Count} of {count} torrents.");
         if (!Controls.VisualTree.Contains(Torrents, FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject))
             throw new InvalidOperationException("Removal did not leave focus on the torrent table.");
         outcomes.Add(new { journey = "removal lifecycle", initialFocus = focus.Name,

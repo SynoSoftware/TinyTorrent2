@@ -31,7 +31,7 @@ public sealed partial class MainWindow
             await CaptureLayout();
             ThemeButton.Focus(FocusState.Programmatic);
             Search.Text = query;
-            Search.Focus(FocusState.Keyboard);
+            FocusSearch();
             await CaptureLayout();
             await CaptureUi(name);
             var list = VisualTreeHelper
