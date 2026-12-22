@@ -88,11 +88,10 @@ function Get-Product([string] $Root, [string] $Part) {
     }
 }
 
-# Identifies a part's build inputs by the content of every file outside the
-# documentation and `$Excluded`, so a documentation edit, git add or commit
-# does not cost a build. Git ignores artifacts/ and 3rdParty/, which are not
-# inputs, and secrets/keys.json, which the app build reads.
-function Get-Source([string[]] $Excluded) {
+# Lists a part's build inputs: every file outside the documentation and
+# `$Excluded`. Git ignores artifacts/ and 3rdParty/, which are not inputs, and
+# secrets/keys.json, which the app build reads.
+function Get-Inputs([string[]] $Excluded) {
     $inputs = @('.', ':(exclude)docs', ':(exclude)*.md', ':(exclude)installer') + $Excluded
     $listed = @(git -C $repository ls-files --cached --others --exclude-standard -- @inputs)
     if ($LASTEXITCODE -ne 0 -or $listed.Count -eq 0) { throw 'Git could not describe the checkout.' }
@@ -103,8 +102,14 @@ function Get-Source([string[]] $Excluded) {
         if ($LASTEXITCODE -ne 0 -or $table.Count -eq 0) { throw 'Git could not describe lib/TableView.' }
         $listed += $table | ForEach-Object { "lib/TableView/$_" }
     }
-    $files = $listed + 'secrets/keys.json' |
+    $listed + 'secrets/keys.json' |
         Where-Object { Test-Path -LiteralPath (Join-Path $repository $_) -PathType Leaf } | Sort-Object -Unique
+}
+
+# Identifies a part's build inputs by their content, so a documentation edit,
+# git add or commit does not cost a build.
+function Get-Source([string[]] $Excluded) {
+    $files = @(Get-Inputs $Excluded)
     $blobs = @($files | git -C $repository hash-object --stdin-paths)
     if ($LASTEXITCODE -ne 0 -or $blobs.Count -ne $files.Count) { throw 'Git could not describe the checkout.' }
     $hash = [Security.Cryptography.IncrementalHash]::CreateHash('SHA256')
@@ -231,6 +236,18 @@ function Find-Free {
     }
 }
 
+# MSBuild compares file times, so it takes an output for current when a file was
+# saved after the compiler read it and before the output was written. A new
+# write time on every file saved since `$Read` makes the next build compile it.
+function Update-SavedInputs([datetime] $Read, [string[][]] $Excluded) {
+    $saved = @($Excluded | ForEach-Object { Get-Inputs $_ } | Sort-Object -Unique |
+        ForEach-Object { Get-Item -LiteralPath (Join-Path $repository $_) } |
+        Where-Object LastWriteTimeUtc -gt $Read)
+    if (-not $saved) { return }
+    foreach ($file in $saved) { $file.LastWriteTimeUtc = [DateTime]::UtcNow }
+    Write-Warning "Saved during this build, so the output may not contain them; the next build compiles them:`n$($saved.FullName -join "`n")"
+}
+
 function Invoke-MSBuild([string] $Project, [string[]] $Arguments, [string] $Log) {
     # Out-Host keeps MSBuild's lines out of the returned result.
     & $msbuild $Project @Arguments /nologo /nr:false /v:m /fl "/flp:logfile=$Log;verbosity=normal" | Out-Host
@@ -258,6 +275,7 @@ while (-not $lock) {
 }
 try {
     # Read after the lock, so a build that finished while this one waited counts.
+    $read = [DateTime]::UtcNow
     $sources = @{}
     foreach ($part in $parts.Keys) { $sources[$part] = Get-Source $parts[$part] }
     $engineSource = if ($parts.Contains('engine')) { $sources.engine } elseif ($parts.Contains('app')) { Get-Source $engineInputs }
@@ -306,6 +324,7 @@ try {
         $succeeded = Invoke-MSBuild (Join-Path $repository $step.project) $step.arguments $logs[-1]
         if (-not $succeeded) { break }
     }
+    Update-SavedInputs $read @($parts.Values)
     $build = [ordered]@{
         requested = $requested.ToString('o'); started = $started.ToString('o'); ended = [DateTime]::UtcNow.ToString('o')
         result = if ($succeeded) { 'succeeded' } else { 'failed' }

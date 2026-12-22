@@ -63,6 +63,9 @@ work:
 - It waits while another build runs, so builds never overlap.
 - It reuses an output that already matches the current build inputs, so a
   repeated request costs seconds.
+- It names each source file saved while it compiled, and gives the file a new
+  write time, so the next build compiles it. The output may not contain such a
+  file, so build again before a check that depends on it.
 - It builds into the first output folder that no running program uses,
   including an app DLL loaded by a benchmark host, so it never replaces a
   running app or a benchmark's assembly.
