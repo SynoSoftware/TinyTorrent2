@@ -1,4 +1,5 @@
 #include "Engine/State.h"
+#include <libtorrent/torrent_info.hpp>
 #include <libtorrent/write_resume_data.hpp>
 #include <algorithm>
 
@@ -22,6 +23,11 @@ void Engine::State::WriteResume(std::string const& id, lt::add_torrent_params pa
         params.created_by = found->second.creator;
         params.creation_date = found->second.created;
     }
+    // A list of pieces shorter than the torrent is where an unfinished check
+    // continues. Reading the file rounds it up to whole bytes, so it is cut
+    // down to them here; otherwise the check would skip up to 7 pieces.
+    if (params.ti && params.have_pieces.size() < params.ti->num_pieces())
+        params.have_pieces.resize(params.have_pieces.size() / 8 * 8);
     store.Write(ResumeFile(id), [params = std::move(params)]
     {
         auto bytes = lt::write_resume_data_buf(params);
@@ -140,7 +146,10 @@ void Engine::State::SaveCheckpoint(Torrent& torrent, lt::add_torrent_params para
         store.Run([handle, pieces]
         {
             auto current = handle.status(lt::torrent_handle::query_pieces);
-            if (Checks(current.state))
+            // The saved list of a running check ends where the check
+            // continues, so with only proven pieces the file carries the rest
+            // of the check and the mark has done its work.
+            if (current.state == lt::torrent_status::checking_resume_data)
                 return false;
             for (int index = 0; index < pieces.size(); ++index)
             {

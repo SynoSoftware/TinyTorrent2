@@ -1147,7 +1147,7 @@ void Engine::State::ApplyWaiting(Torrent& torrent)
         torrent.ApplyPriorities();
         Invalidate(torrent.torrentId);
     }
-    if (torrent.needsRecheck && torrent.checkReads == CheckReads::None)
+    if (torrent.needsRecheck && !torrent.CheckAwaitsResume() && torrent.checkReads == CheckReads::None)
     {
         Recheck(torrent);
         statusPending = true;

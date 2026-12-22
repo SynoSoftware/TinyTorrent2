@@ -269,7 +269,7 @@ std::vector<Engine::State::Task> Engine::State::Tasks() const
         tasks.push_back(std::move(task));
     for (auto const& [id, torrent] : torrents)
     {
-        if (torrent.needsRecheck && !torrent.checkTurn && !held.contains(id))
+        if (torrent.needsRecheck && !torrent.CheckAwaitsResume() && !torrent.checkTurn && !held.contains(id))
             tasks.push_back({Task::Check{id}});
     }
     // The give-backs of removed torrents' moves, before the deletions, which
@@ -573,7 +573,14 @@ void Engine::State::ContinueTasks(std::vector<Task> const& tasks)
         }
         else if (auto check = std::get_if<Task::Check>(&task.work))
         {
-            if (auto found = torrents.find(check->torrentId); found != torrents.end())
+            auto found = torrents.find(check->torrentId);
+            if (found == torrents.end())
+                continue;
+            // The turn keeps the check's place and its saved task until
+            // libtorrent reads files for it.
+            if (found->second.ContinuesCheck())
+                found->second.checkTurn = CheckTurn{++turns};
+            else
                 found->second.needsRecheck = true;
         }
         else if (auto returned = std::get_if<Task::Return>(&task.work))
@@ -590,6 +597,8 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
     // start again once the downloads finish.
     std::vector<std::string> unplanned;
     std::vector<std::string> stopped;
+    // The stopped checks that have no position to continue from.
+    std::vector<std::string> unread;
     // Moves whose files go back from now on, also after an end that cuts
     // the give-back off.
     std::vector<std::string> returning;
@@ -628,8 +637,12 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
         }
         else if (auto check = std::get_if<Task::Check>(&task.work))
         {
-            if (torrents.contains(check->torrentId))
-                stopped.push_back(check->torrentId);
+            auto found = torrents.find(check->torrentId);
+            if (found == torrents.end())
+                continue;
+            stopped.push_back(check->torrentId);
+            if (!found->second.ContinuesCheck())
+                unread.push_back(check->torrentId);
         }
         else if (std::holds_alternative<Task::Deletion>(task.work))
             log.Write("delete", "", "abandoned");
@@ -639,22 +652,23 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
     ids.insert(ids.end(), returning.begin(), returning.end());
     ids.insert(ids.end(), staged.begin(), staged.end());
     // A check that was abandoned stays pending: the torrent checks its files
-    // once the person starts it. AbandonMove saves that a give-back's torrent
-    // checks its files before the give-back changes one.
-    CommitFacts(ids, [unplanned, stopped, returning, staged](std::string const& id, Facts& facts)
+    // once the person starts it. A check with a position needs no mark,
+    // because the resume file holds the position, and the mark would discard
+    // it. AbandonMove saves that a give-back's torrent checks its files before
+    // the give-back changes one.
+    CommitFacts(ids, [unplanned, stopped, unread, returning, staged](std::string const& id, Facts& facts)
     {
         if (Contains(staged, id))
             facts.marker.reset();
         if (Contains(unplanned, id))
             facts.finalFolder.clear();
         if (Contains(stopped, id))
-        {
             facts.intent = Intent::Paused;
+        if (Contains(unread, id))
             facts.verifyFiles = true;
-        }
         if (Contains(returning, id) && facts.marker)
             facts.marker->stage = MoveStage::Returning;
-    }, [this, ids, tasks, abandoned, done](Outcome outcome, auto const&)
+    }, [this, ids, tasks, unread, abandoned, done](Outcome outcome, auto const&)
     {
         // The asked work holds its torrents until the answer is saved, so
         // nothing abandoned starts before. A failed save asks again.
@@ -668,6 +682,11 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
         {
             if (auto found = torrents.find(id); found != torrents.end())
                 found->second.unfinished.reset();
+        }
+        for (auto const& id : unread)
+        {
+            if (auto found = torrents.find(id); found != torrents.end())
+                found->second.needsRecheck = true;
         }
         // A Move that the person started meanwhile replaces the give-back.
         for (auto const& id : abandoned)

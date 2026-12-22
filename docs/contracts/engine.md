@@ -206,7 +206,9 @@ clears libtorrent's dirty flags, so requesting it again cannot replace retaining
 that result. The torrent stays checkpointing until these writes have settled.
 A checkpoint clears the saved check of a move or a rename only after that
 check has started: while it waits for its turn or a reload, libtorrent still
-counts every piece, which proves nothing.
+counts every piece, which proves nothing. Once the check runs, the resume file
+lists only the pieces it proved and ends where it continues, so the file
+carries the rest of the check.
 When a checkpoint can clear post-move verification, it also owns the worker
 observation and the marker commit. A queued successor takes over before that
 decision. If one arrives during a successful marker commit, keep the proved

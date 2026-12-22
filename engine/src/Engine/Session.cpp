@@ -24,15 +24,6 @@ constexpr std::pair<std::string_view, PauseReason> pauseReasons[] = {
     {"adapter", PauseReason::Adapter},
     {"connection_test", PauseReason::ConnectionTest}};
 
-// The share of pieces the resume data saved as had, which a row shows until
-// libtorrent has checked them.
-std::optional<float> SavedProgress(lt::add_torrent_params const& params)
-{
-    if (!params.ti || params.ti->num_pieces() == 0 || params.have_pieces.empty())
-        return std::nullopt;
-    return float(params.have_pieces.count()) / float(params.ti->num_pieces());
-}
-
 // Torrent::Hashes lists the torrent's own hashes first, so the first saved
 // hash of each version is its own.
 lt::info_hash_t SavedHashes(std::vector<std::string> const& hashes)
@@ -204,6 +195,11 @@ void Engine::State::Start(Document const& saved, Resumes& resumes, std::map<std:
         if (found != resumes.end())
         {
             params = std::move(found->second);
+            // Version 0.9.9.4 and earlier saved the list of an unfinished
+            // check without WriteResume's cut, so its last 8 pieces can hold
+            // some that the check never read.
+            if (params.ti && params.have_pieces.size() < params.ti->num_pieces())
+                params.have_pieces.resize(std::max(params.have_pieces.size() - 8, 0));
             bool here = SameFolder(params.save_path, facts.savePath);
             if (facts.verifyFiles || !here)
             {
@@ -293,7 +289,7 @@ void Engine::State::Restore(std::string const& id, Facts facts, lt::add_torrent_
     torrent.status.name = params.ti ? params.ti->name() : params.name;
     torrent.status.info_hashes = params.ti ? params.ti->info_hashes() : params.info_hashes;
     torrent.status.has_metadata = bool(params.ti);
-    torrent.savedProgress = SavedProgress(params);
+    torrent.savedProgress = SavedProgress::Of(params);
     torrent.unsaved = false;
     torrent.WaitForAdd(std::move(params));
     // Asks for the folder's lookup, which Start sends with the others.
@@ -828,7 +824,7 @@ Torrent& Engine::State::Install(std::string const& id, lt::torrent_handle handle
     torrent.status.all_time_upload = params.total_uploaded;
     torrent.namePhase = NamePhase::Pending;
     torrent.savedUploaded = params.total_uploaded;
-    torrent.savedProgress = SavedProgress(params);
+    torrent.savedProgress = SavedProgress::Of(params);
     torrent.filesPending = true;
     handles.emplace(handle, &torrent);
     statusPending = true;
@@ -1014,7 +1010,8 @@ void Engine::State::SampleChecks(std::chrono::steady_clock::duration elapsed)
     // its bytes checked. A check counts from its second sample, so a torrent
     // that starts checking does not add the bytes it checked before. A paused
     // torrent keeps the checking state but checks nothing: it is stopped,
-    // waits for its drive, or every transfer is paused.
+    // waits for its drive, or every transfer is paused. A check that continues
+    // after a start reports 0 until it has read a piece, so 0 is no sample.
     std::optional<double> rate;
     auto seconds = std::chrono::duration<double>(elapsed).count();
     bool sessionPaused = Paused().has_value();
@@ -1028,7 +1025,7 @@ void Engine::State::SampleChecks(std::chrono::steady_clock::duration elapsed)
         }
         auto checked = static_cast<std::uint64_t>(torrent.status.total) *
             static_cast<std::uint64_t>(torrent.status.progress_ppm) / 1'000'000;
-        auto previous = std::exchange(torrent.checked, checked);
+        auto previous = std::exchange(torrent.checked, checked ? std::optional(checked) : std::nullopt);
         auto bytes = previous && checked > *previous ? checked - *previous : 0;
         rate = rate.value_or(0) + double(bytes) / seconds;
     }

@@ -172,8 +172,11 @@ void Engine::State::AssignDrives()
         // reads its resume data.
         bool checking = Checks(torrent.status.state);
         bool stopped = torrent.facts.intent == Intent::Paused;
-        // libtorrent stops a check whose file fails with a torrent error.
-        bool failed = torrent.control.Cause() || bool(torrent.status.errc);
+        // libtorrent stops a check whose file fails with a torrent error, and
+        // runs none for a torrent that it refused or that has a conflict. A
+        // turn kept there would hold the drive from every other job.
+        bool failed = torrent.control.Cause() || bool(torrent.status.errc) || !torrent.conflict.empty() ||
+            (torrent.waiting && torrent.waiting->refusal);
         if (torrent.checkTurn && (stopped || !checking || failed || torrent.PathWork()))
         {
             bool waited = torrent.CheckWaits();

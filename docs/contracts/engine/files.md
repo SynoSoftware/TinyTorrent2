@@ -466,7 +466,9 @@ A completed move requires verification after restart until a safe
 destination checkpoint has committed. Restoring discards old piece claims and
 seed mode when that verification is pending or the checkpoint names an older
 path. Clear this requirement only after the saved destination checkpoint claims
-no pieces that the current checked torrent lacks, and checking has ended. This
+no pieces that the current torrent has not proved. A check that still runs
+saves only the pieces it proved, so its checkpoint clears the requirement and
+the next start continues the check instead of starting it again. This
 also covers Use the files there in the same folder: matching names and sizes do
 not establish that the bytes match the torrent.
 
@@ -549,9 +551,16 @@ Continue runs the work in the saved order:
   unfinished copy byte for byte, as [moves](#removal-and-moves) describe. A
   moved torrent is verified at its new folder, because its files were in two
   folders.
-- A check runs again from the start as a Verify, because a check that
-  stopped keeps no position. Checks take their turns as they start, after the
-  continued moves.
+- A check continues where it stopped, because reading a large torrent again
+  takes hours. The resume file is the only record of its position: it lists
+  the pieces up to the first one that the check has not read. A crash loses
+  the part since the last checkpoint. A Verify that had not started, or that
+  crashed before its first checkpoint, runs from the start, because the resume
+  file then holds the older claims that a Verify must not trust. While the
+  check waits, its row shows the position. Checks take their turns in their
+  saved order. A torrent that has a conflict or that libtorrent refused takes
+  no turn, because its check cannot run and would hold the drive from every
+  other job; the check continues once the torrent can run.
 - A deletion deletes the files that remain. The old files of a moved torrent
   are deleted the same way.
 
@@ -582,7 +591,10 @@ Abandon drops the work:
   it does not start again when the download finishes. The asked work holds
   the torrent until that change is saved.
 - A check leaves its torrent paused with its check pending: the torrent
-  checks its files once the person resumes it.
+  checks its files once the person resumes it, and a check that had read part
+  of them continues there. A check that had read nothing does not start before
+  that, because its start forgets every piece, and a complete torrent would
+  show no progress although the person only declined its check.
 - A deletion leaves its remaining files on disk.
 - A move cut after its new folder was saved, while its old files were deleted,
   is complete at its destination. Abandon leaves the old files there, and

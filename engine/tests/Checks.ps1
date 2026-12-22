@@ -1,10 +1,10 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Frames', 'Summaries', 'Targets', 'Facts', 'Restore', 'Exit', 'Conflict', 'FailedCommit', 'CheckpointRetry', 'Restart', 'DiskError', 'PreviewGuard', 'RemoveKeepFiles', 'QueueOrder', 'SelectedTransfer', 'MagnetDownload', 'SettingsPolicy', 'CommittedFiles', 'FilesSafety', 'FileNames', 'Pause', 'History', 'Accounting', 'WaitingMove', 'RemoveDuringMove', 'MoveAndVerify', 'MoveExisting', 'MoveRecovery', 'DriveTurns', 'UnfinishedTasks', 'StorageStop', 'StoppedLocation', 'AbsentLink', 'LinkedNotice', 'KilledCheck', 'StoppedHeld', 'MagnetAbsent', 'FileWindow', 'MissingFiles', 'SkippedShort')]
+    [ValidateSet('Frames', 'Summaries', 'Targets', 'Facts', 'Restore', 'Exit', 'Conflict', 'FailedCommit', 'CheckpointRetry', 'Restart', 'DiskError', 'PreviewGuard', 'RemoveKeepFiles', 'QueueOrder', 'SelectedTransfer', 'MagnetDownload', 'SettingsPolicy', 'CommittedFiles', 'FilesSafety', 'FileNames', 'Pause', 'History', 'Accounting', 'WaitingMove', 'RemoveDuringMove', 'MoveAndVerify', 'MoveExisting', 'MoveRecovery', 'DriveTurns', 'UnfinishedTasks', 'StorageStop', 'StoppedLocation', 'AbsentLink', 'LinkedNotice', 'KilledCheck', 'ContinuedCheck', 'StoppedHeld', 'MagnetAbsent', 'FileWindow', 'MissingFiles', 'SkippedShort')]
     [string] $Check,
     # Every check but Conflict, FilesSafety, WaitingMove, RemoveDuringMove, MoveAndVerify,
     # MoveExisting, MoveRecovery, DriveTurns, UnfinishedTasks, StorageStop, StoppedLocation,
-    # AbsentLink, LinkedNotice, KilledCheck, FileWindow, SelectedTransfer, MissingFiles and SkippedShort,
+    # AbsentLink, LinkedNotice, KilledCheck, ContinuedCheck, FileWindow, SelectedTransfer, MissingFiles and SkippedShort,
     # which make their own torrents.
     [string] $TorrentFile,
     [string] $EnginePath,
@@ -31,7 +31,7 @@ $transferChecks = 'MagnetDownload', 'SelectedTransfer', 'DiskError', 'PreviewGua
 # These checks each guard one defect that was already fixed, so a run of every
 # check skips them; the owner asks for them when that code changes.
 $optInChecks = 'WaitingMove', 'RemoveDuringMove'
-if (-not $TorrentFile -and $Check -notin 'Conflict', 'FilesSafety', 'WaitingMove', 'RemoveDuringMove', 'MoveAndVerify', 'MoveExisting', 'MoveRecovery', 'DriveTurns', 'UnfinishedTasks', 'StorageStop', 'StoppedLocation', 'AbsentLink', 'LinkedNotice', 'KilledCheck', 'FileWindow', 'SelectedTransfer', 'MissingFiles', 'SkippedShort') {
+if (-not $TorrentFile -and $Check -notin 'Conflict', 'FilesSafety', 'WaitingMove', 'RemoveDuringMove', 'MoveAndVerify', 'MoveExisting', 'MoveRecovery', 'DriveTurns', 'UnfinishedTasks', 'StorageStop', 'StoppedLocation', 'AbsentLink', 'LinkedNotice', 'KilledCheck', 'ContinuedCheck', 'FileWindow', 'SelectedTransfer', 'MissingFiles', 'SkippedShort') {
     throw "$Check needs -TorrentFile."
 }
 if ($Check -in $transferChecks -and -not $Transfer) {
@@ -1784,12 +1784,13 @@ try {
             }
             # A moved torrent's check starts once its file names are read, so
             # the row can show it finished before the check runs. The saved
-            # record asks for the check until a checkpoint after it, so the
-            # next case starts without a check that it did not start.
+            # record asks for the check until a checkpoint after its start, so
+            # the next case starts without a check that it did not start.
             function Wait-Verified([string] $id, [string] $label) {
                 $until = [DateTime]::UtcNow.AddSeconds(300)
                 while ((Saved-Marker $id).torrent.verify_files -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
                 Assert (-not (Saved-Marker $id).torrent.verify_files) "$label`: the moved files were not verified"
+                $null = Wait-Row $id { param($row) $row.status -notin 'checking', 'waiting_check' } "$label`: the check of the moved files"
             }
             function Stop-Timed([string] $label) {
                 $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -3264,6 +3265,32 @@ try {
             Assert ($null -eq $snapshot.unfinished_tasks) 'The engine asked about the check although the setting says continue'
             $null = Wait-Torrent $id { param($row) $row.complete -and $row.progress -eq 1 -and -not $row.error -and
                 $row.status -notin 'checking', 'waiting_check' } 300 'The check that the kill interrupted did not finish after the restart'
+        }
+        'ContinuedCheck' {
+            # A check that Exit stops continues at its position at the next
+            # start. The torrent has no peers, so a piece that the continued
+            # check skipped would keep it below 100%.
+            $reply = Send-Command @{ command = 'settings'; changes = @{ unfinished_tasks = 'continue' } }
+            Assert $reply.ok 'The unfinished-task setting was refused'
+            $id = New-Zeros 'continued' 8GB
+            $null = Wait-Checked $id
+            $reply = Send-Command @{ command = 'verify'; torrent_ids = @($id) }
+            Assert $reply.ok 'Verify was refused'
+            $row = Wait-Torrent $id { param($row) $row.status -eq 'checking' -and $row.progress -gt 0.3 } 60 'The check did not reach its middle'
+            Assert ($row.progress -lt 0.9) "The check was too fast to stop: $($row.progress)"
+            Stop-Engine
+            # Every piece of zeros is good, so their count is the position.
+            $position = (Saved-Pieces $id) / (8GB / 4MB)
+            Assert ($position -ge $row.progress - 0.02 -and $position -lt 1) "Exit at $($row.progress) saved the position $position"
+            # A double, because Math.Min of an integer 1 rounds the progress.
+            $script:lowest = 1.0
+            $null = Start-Engine
+            $null = Wait-Torrent $id { param($row)
+                if ($row.status -in 'checking', 'waiting_check') { $script:lowest = [Math]::Min($script:lowest, $row.progress) }
+                $row.complete -and $row.progress -eq 1 -and -not $row.error -and
+                    $row.status -notin 'checking', 'waiting_check' } 120 'The continued check did not finish'
+            # A start reads the last 8 of the 2048 pieces again.
+            Assert ($script:lowest -ge $position - 0.005) "The check that stopped at $position continued at $($script:lowest)"
         }
         'StoppedHeld' {
             # A torrent that storage recovery stopped stays paused in

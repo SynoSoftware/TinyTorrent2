@@ -262,6 +262,17 @@ struct FileProgress
     bool operator==(FileProgress const&) const = default;
 };
 
+// What a resume file says of the torrent's pieces: the share it has, and the
+// progress. An unfinished check's progress is the share of the pieces that it
+// has read, as libtorrent reports it.
+struct SavedProgress
+{
+    float had = 0;
+    float progress = 0;
+
+    static std::optional<SavedProgress> Of(lt::add_torrent_params const& params);
+};
+
 // A check's place among the jobs that use drives, and its progress while the
 // drive pass lets it run. A check that does not run waits for its drive.
 struct CheckTurn
@@ -673,10 +684,10 @@ struct Torrent
     bool unsaved = true;
     std::chrono::steady_clock::time_point retryAt{};
     std::int64_t savedUploaded = 0;
-    // The resume file's share of pieces, derived for the row: libtorrent
-    // reports no progress until it has checked that file, which waits while
-    // the drive or share does not answer.
-    std::optional<float> savedProgress;
+    // Shown in the row: libtorrent reports no progress until it has checked
+    // the resume file, which waits while the drive or share does not answer,
+    // and a check that continues reports none until it has read its next piece.
+    std::optional<SavedProgress> savedProgress;
     std::optional<Problem> checkpointError;
     std::optional<Problem> hashError;
     std::string conflict;
@@ -854,6 +865,14 @@ struct Torrent
     bool IsHeld(bool hasMetadata) const;
     // The engine holds its check, because another job uses its drive.
     bool CheckWaits() const;
+    // libtorrent runs its check, or continues it after the add from the end of
+    // a list of pieces that is shorter than the torrent. A list as long as the
+    // torrent holds older claims, which a Verify must not trust.
+    bool ContinuesCheck() const;
+    // Its check starts once the person resumes the torrent. The start forgets
+    // every piece, and libtorrent reads no file of a paused torrent. The saved
+    // mark `verifyFiles` keeps the check meanwhile, so it is no task.
+    bool CheckAwaitsResume() const;
     // Its current file names are read, or it has no metadata to name files.
     bool NamesKnown() const;
     // It is not in libtorrent yet and RestorePending adds it by itself, as at

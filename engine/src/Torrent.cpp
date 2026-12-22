@@ -871,6 +871,20 @@ bool Torrent::CheckWaits() const
     return checkTurn && !checkTurn->running;
 }
 
+bool Torrent::ContinuesCheck() const
+{
+    auto const* claimed = waiting ? &waiting->params.have_pieces : kept ? &*kept : nullptr;
+    if (!claimed)
+        return status.state == lt::torrent_status::checking_files;
+    auto metadata = Metadata();
+    return metadata && !claimed->empty() && claimed->size() < metadata->num_pieces();
+}
+
+bool Torrent::CheckAwaitsResume() const
+{
+    return needsRecheck && facts.verifyFiles && facts.intent == Intent::Paused;
+}
+
 bool Torrent::NamesKnown() const
 {
     return namePhase != NamePhase::Recovering && (waiting || !handle.torrent_file() || names);
@@ -963,7 +977,7 @@ Status Torrent::ClassifyTransfer(bool sessionPaused) const
         // libtorrent reports nothing finished until it has checked the resume
         // file, so the saved pieces answer meanwhile; otherwise every stopped
         // torrent would show Paused for a moment at each start.
-        bool finished = Done() || (savedProgress && *savedProgress >= 1.0f);
+        bool finished = Done() || (savedProgress && savedProgress->had >= 1.0f);
         return finished ? Status::Stopped : Status::Paused;
     }
     if (sessionPaused)
@@ -1014,8 +1028,22 @@ void Torrent::Update(lt::torrent_status latest, lt::time_point at)
     completion.Sampled(status, latest);
     status = std::move(latest);
     statusAt = at;
-    if (status.state != lt::torrent_status::checking_resume_data)
+    // A check that continues reports 0 until it has read a piece, and already
+    // has the pieces it proved before.
+    bool continues = status.state == lt::torrent_status::checking_files && status.progress_ppm == 0 &&
+        status.num_pieces > 0;
+    if (status.state != lt::torrent_status::checking_resume_data && !continues)
         savedProgress.reset();
+}
+
+std::optional<SavedProgress> SavedProgress::Of(lt::add_torrent_params const& params)
+{
+    if (!params.ti || params.ti->num_pieces() == 0 || params.have_pieces.empty())
+        return std::nullopt;
+    auto total = float(params.ti->num_pieces());
+    auto had = float(params.have_pieces.count()) / total;
+    bool unfinished = params.have_pieces.size() < params.ti->num_pieces();
+    return SavedProgress{had, unfinished ? float(params.have_pieces.size()) / total : had};
 }
 
 FileProgress FileProgress::Of(lt::torrent_status const& status)
@@ -1697,7 +1725,7 @@ Json Torrent::Row(Status shown, int queue, std::optional<double> moveProgress, D
 {
     auto problem = Diagnose();
     auto complete = completion.IsReached(Done());
-    auto saved = status.state == lt::torrent_status::checking_resume_data ? savedProgress : std::nullopt;
+    auto const& saved = savedProgress;
     auto hashes = Hashes();
     auto const& asked = facts.Asked();
     auto metadata = waiting ? waiting->params.ti : names ? names->metadata : nullptr;
@@ -1713,8 +1741,8 @@ Json Torrent::Row(Status shown, int queue, std::optional<double> moveProgress, D
         {"sequential", facts.sequential}, {"first_last", facts.firstLast},
         {"download_limit", facts.downloadLimit}, {"upload_limit", facts.uploadLimit},
         {"added", facts.added}, {"name", Name(hashes)}, {"size", status.total_wanted},
-        {"completed", saved ? std::int64_t(double(*saved) * double(status.total_wanted)) : status.total_wanted_done},
-        {"progress", moveProgress.value_or(saved.value_or(status.progress))}, {"status", ToString(shown)},
+        {"completed", saved ? std::int64_t(double(saved->had) * double(status.total_wanted)) : status.total_wanted_done},
+        {"progress", moveProgress.value_or(saved ? saved->progress : status.progress)}, {"status", ToString(shown)},
         {"waiting_drive", wait.drive}, {"waiting_torrent_id", wait.holderId},
         {"waiting_files", wait.files}, {"waiting_answer", wait.answer},
         {"download_rate", status.download_payload_rate}, {"upload_rate", status.upload_payload_rate},
