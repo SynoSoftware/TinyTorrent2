@@ -65,6 +65,12 @@ spelling for messages; comparison does not rewrite the person's path.
 A successful complete scan forgets sources no longer in that scope; placing a
 source back or selecting a different folder permits admission again. Failed or
 incomplete scans retain the records.
+One scan adds all its ready files, one after another in path order, so many
+files copied in together do not each wait for a scan of their own. A file is
+ready when a scan finds it unchanged for 5 seconds. Once the scan is 5 seconds
+old, no further addition starts and the next scan finds the files that are left,
+because the folder can have changed since. The first ready file is added however
+old the scan is, so a share that is slow to list still makes progress.
 **Owner ruling:** the watched folder is scanned without its subfolders. A
 person can choose a folder as large as `C:\`, and a walk of its subfolders
 would take minutes on every scan, repeat while watching is on, and hold up the

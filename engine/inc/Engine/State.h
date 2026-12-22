@@ -15,6 +15,7 @@
 #include <libtorrent/session.hpp>
 #include <chrono>
 #include <atomic>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <list>
@@ -590,6 +591,14 @@ public:
         bool reported = false;
     };
     std::map<std::string, WatchedFile, PathLess> watchedFiles;
+    // The files that the scan started at watchAt found ready, in path order,
+    // each until its addition starts. One addition runs at a time.
+    struct WatchScan
+    {
+        std::string folder;
+        std::deque<Addition::Watch> files;
+    };
+    WatchScan watchScan;
     std::chrono::steady_clock::time_point watchAt{};
     WatchPhase watchPhase = WatchPhase::Idle;
     bool watchFailed = false;
@@ -1263,6 +1272,15 @@ public:
     void AddSource(std::string source, std::function<void(Outcome, Added)> completion,
         std::optional<std::string> watchStamp = std::nullopt);
     void WatchFolder();
+    // Whether the engine still watches `folder`. What a scan found applies
+    // only to the watch that produced it.
+    bool Watches(std::string const& folder) const;
+    // Adds the next file that the last scan found ready, once the addition
+    // before it has ended. Part of the maintenance pass, so that the file work
+    // that waits for an addition on its root can start between two of them.
+    void ContinueWatching();
+    // Starts the addition of the first ready file.
+    void AddWatched();
     void RecordWatch(std::string source, std::string stamp, std::function<void(Outcome)> completion);
     static void Guard(lt::add_torrent_params& params);
     static std::optional<std::vector<lt::download_priority_t>> Priorities(

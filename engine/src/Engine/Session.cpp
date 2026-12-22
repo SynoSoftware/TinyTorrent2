@@ -1085,6 +1085,7 @@ void Engine::State::Maintain()
         RecordTasks();
         RequestStatus(false);
     }
+    ContinueWatching();
     if (now - checkpointAt >= checkpointInterval)
     {
         checkpointAt = now;
