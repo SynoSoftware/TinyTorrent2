@@ -145,10 +145,26 @@ public sealed class Notifications
             var reason = message.GetProperty("detail").GetString() ?? string.Empty;
             // For the stopped condition the engine describes one torrent; for
             // several it sends only the code they share, empty when their
-            // problems differ. The missing condition names one torrent and
-            // counts several, as the stopped one does.
+            // problems differ.
             if (key == "missing")
-                _owner.ObserveMissing(resolved ? null : new MainViewModel.MissingCondition(count, name));
+                _owner.ObserveMissing(
+                    resolved
+                        ? null
+                        : new MainViewModel.MissingCondition(
+                            name,
+                            message
+                                .GetProperty("questions")
+                                .EnumerateArray()
+                                .ToDictionary(
+                                    asked => asked.GetProperty("torrent_id").GetString()!,
+                                    asked => new Torrents.Question(
+                                        asked.GetProperty("question").GetUInt64(),
+                                        asked.GetProperty("files").GetInt32(),
+                                        asked.GetProperty("size").GetInt64()
+                                    )
+                                )
+                        )
+                );
             else if (key != "stopped")
                 _owner.ObserveLocation(
                     key,

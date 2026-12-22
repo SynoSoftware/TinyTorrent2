@@ -37,6 +37,8 @@ private:
     LRESULT Handle(UINT message, WPARAM first, LPARAM second);
     // Retries every torrent that waits for the person's Retry.
     void RetryAll();
+    // Saves that the person closed the notice of these missing files.
+    void PostponeMissing(std::vector<Toast::Question> questions);
     void OnTimer();
     void Dispatch(std::shared_ptr<Pipe::Connection> client, Json request, Reply reply);
     void Receive(std::shared_ptr<Pipe::Connection> const& client, Json const& request, Reply const& reply);

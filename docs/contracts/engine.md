@@ -604,7 +604,9 @@ file. Checking such a file in Files is Redownload for that file. The started
 torrents whose question waits for the person once a search settled it form one
 condition, which waits two minutes as every condition does; a later search of
 the same question, as a look asks for, and an answer for some of its files
-keep the notice, and a paused torrent counts when it resumes. The window's
+keep the notice, and a paused torrent counts when it resumes. A person who
+closes the notice postpones the questions it counts: each keeps that mark in
+the saved facts and leaves the condition until more files join it. The window's
 look request runs a look and a search for its torrents, and its reply names
 the folder each one's files moved to. A payload that moved on its drive is
 named as soon as its files' IDs find it, because Open waits only briefly and

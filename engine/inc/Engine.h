@@ -98,6 +98,18 @@ struct Toast
         ProblemChange change;
     };
 
+    // One torrent's question that the missing condition counts, with what
+    // Redownload fetches. The person's answer sends the number back.
+    struct Question
+    {
+        std::string torrentId;
+        std::uint64_t number;
+        std::size_t files;
+        std::int64_t size;
+
+        bool operator==(Question const&) const = default;
+    };
+
     static constexpr std::size_t limit = 32;
     ToastKind kind;
     std::string name;
@@ -113,6 +125,7 @@ struct Toast
     // Absent for an event; present for an engine-owned storage condition.
     std::optional<Condition> condition;
     std::optional<MoveRecovery> recovery;
+    std::vector<Question> questions;
 };
 
 // The completion or failure of an operation. A failure has its error code
@@ -185,6 +198,9 @@ public:
     void TurnOff(std::vector<Setting> const& switches, std::function<void(Outcome)> completion);
     // Retries every torrent that waits for the person's Retry.
     void RetryAll(std::function<void(Outcome)> completion);
+    // Leaves these questions out of the missing condition until more files join
+    // them, also after a restart.
+    void PostponeMissing(std::vector<Toast::Question> const& questions, std::function<void(Outcome)> completion);
     // Saves the missing programs that torrent handlers start, once reported.
     void RecordPrograms(std::vector<std::string> programs, std::function<void(Outcome)> completion);
     // Adds a source to the default destination with the default file choices.

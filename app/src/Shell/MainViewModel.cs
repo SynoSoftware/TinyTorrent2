@@ -359,6 +359,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private ICommand RetryFeatures { get; }
     private ICommand RetryAll { get; }
     private ICommand ReviewStarted { get; }
+    private ICommand RedownloadMissing { get; }
+    private ICommand SkipMissing { get; }
     private ICommand ShowErrors { get; }
     private ICommand DeleteDatabase { get; }
     private ICommand RepairDatabase { get; }
@@ -555,6 +557,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             },
             () => CanEdit
         );
+        RedownloadMissing = new RelayCommand(
+            () => AnswerMissing(MissingAnswer.Redownload),
+            () => CanEdit
+        );
+        SkipMissing = new RelayCommand(() => AnswerMissing(MissingAnswer.Skip), () => CanEdit);
         ReviewMissing = MissingCommand(() => _selected);
         SwitchSequential = new RelayCommand(
             () => SetPieceOrder(PieceOrder.Sequential, Sequential != true),
@@ -747,6 +754,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             AddMagnet,
             RetryAll,
             ReviewStarted,
+            RedownloadMissing,
+            SkipMissing,
             SwitchFilters,
             SwitchToolbar,
             PauseAll,

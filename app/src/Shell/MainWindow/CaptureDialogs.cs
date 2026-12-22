@@ -119,7 +119,12 @@ public sealed partial class MainWindow
                 await CaptureReady(torrent, () => torrent.State == TorrentState.FilesMissing);
             // The engine reports the condition after two minutes, so the
             // capture gives the bar its condition directly.
-            Model.ObserveMissing(new MainViewModel.MissingCondition(asked.Length, asked[0].Name));
+            Model.ObserveMissing(
+                new MainViewModel.MissingCondition(
+                    asked[0].Name,
+                    asked.ToDictionary(torrent => torrent.TorrentId, torrent => torrent.Question!)
+                )
+            );
             await SelectTorrent(new Syno.TableView.Selection([asked[0]], asked[0]));
             Model.OpenInspector();
             Model.Inspector.Select(InspectorSection.General);

@@ -103,25 +103,36 @@ public sealed class MissingDraft : FileDraft
 
     private async Task<bool> Answer(MissingAnswer answer)
     {
+        await Answer(
+            Checked.ToDictionary(shown => shown.Torrent.TorrentId, shown => shown.Question),
+            answer
+        );
+        return true;
+    }
+
+    // Answers each torrent's question as it was shown, in the dialog or in the
+    // message bar.
+    internal async Task Answer(
+        IReadOnlyDictionary<string, Question> questions,
+        MissingAnswer answer
+    )
+    {
         var word = answer.ToString().ToLowerInvariant();
         await Client.Send(
             "answer_missing",
-            new
-            {
-                torrents = Checked
-                    .Select(shown => new
-                    {
-                        torrent_id = shown.Torrent.TorrentId,
-                        question = shown.Question.Number,
-                    })
-                    .ToArray(),
-                answer = word,
-            },
+            new { torrents = Listed(questions), answer = word },
             Requester.Person
         );
         Owner.Notifications.AnnounceAccepted("missing", word);
-        return true;
     }
+
+    // The engine keeps the message bar closed for these questions, also after
+    // a restart, until more files of a torrent go missing.
+    internal Task Postpone(IReadOnlyDictionary<string, Question> questions) =>
+        Client.Send("postpone_missing", new { torrents = Listed(questions) }, Requester.Person);
+
+    private static object[] Listed(IReadOnlyDictionary<string, Question> questions) =>
+        [.. questions.Select(asked => new { torrent_id = asked.Key, question = asked.Value.Number })];
 
     internal bool Contains(Torrent torrent) => Owner.Contains(torrent);
 

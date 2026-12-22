@@ -72,7 +72,12 @@ window:
   person once the search for the files ended, share one notice under Notify
   about problems: it names one torrent or counts several, and its Review button
   opens the window, whose message bar asks. It appears after two minutes, as
-  the storage notices do, and ends without a toast when the questions end.
+  the storage notices do, and ends when the questions end. Dismiss, the close
+  button and Escape end it for good, as Close does in the
+  [message bar](../ui/feedback.md#message-bar): neither the popup nor the bar
+  returns for these files, also after a restart, until more files of a torrent
+  go missing, because the person already chose to decide later. A popup whose
+  time ends was perhaps not seen, so it does not count as closed.
 - **Moved files found.** A torrent that follows its payload to a folder on
   another drive, which the engine chose by itself through gozler, gets one
   notice under Notify about problems that names the torrent and the folder,

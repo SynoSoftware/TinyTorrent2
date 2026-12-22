@@ -408,6 +408,18 @@ void Engine::RetryAll(std::function<void(Outcome)> completion)
     }
     state_->Retry(ids, std::move(completion));
 }
+void Engine::PostponeMissing(std::vector<Toast::Question> const& questions, std::function<void(Outcome)> completion)
+{
+    if (auto refusal = state_->Refusal())
+    {
+        completion({*refusal});
+        return;
+    }
+    std::map<std::string, std::uint64_t> shown;
+    for (auto const& question : questions)
+        shown.emplace(question.torrentId, question.number);
+    state_->PostponeMissing(std::move(shown), std::move(completion));
+}
 void Engine::RecordPrograms(std::vector<std::string> programs, std::function<void(Outcome)> completion)
 {
     if (auto refusal = state_->Refusal())

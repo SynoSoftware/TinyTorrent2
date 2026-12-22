@@ -33,6 +33,8 @@ public:
         std::function<void(MoveRecovery recovery)> recoverMove;
         // Continues every torrent that waits for the person's Retry.
         std::function<void()> retryAll;
+        // Keeps the notice of these missing files closed until more go missing.
+        std::function<void(std::vector<Toast::Question> questions)> postponeMissing;
         // Opens the window at a card on the General page of Settings.
         std::function<void(std::string card)> openSettings;
         // The folder that holds a torrent's files; empty when it has none.

@@ -645,7 +645,7 @@ void Popup::Show(Content toast)
     {
         DestroyWindow(menu_);
     }
-    toast.actions.push_back(Dismiss());
+    toast.actions.push_back(Dismiss(toast.dismissed));
     content_ = std::move(toast);
     Present();
     if (!window_)
@@ -674,8 +674,9 @@ void Popup::Update(Content const& toast)
     // A new count can change what the toast and its buttons do, such as Show
     // torrent for one torrent and Retry all for several.
     content_.select = toast.select;
+    content_.dismissed = toast.dismissed;
     auto previous = std::exchange(content_.actions, toast.actions);
-    content_.actions.push_back(Dismiss());
+    content_.actions.push_back(Dismiss(toast.dismissed));
     Refresh();
     Settle(previous);
     InvalidateRect(window_, nullptr, FALSE);
@@ -717,11 +718,22 @@ void Popup::Settle(std::vector<Action> const& previous)
     }
 }
 
-// Dismiss only closes the toast, which Invoke does before running it.
-Popup::Action Popup::Dismiss() const
+// Invoke closes the toast before it runs the action.
+Popup::Action Popup::Dismiss(std::function<void()> dismissed) const
 {
-    return {.glyph = dismissGlyph, .label = strings_.Text("notification", "dismiss"), .run = [] {},
-        .automationId = L"Dismiss"};
+    return {.glyph = dismissGlyph, .label = strings_.Text("notification", "dismiss"),
+        .run = dismissed ? std::move(dismissed) : [] {}, .automationId = L"Dismiss"};
+}
+
+void Popup::CloseForPerson()
+{
+    // A copy, because the code it runs may replace the content.
+    auto dismissed = content_.dismissed;
+    Close();
+    if (dismissed)
+    {
+        dismissed();
+    }
 }
 
 void Popup::Ask(Prompt prompt, std::vector<MenuItem> menu)
@@ -1449,7 +1461,7 @@ void Popup::Run(Target target)
         }
         return;
     case PopupPart::Close:
-        Close();
+        CloseForPerson();
         return;
     case PopupPart::Action:
         Invoke(target.index);
@@ -1591,7 +1603,7 @@ LRESULT Popup::Handle(HWND window, UINT message, WPARAM first, LPARAM second)
         }
         break;
     case WM_CLOSE:
-        Close();
+        CloseForPerson();
         return 0;
     case WM_COMMAND:
     {
@@ -1766,7 +1778,7 @@ bool Popup::HandleKey(UINT message, WPARAM key, LPARAM flags)
         OpenMenu(true);
         return true;
     case VK_ESCAPE:
-        Close();
+        CloseForPerson();
         return true;
     case VK_TAB:
     {

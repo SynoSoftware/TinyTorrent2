@@ -65,6 +65,9 @@ public:
         // selecting the message does nothing, because only Close and Dismiss
         // close a toast before its time.
         std::function<void()> select;
+        // Runs when the person closes a toast with its close button, Dismiss or
+        // Escape, and not when its time ends.
+        std::function<void()> dismissed;
         std::optional<Location> location;
         // Diagnostic lines stay on one line each, with paths shortened to fit.
         std::wstring detail;
@@ -236,7 +239,9 @@ private:
     void Invoke(std::size_t action);
     void CopyPath();
     void DeleteFonts();
-    Action Dismiss() const;
+    Action Dismiss(std::function<void()> dismissed) const;
+    // Closes the popup by the person's act, and tells the content.
+    void CloseForPerson();
     // After the buttons changed, keeps a press, hover or focus only on a
     // button that is still the same enabled button, so nothing shows on, or
     // runs, a button the person did not point at. The focus that went

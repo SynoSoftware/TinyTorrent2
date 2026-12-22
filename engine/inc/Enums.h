@@ -40,6 +40,7 @@ enum class Command
     TurnOff,
     UnfinishedTasks,
     AnswerMissing,
+    PostponeMissing,
     Look
 };
 

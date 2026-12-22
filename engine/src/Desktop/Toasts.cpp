@@ -403,13 +403,15 @@ Popup::Content Toasts::Message(Toast const& toast) const
             strings_.Text("notification", "files_folder_tip"))};
     }
     // Files deleted or moved outside TinyTorrent wait for the person's
-    // answer, which the window's message bar asks for.
+    // answer, which the window's message bar asks for. Dismiss decides later
+    // for good, as the bar's Close does.
     else if (toast.condition && toast.condition->key == Toast::Condition::missing)
     {
         content.title = strings_.Text("notification", "files_missing");
         content.body = toast.count == 1 ? strings_.Format("notification", "files_missing_one", {Wide(toast.name)}) :
             strings_.Format("notification", "files_missing_other", {Strings::Number(toast.count)});
         content.select = commands_.open;
+        content.dismissed = [this, questions = toast.questions] { commands_.postponeMissing(questions); };
         content.actions = {{.glyph = L'\uEC50', .label = strings_.Text("notification", "review"),
             .tooltip = strings_.Text("notification", "review_tip"), .run = commands_.open,
             .automationId = L"Review"}};

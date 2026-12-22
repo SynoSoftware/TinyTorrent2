@@ -49,6 +49,7 @@ constexpr CommandEntry commands[] = {
     {"turn_off", Command::TurnOff, Publication::Operation},
     {"unfinished_tasks", Command::UnfinishedTasks, Publication::Execute},
     {"answer_missing", Command::AnswerMissing, Publication::Execute},
+    {"postpone_missing", Command::PostponeMissing, Publication::None},
     {"look", Command::Look, Publication::None}};
 
 constexpr std::pair<std::string_view, MissingAnswer> missingAnswers[] = {
@@ -295,6 +296,20 @@ void Engine::State::Execute(Json const& request, std::string const& connectionId
             Invalidate(torrent.torrentId);
         }
         reply(Success());
+        break;
+    }
+    case Command::PostponeMissing:
+    {
+        auto const& listed = request.at("torrents");
+        if (!listed.is_array() || listed.size() > torrentLimit)
+        {
+            reply(Failure(ErrorCode::InvalidRequest));
+            break;
+        }
+        std::map<std::string, std::uint64_t> shown;
+        for (auto const& entry : listed)
+            shown.emplace(entry.at("torrent_id").get<std::string>(), entry.at("question").get<std::uint64_t>());
+        PostponeMissing(std::move(shown), Acknowledge(reply));
         break;
     }
     case Command::Look:
@@ -1029,6 +1044,26 @@ void Engine::State::Retry(std::vector<std::string> const& ids, std::function<voi
     }
     statusPending = true;
     completion(std::move(refusal));
+}
+
+void Engine::State::PostponeMissing(std::map<std::string, std::uint64_t> shown, std::function<void(Outcome)> completion)
+{
+    if (!changes.Queue([this, shown = std::move(shown), completion]
+    {
+        std::vector<std::string> ids;
+        for (auto const& [id, number] : shown)
+        {
+            if (torrents.contains(id))
+                ids.push_back(id);
+        }
+        CommitFacts(ids, [shown](std::string const& id, Facts& facts)
+        {
+            facts.Revise(Facts::Postponed{shown.at(id)});
+        }, [completion](Outcome outcome, auto const&) { completion(std::move(outcome)); });
+    }))
+    {
+        completion({ErrorCode::Overloaded});
+    }
 }
 
 std::optional<ErrorCode> Engine::State::Refuses(Torrent const& torrent, FailureAnswer answer) const

@@ -349,9 +349,16 @@ bool Window::Notify(Toast const& toast)
             toast.condition->change == ProblemChange::Updated ? "updated" : "resolved";
         condition = {{"key", toast.condition->key}, {"change", change}};
     }
+    auto questions = Json::array();
+    for (auto const& question : toast.questions)
+    {
+        questions.push_back({{"torrent_id", question.torrentId}, {"question", question.number},
+            {"files", question.files}, {"size", question.size}});
+    }
     client_->Send(Json{{"type", "toast"}, {"kind", ToString(toast.kind)},
         {"torrent_id", toast.torrentId}, {"name", toast.name}, {"detail", toast.detail}, {"code", toast.code},
         {"folder", toast.folder}, {"count", toast.count}, {"condition", std::move(condition)}, {"recovery", std::move(recovery)},
+        {"questions", std::move(questions)},
         {"switch", word ? Json(std::string(*word)) : Json(nullptr)}});
     return true;
 }

@@ -1310,6 +1310,9 @@ public:
     // under its current intent, which Retry leaves unchanged. Every Retry
     // also tries the removed torrents' failed give-backs again.
     void Retry(std::vector<std::string> const& ids, std::function<void(Outcome)> completion);
+    // Saves that the person closed the notice of each torrent's question that
+    // still has the number shown.
+    void PostponeMissing(std::map<std::string, std::uint64_t> shown, std::function<void(Outcome)> completion);
     // Why the answer cannot act on the torrent now, or nothing when it can.
     // Retry stands for Start and Force too. The row's offer and every command
     // that answers use this one rule.

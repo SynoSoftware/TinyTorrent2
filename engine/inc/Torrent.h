@@ -102,6 +102,9 @@ struct Facts
         // still covers it after the person answers for some of its files.
         // Not saved: each start searches every question again.
         std::uint64_t joins = 0;
+        // The person closed the notice about these files, so it stays closed
+        // until more files join.
+        bool postponed = false;
         std::map<lt::file_index_t, lt::download_priority_t> files;
 
         bool operator==(Question const&) const = default;
@@ -129,11 +132,17 @@ struct Facts
     {
         std::vector<lt::file_index_t> files;
     };
+    // The person closed the notice while the question had this number. A
+    // question that changed since keeps its notice.
+    struct Postponed
+    {
+        std::uint64_t number = 0;
+    };
     // libtorrent called the torrent finished again, so the repair ended.
     struct Repaired
     {
     };
-    using Change = std::variant<Lost, Chosen, Found, Repaired>;
+    using Change = std::variant<Lost, Chosen, Found, Postponed, Repaired>;
 
     std::string savePath;
     std::string finalFolder;
@@ -919,6 +928,8 @@ struct Torrent
         bool paths, std::optional<lt::typed_bitfield<lt::piece_index_t>> const& pieces = std::nullopt) const;
     // The file's current name on disk, or null until its names are read.
     Json DiskPath(lt::file_index_t index) const;
+    // The bytes of the question's files; 0 until the metadata is known.
+    std::int64_t MissingSize() const;
     // `shown` is the torrent's Classify. `queue` is the torrent's place in the
     // download queue, or -1 outside it. `moveProgress` replaces the progress
     // while the torrent's files move. `retry` offers the person's Retry.

@@ -157,6 +157,7 @@ Application::Application(std::filesystem::path directory, std::wstring sid, bool
         .openTorrent = [this](std::string torrentId) { window_->OpenTorrent(std::move(torrentId)); },
         .recoverMove = [this](MoveRecovery recovery) { window_->RecoverMove(std::move(recovery)); },
         .retryAll = [this] { RetryAll(); },
+        .postponeMissing = [this](std::vector<Toast::Question> questions) { PostponeMissing(std::move(questions)); },
         .openSettings = [this](std::string card) { window_->OpenSettings(std::move(card)); },
         .folder = [this](std::string const& torrentId) { return engine_->Folder(torrentId); },
         .window = [this](Toast const& toast) { return window_->Notify(toast); }});
@@ -298,6 +299,17 @@ void Application::RetryAll()
             toasts_->Report({.code = "retry", .detail = Wide(outcome.detail), .interactive = true});
         }
         Refresh();
+    });
+}
+
+void Application::PostponeMissing(std::vector<Toast::Question> questions)
+{
+    engine_->PostponeMissing(questions, [this](Outcome outcome)
+    {
+        if (outcome.error)
+        {
+            toasts_->Report({.code = ToString(*outcome.error), .detail = Wide(outcome.detail), .interactive = true});
+        }
     });
 }
 

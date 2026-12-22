@@ -461,7 +461,10 @@ with the attempted destination in `folder`, retaining the current save path.
 question number the dialog showed, and `answer`, `redownload` or `skip`. The
 engine replies at once and applies the answer to each listed torrent that
 still exists and whose question still has that number, after the search that
-runs before it applies. `look` takes `torrent_ids` and replies with
+runs before it applies. `postpone_missing` takes the same `torrents` and no
+answer: the person closed the notice, so each listed question that still has
+that number leaves the `missing` condition until more files join it. It replies
+once that is saved. `look` takes `torrent_ids` and replies with
 `torrents`, each `{torrent_id, folder}`: the folder the torrent's files moved
 to, or null. It replies once each torrent's look and the search after it
 ended, or earlier, as soon as the files' IDs find a payload that moved on its
@@ -512,9 +515,9 @@ isolation guarantee; an extra token would not create a stronger boundary.
 
 ## Wire representation
 
-Protocol version 40 uses a four-byte little-endian UTF-8 JSON frame length,
+Protocol version 41 uses a four-byte little-endian UTF-8 JSON frame length,
 bounded to 16 MiB. The endpoint is `TinyTorrent.<logon SID>`; each connecting
-client first receives `{type:"hello",version:40,session_id:"...",data_directory:"..."}`. The absolute data directory
+client first receives `{type:"hello",version:41,session_id:"...",data_directory:"..."}`. The absolute data directory
 keeps the same store for explicit Restart, which starts the engine beside the
 window rather than a path a pipe peer reports. Requests are
 `{request_id:signed-64-bit-integer,command:string,...}`. Replies repeat `request_id` and have
@@ -530,7 +533,7 @@ The pipe
 passes the engine each request's connection beside the request, so no request field
 can claim another connection's previews.
 
-Toasts use `{type:"toast",kind,torrent_id,name,detail,code,folder,count,switch,condition}` on that
+Toasts use `{type:"toast",kind,torrent_id,name,detail,code,folder,count,switch,condition,questions}` on that
 same connection while the window is open. `switch` names the Settings switch
 that turns the toast off: `finished`, `added`, `problems` or `background`, or
 null when none does. The window's More menu sends it back in `turn_off`, so
@@ -548,8 +551,11 @@ failed and waits for Retry. It has no row, so alone it has an empty
 root or UNC share does not answer, whatever error Windows reported, with
 `code:"download_location_unavailable"`, the typed cause code in `detail` and
 the root in `folder`. Key `missing` counts the started torrents whose question
-waits for the person, with `code:"files_missing"`; with one, `torrent_id` and
-`name` name it. Kind `followed` is an event: a torrent follows its files to
+waits for the person and is not postponed, with `code:"files_missing"`; with
+one, `torrent_id` and `name` name it. Its `questions` holds
+`{torrent_id,question,files,size}` for each of those torrents, so the message
+bar answers exactly the questions it shows; every other toast has an empty
+array. Kind `followed` is an event: a torrent follows its files to
 the folder in `folder`, on another drive that the engine chose by itself.
 `count` includes the affected torrents or coalesced problem events. Problem
 bursts coalesce before window/desktop routing. A completion queued for the tray

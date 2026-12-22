@@ -437,10 +437,12 @@ void Engine::State::UpdateProblems()
         // A started torrent's question waits for the person once a search
         // for its files settled it, because a move that still runs ends in a
         // follow, and while no follow waits or moves, because its save ends
-        // the question. A stopped torrent counts when the person starts it;
-        // one torrent is named, several are counted.
-        if (!torrent.facts.Asked().files.empty() && torrent.facts.intent != Intent::Paused &&
-            torrent.searched == torrent.facts.Asked().joins && !torrent.answer && !torrent.waitingMove &&
+        // the question. A stopped torrent counts when the person starts it,
+        // and one whose notice the person closed does not count; one torrent
+        // is named, several are counted.
+        auto const& asked = torrent.facts.Asked();
+        if (!asked.files.empty() && !asked.postponed && torrent.facts.intent != Intent::Paused &&
+            torrent.searched == asked.joins && !torrent.answer && !torrent.waitingMove &&
             torrent.PathWork() != PathWork::Move)
         {
             if (!missing)
@@ -454,6 +456,7 @@ void Engine::State::UpdateProblems()
                 missing->name.clear();
                 missing->torrentId.clear();
             }
+            missing->questions.push_back({id, asked.number, asked.files.size(), torrent.MissingSize()});
         }
         auto problem = torrent.Error();
         if (problem && !problem->IsStorage() && problem != torrent.notifiedError)
@@ -540,7 +543,8 @@ void Engine::State::UpdateProblems()
         auto previous = problems.find(key);
         if (previous != problems.end() && previous->second.count == toast.count &&
             previous->second.code == toast.code && previous->second.detail == toast.detail &&
-            previous->second.name == toast.name && previous->second.folder == toast.folder)
+            previous->second.name == toast.name && previous->second.folder == toast.folder &&
+            previous->second.questions == toast.questions)
             continue;
         auto notice = toast;
         notice.condition = Toast::Condition{key, previous == problems.end() ? ProblemChange::Raised : ProblemChange::Updated};

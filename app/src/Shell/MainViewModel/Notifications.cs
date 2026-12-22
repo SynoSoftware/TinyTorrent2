@@ -37,7 +37,11 @@ public sealed partial class MainViewModel
         internal bool HasDetails => Details is not null;
     }
 
-    internal sealed record StatusAction(ICommand Command, string Text, string Glyph, string Tip);
+    internal sealed record StatusAction(ICommand Command, string Text, string Glyph, string Tip)
+    {
+        internal StatusAction(ICommand command, DialogButton button)
+            : this(command, button.Text, button.Glyph, button.ToolTip ?? string.Empty) { }
+    }
 
     // The torrents that wait for the person's Retry, as the engine reports
     // them until it resolves the condition.
@@ -56,8 +60,12 @@ public sealed partial class MainViewModel
     internal sealed record LocationCondition(string Root, string? CauseKey, int Count);
 
     // The started torrents whose question waits for the person's answer.
-    // Name is the torrent's name when Count is 1.
-    internal sealed record MissingCondition(int Count, string Name);
+    // Questions holds each one by its torrent's ID; Name is the torrent's name
+    // when it holds one.
+    internal sealed record MissingCondition(
+        string Name,
+        IReadOnlyDictionary<string, Question> Questions
+    );
 
     // The status the person closed. Fluent 2 brings a closed message bar
     // back while its problem lasts, so it returns when the problem changes
@@ -157,6 +165,42 @@ public sealed partial class MainViewModel
     {
         _dismissedStatus = CurrentStatus;
         SyncStatus();
+        if (_dismissedStatus?.CanPostpone == true && _missing is { } missing)
+            _ = PostponeMissing(missing);
+    }
+
+    private async Task PostponeMissing(MissingCondition missing)
+    {
+        if (!CanEdit)
+            return;
+        try
+        {
+            await MissingDraft.Postpone(missing.Questions);
+        }
+        catch (Exception error)
+        {
+            Notifications.Report(error);
+        }
+    }
+
+    // The bar closes at the click. The engine first searches for the files
+    // again, and it reports the condition anew when it cannot apply the answer.
+    private async Task AnswerMissing(MissingAnswer answer)
+    {
+        if (_missing is not { } missing)
+            return;
+        _dismissedStatus = CurrentStatus;
+        SyncStatus();
+        try
+        {
+            await MissingDraft.Answer(missing.Questions, answer);
+        }
+        catch (Exception error)
+        {
+            _dismissedStatus = null;
+            SyncStatus();
+            Notifications.Report(error);
+        }
     }
 
     internal void SnoozeLocations(TimeSpan duration)
@@ -199,6 +243,9 @@ public sealed partial class MainViewModel
     internal void ObserveMissing(MissingCondition? missing)
     {
         _missing = missing;
+        // The next notice is about other files, even when its text is the same.
+        if (missing is null && _dismissedStatus?.CanPostpone == true)
+            _dismissedStatus = null;
         Changed(nameof(CurrentStatus));
     }
 
@@ -263,21 +310,47 @@ public sealed partial class MainViewModel
     }
 
     // The torrents wait for the person and nothing failed, so the bar is a
-    // warning, as for torrents that wait for their drive. Review opens the
-    // question for all of them; the person opens it, because a dialog that
-    // opens by itself takes the focus from what the person is doing.
-    private Status MissingStatus(MissingCondition missing) =>
-        new(
+    // warning, as for torrents that wait for their drive. Its answers cover
+    // every torrent it counts. For several, Review opens the dialog that names
+    // them and answers for each.
+    private Status MissingStatus(MissingCondition missing)
+    {
+        var questions = missing.Questions.Values;
+        var single = missing.Questions.Count == 1;
+        return new(
             Text.Get("status", "files_missing"),
-            Text.FormatCount("missing", "reason", missing.Count, missing.Name),
+            Text.FormatCount(
+                "missing",
+                "reason",
+                questions.Sum(question => question.Files),
+                single
+                    ? missing.Name
+                    : Text.FormatCount("window", "torrents", missing.Questions.Count),
+                Text.Bytes(questions.Sum(question => question.Size))
+            ),
             InfoBarSeverity.Warning,
             new(
-                ReviewStarted,
-                Text.Get("missing", "review"),
-                Syno.Segoe.Files,
-                Text.Get("missing", "review_tip")
-            )
+                SkipMissing,
+                DialogButton.Skip(Text, Text.Get("missing", single ? "skip_tip_one" : "skip_all_tip"))
+            ),
+            new(
+                RedownloadMissing,
+                DialogButton.Redownload(
+                    Text,
+                    Text.Get("missing", single ? "redownload_tip_one" : "redownload_all_tip")
+                )
+            ),
+            single
+                ? null
+                : new(
+                    ReviewStarted,
+                    Text.Get("missing", "review"),
+                    Syno.Segoe.Files,
+                    Text.Get("missing", "review_tip")
+                ),
+            CanPostpone: true
         );
+    }
 
     // Show alone would not say what the bar shows, so the label is two words.
     private StatusAction ShowErrorsAction =>

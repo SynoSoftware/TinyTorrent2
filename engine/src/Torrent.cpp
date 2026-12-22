@@ -467,6 +467,7 @@ void Facts::Revise(Change const& change)
         {
             ++question_.number;
             ++question_.joins;
+            question_.postponed = false;
             repairs_ = repairs_ || lost->finished;
         }
     }
@@ -512,6 +513,11 @@ void Facts::Revise(Change const& change)
         }
         if (left)
             ++question_.number;
+    }
+    else if (auto const* postponed = std::get_if<Postponed>(&change))
+    {
+        if (question_.number == postponed->number)
+            question_.postponed = true;
     }
     else
     {
@@ -560,7 +566,8 @@ Json Facts::ToJson() const
         {
             files.push_back({{"index", static_cast<int>(file)}, {"priority", static_cast<std::uint8_t>(priority)}});
         }
-        saved["question"] = {{"number", question_.number}, {"files", std::move(files)}};
+        saved["question"] = {{"number", question_.number}, {"postponed", question_.postponed},
+            {"files", std::move(files)}};
     }
     if (trackers)
     {
@@ -637,6 +644,7 @@ Facts Facts::Read(Json const& saved)
     if (auto found = saved.find("question"); found != saved.end() && found->is_object())
     {
         facts.question_.number = ReadSaved(*found, "number", std::uint64_t(0));
+        facts.question_.postponed = ReadSaved(*found, "postponed", false);
         if (auto files = found->find("files"); files != found->end() && files->is_array())
         {
             for (auto const& entry : *files)
@@ -1720,6 +1728,18 @@ Json Torrent::Describe(TorrentView view, Detail const& detail,
     return data;
 }
 
+std::int64_t Torrent::MissingSize() const
+{
+    auto metadata = waiting ? waiting->params.ti : names ? names->metadata : nullptr;
+    std::int64_t size = 0;
+    for (auto const& [file, priority] : facts.Asked().files)
+    {
+        if (metadata && file < metadata->layout().end_file())
+            size += metadata->layout().file_size(file);
+    }
+    return size;
+}
+
 Json Torrent::Row(Status shown, int queue, std::optional<double> moveProgress, DriveWait const& wait,
     bool retry) const
 {
@@ -1728,13 +1748,6 @@ Json Torrent::Row(Status shown, int queue, std::optional<double> moveProgress, D
     auto const& saved = savedProgress;
     auto hashes = Hashes();
     auto const& asked = facts.Asked();
-    auto metadata = waiting ? waiting->params.ti : names ? names->metadata : nullptr;
-    std::int64_t missingSize = 0;
-    for (auto const& [file, priority] : asked.files)
-    {
-        if (metadata && file < metadata->layout().end_file())
-            missingSize += metadata->layout().file_size(file);
-    }
     return {{"torrent_id", torrentId}, {"save_path", facts.savePath}, {"final_folder", facts.finalFolder},
         {"moving", ShowsPathWork()}, {"move_destination", facts.marker ? facts.marker->destination : std::string()},
         {"paused", facts.intent == Intent::Paused}, {"forced", facts.intent == Intent::Forced},
@@ -1756,7 +1769,7 @@ Json Torrent::Row(Status shown, int queue, std::optional<double> moveProgress, D
         {"swarm_leecher_count", status.num_incomplete >= 0 ? status.num_incomplete : status.list_peers - status.list_seeds},
         {"downloaded", status.all_time_download}, {"uploaded", status.all_time_upload},
         {"queue", queue},
-        {"missing_files", asked.files.size()}, {"missing_size", missingSize}, {"question", asked.number},
+        {"missing_files", asked.files.size()}, {"missing_size", MissingSize()}, {"question", asked.number},
         {"complete", complete}, {"completed_on", complete ? status.completed_time : 0},
         {"incoming", status.has_incoming}, {"hashes", std::move(hashes)}};
 }
