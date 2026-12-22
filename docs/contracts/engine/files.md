@@ -757,13 +757,17 @@ are gone wait for the person, as [lost files](../engine.md#lost-files) says.
 file's identity on its volume and its last write time, in the torrent's
 records file beside its resume data. The facts document is written whole at
 every commit and sent to the window, so 50,000 records stay out of it. A
-volume without stable file IDs, such as FAT or exFAT, gives a record without
-an ID. The records pass takes a record, on the drive's worker, for each file
-that is complete, has its final name and has none: after a file finishes,
-after a check or a move, and once at the first start of a torrent that has no
-records file. The file is written at most every 30 seconds per torrent and at
-Exit; a lost write costs a check later, not data. A record stays while its
-file is in the question, because it is then the only description of the file
+volume without stable file IDs, such as FAT, exFAT or some network shares,
+gives a record without an ID. The records pass takes a record, on the drive's
+worker, for each file that is complete, has its final name and has none:
+after a file finishes, after a check or a move, and at each start of a torrent
+that has no records. At most eight passes run at once on a drive, so passes
+that hang on one share hold up no other drive. One save writes at most eight
+records files, those saved longest ago first, so every torrent's file gets its
+turn. Both limits exist because every torrent can need both after a start, and
+a full queue would refuse the other work of the drive or the saves. The file is written at most every 30 seconds per torrent and at Exit, after the
+resume files; a lost write costs a check later, not data. A record stays
+while its file is in the question, because it is then the only description of the file
 that left, and while the file's pieces stop counting only because a file that
 shares them is gone. It goes when a check fails a piece of the file and every
 file that the piece covers is on disk, when the person answers Redownload or

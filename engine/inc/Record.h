@@ -16,9 +16,11 @@ namespace tt
 // shows the change.
 struct Record
 {
-    // The volume's serial number, as Windows gives it with the file ID.
+    // The volume's serial number, as Windows gives it with the file ID; 0 when
+    // Windows gives neither.
     std::uint64_t volume = 0;
-    // Nothing on a volume without stable file IDs, such as FAT or exFAT.
+    // Nothing on a volume without stable file IDs, such as FAT, exFAT or some
+    // network shares.
     std::optional<std::array<std::uint8_t, 16>> id;
     // In Windows file time.
     std::int64_t written = 0;

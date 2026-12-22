@@ -10,6 +10,11 @@ namespace
 // A records file is written at most this often per torrent, because files
 // finish one after another while a torrent downloads.
 constexpr auto recordInterval = std::chrono::seconds(30);
+// The most records passes that run at once on a drive, and the most records
+// files that one save writes while the engine runs. Every torrent can need both
+// after a start, and a full queue refuses the other work of its drive or the
+// saves.
+constexpr std::size_t recordLimit = 8;
 
 // The folder that holds `located` as `relative`, or nothing when the path
 // does not end with those parts.
@@ -37,6 +42,14 @@ std::filesystem::path Engine::State::RecordsFile(std::string const& id) const
 
 void Engine::State::ContinueRecords()
 {
+    // Counted per drive, because the passes on a share that does not answer
+    // never end.
+    std::map<std::string, std::size_t> running;
+    for (auto const& [id, torrent] : torrents)
+    {
+        if (torrent.recording == PassPhase::Running || torrent.recording == PassPhase::Again)
+            ++running[RootOf(torrent.facts.savePath)];
+    }
     for (auto& [id, torrent] : torrents)
     {
         // The pass waits until the files have their final names and no work
@@ -47,6 +60,10 @@ void Engine::State::ContinueRecords()
         {
             continue;
         }
+        auto& passes = running[RootOf(torrent.facts.savePath)];
+        if (passes >= recordLimit)
+            continue;
+        ++passes;
         torrent.recording = PassPhase::Running;
         std::set<lt::file_index_t> known;
         for (auto const& [file, record] : torrent.records)
@@ -83,6 +100,11 @@ void Engine::State::ContinueRecords()
             torrent.recording = torrent.recording == PassPhase::Again ? PassPhase::Wanted : PassPhase::Idle;
             if (!taken)
             {
+                if (taken.error().failure == StorageFailure::Overloaded)
+                {
+                    torrent.recording = PassPhase::Wanted;
+                    return;
+                }
                 log.Write("record", id, taken.error().detail);
                 return;
             }
@@ -100,20 +122,41 @@ void Engine::State::ContinueRecords()
 void Engine::State::SaveRecords(bool all)
 {
     auto now = std::chrono::steady_clock::now();
+    std::vector<Torrent*> due;
     for (auto& [id, torrent] : torrents)
     {
-        if (!torrent.recordsUnsaved || (!all && now - torrent.recordsSaved < recordInterval))
-            continue;
+        if (torrent.recordsUnsaved && (all || now - torrent.recordsSaved >= recordInterval))
+            due.push_back(&torrent);
+    }
+    if (!all && due.size() > recordLimit)
+    {
+        // The files saved longest ago go first, so torrents that change all
+        // the time do not keep the others from being saved.
+        std::nth_element(due.begin(), due.begin() + recordLimit, due.end(), [](auto const* left, auto const* right)
+            { return left->recordsSaved < right->recordsSaved; });
+        due.resize(recordLimit);
+    }
+    for (auto* entry : due)
+    {
+        auto& torrent = *entry;
+        auto const& id = torrent.torrentId;
         torrent.recordsUnsaved = false;
         torrent.recordsSaved = now;
         // A write that fails costs a check later, not data, so it is only
-        // logged and written again at the next change.
+        // logged and written again at the next change. One that a full queue
+        // refused is written again at the next save.
         auto saved = ToJson(SavedRecords{torrent.records, torrent.recording != PassPhase::Idle});
         store.Write(RecordsFile(id), [saved = std::move(saved)] { return saved.dump(); },
             [this, id](StorageOutcome outcome)
         {
-            if (outcome.failure)
-                log.Write("record", id, outcome.detail);
+            if (outcome.failure != StorageFailure::Overloaded)
+            {
+                if (outcome.failure)
+                    log.Write("record", id, outcome.detail);
+                return;
+            }
+            if (auto found = torrents.find(id); found != torrents.end())
+                found->second.recordsUnsaved = true;
         }, resumeLimit);
     }
 }

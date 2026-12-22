@@ -281,10 +281,16 @@ void Engine::State::ContinueShutdown()
     if (shutdownPhase == ShutdownPhase::Saving)
     {
         CheckpointUnsaved();
-        SaveRecords(true);
         bool pending = std::any_of(torrents.begin(), torrents.end(), [](auto const& entry)
             { return entry.second.checkpointPhase != CheckpointPhase::Idle || entry.second.unsaved; });
-        if (pending || !store.IsIdle())
+        if (pending)
+        {
+            return;
+        }
+        // After the resume files, whose final save fails when the queue is
+        // full, while a refused records file is only written again.
+        SaveRecords(true);
+        if (!store.IsIdle())
         {
             return;
         }

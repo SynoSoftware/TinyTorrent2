@@ -33,8 +33,7 @@ std::optional<Seen> See(HANDLE file)
     FILE_STANDARD_INFO standard{};
     FILE_BASIC_INFO basic{};
     DWORD flags = 0;
-    if (!GetFileInformationByHandleEx(file, FileIdInfo, &seen.identity, sizeof(seen.identity)) ||
-        !GetFileInformationByHandleEx(file, FileStandardInfo, &standard, sizeof(standard)) ||
+    if (!GetFileInformationByHandleEx(file, FileStandardInfo, &standard, sizeof(standard)) ||
         !GetFileInformationByHandleEx(file, FileBasicInfo, &basic, sizeof(basic)) ||
         !GetVolumeInformationByHandleW(file, nullptr, 0, nullptr, nullptr, &flags, nullptr, 0))
     {
@@ -42,7 +41,10 @@ std::optional<Seen> See(HANDLE file)
     }
     seen.size = standard.EndOfFile.QuadPart;
     seen.written = basic.LastWriteTime.QuadPart;
-    seen.stable = (flags & FILE_SUPPORTS_OPEN_BY_FILE_ID) != 0;
+    // Some network servers refuse this query and answer the others, so their
+    // files have no ID.
+    seen.stable = GetFileInformationByHandleEx(file, FileIdInfo, &seen.identity, sizeof(seen.identity)) &&
+        (flags & FILE_SUPPORTS_OPEN_BY_FILE_ID) != 0;
     return seen;
 }
 

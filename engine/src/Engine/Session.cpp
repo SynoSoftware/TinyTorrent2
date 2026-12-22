@@ -247,15 +247,14 @@ void Engine::State::Start(Document const& saved, Resumes& resumes, std::map<std:
         Restore(id, facts, std::move(params));
         auto& torrent = torrents.at(id);
         torrent.kept = std::move(kept);
-        // A torrent without a records file gets one pass for the files that
-        // finished before the engine kept records, and so does one whose
-        // pass was due at its last save; a pass opens every file without a
-        // record, so the others skip it. The search looks for the question's
-        // files.
+        // A torrent without records gets one pass for the files that finished
+        // before the engine kept them, and so does one whose pass was due at
+        // its last save; a pass opens every file without a record, so the
+        // others skip it. The search looks for the question's files.
         auto known = records.find(id);
         if (known != records.end())
             torrent.records = std::move(known->second.records);
-        if (known == records.end() || known->second.pass)
+        if (torrent.records.empty() || known->second.pass)
             torrent.recording = PassPhase::Wanted;
         if (!torrent.facts.Asked().files.empty())
             torrent.search = PassPhase::Wanted;
