@@ -1,5 +1,4 @@
 using System.Windows.Input;
-using DispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -23,11 +22,9 @@ public sealed partial class MainWindow
     private MenuFlyout? _selectionMenu;
     private RelayCommand? _switchInspector;
     private readonly TurnCallback _menus;
-    private int _menuVersion;
     // Whether the queued fill also fills the View menu, which a selection
     // change leaves as it is.
     private bool _fillsView;
-    private IReadOnlyList<MenuEntry> _torrentCommands = [];
 
     private IReadOnlyList<MenuEntry> WorkspaceMenu(string group) =>
         [
@@ -146,7 +143,6 @@ public sealed partial class MainWindow
             ],
             Model.Text
         );
-        _torrentCommands = Selection(properties: true, all: true).ToArray();
         QueueMenus();
         ClearFiltersButton.Text = Model.Text.Get("window", "clear_filters");
         ToolTipService.SetToolTip(
@@ -229,7 +225,7 @@ public sealed partial class MainWindow
                 QueueMenus();
                 break;
             case nameof(MainViewModel.Selected) or nameof(MainViewModel.Disk):
-                QueueTorrentMenu();
+                _menus.Request();
                 break;
         }
     }
@@ -238,117 +234,7 @@ public sealed partial class MainWindow
     private void QueueMenus()
     {
         _fillsView = true;
-        QueueTorrentMenu();
-    }
-
-    private void QueueTorrentMenu()
-    {
-        _menuVersion++;
-        if (_allowClose)
-        {
-            return;
-        }
         _menus.Request();
-    }
-
-    private async void PrepareMenus()
-    {
-        if (_allowClose)
-        {
-            return;
-        }
-        var version = _menuVersion;
-        var rows = (Rows: Model.Selected.ToArray(), CanEdit: Model.CanEdit);
-        var commands = _torrentCommands;
-        var text = Model.Text;
-        var entry =
-            Model.Page == WindowPage.Library
-            && Model.Library.Selected is { } selected
-            && !Model.Library.HasOrigins(selected.Entry.EntryId)
-                ? selected.Entry
-                : null;
-        try
-        {
-            var preparation = Torrents.PrepareSelection(async (_, cancellation) =>
-            {
-                var origins = entry is null
-                    ? null
-                    : await Model.Library.ReadOrigins(entry.EntryId, cancellation);
-                var entries = PrepareTorrentMenu(rows, commands, text, cancellation);
-                var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
-                {
-                    try
-                    {
-                        if (!cancellation.IsCancellationRequested && version == _menuVersion && !_allowClose)
-                        {
-                            if (entry is not null && origins is not null)
-                            {
-                                Model.Library.ApplyOrigins(entry.EntryId, origins);
-                            }
-                            FillMenus(entries);
-                        }
-                        completion.TrySetResult();
-                    }
-                    catch (Exception error)
-                    {
-                        completion.TrySetException(error);
-                    }
-                }))
-                {
-                    completion.TrySetCanceled();
-                }
-                await completion.Task.WaitAsync(cancellation);
-            });
-            await preparation.ConfigureAwait(
-                ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
-            if (!preparation.IsCanceled)
-            {
-                await preparation;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception error)
-        {
-            Model.Library.ReportCommand(error);
-        }
-    }
-
-    private IReadOnlyList<MenuEntry> PrepareTorrentMenu(
-        (Torrent[] Rows, bool CanEdit) selection, IReadOnlyList<MenuEntry> commands,
-        Strings text, CancellationToken cancellation)
-    {
-        var sequential = MainViewModel.Shared(selection.Rows, row => row.Sequential, cancellation);
-        var firstLast = MainViewModel.Shared(selection.Rows, row => row.FirstLast, cancellation);
-        var limited = MainViewModel.Shared(selection.Rows, row => row.IsLimited, cancellation);
-        var retry = selection.CanEdit && selection.Rows.Any(row => row.CanRetry);
-        var missing = selection.CanEdit && selection.Rows.Any(row => row.Question is not null);
-        List<MenuEntry> entries = [new MenuHeading(text.Format("window", "selected", selection.Rows.Length), Segoe.ListChecks)];
-        foreach (var command in commands)
-        {
-            cancellation.ThrowIfCancellationRequested();
-            if (
-                command is MenuCommand action
-                && (
-                    (action.Command == Model.Retry && !retry)
-                    || (action.Command == Model.ReviewMissing && !missing)
-                )
-            )
-                continue;
-            entries.Add(command switch
-            {
-                MenuChoice choice => choice with
-                {
-                    State = choice.Command == Model.SwitchSequential ? sequential : firstLast,
-                },
-                MenuCommand speed when speed.Command == Model.LimitSpeed =>
-                    SpeedLimit(speed, limited, text),
-                _ => command,
-            });
-        }
-        return entries;
     }
 
     // The gauge's needle shows whether the selected torrents have their own limit:
@@ -373,10 +259,11 @@ public sealed partial class MainWindow
             ),
         };
 
-    private void FillMenus(IReadOnlyList<MenuEntry> torrent)
+    private void FillMenus()
     {
         if (_selectionMenu is not null)
             MenuItems.Refresh(_selectionMenu);
+        ReadOrigins();
         var library = Model.Page == WindowPage.Library;
         MenuItems.Fill(
             TorrentMenu.Items,
@@ -384,7 +271,8 @@ public sealed partial class MainWindow
                 ? [.. LibraryMenu(), .. DiscoveryMenu()]
                 :
                 [
-                    .. torrent,
+                    new MenuHeading(Model.SelectionText, Syno.Segoe.ListChecks),
+                    .. Selection(properties: true),
                     new MenuSeparator(),
                     Command("pause_all", Model.PauseAll, Syno.Segoe.Pause),
                     Command("resume_all", Model.ResumeAll, Syno.Segoe.Play),
@@ -458,17 +346,15 @@ public sealed partial class MainWindow
             _selectionMenu.ShowAt(target);
     }
 
-    // Retry and Review missing files show only for a selection they can act
-    // on. With all, both are listed, and PrepareTorrentMenu drops them for
-    // the selection when it fills the menu.
-    private IEnumerable<MenuEntry> Selection(bool properties, bool all = false)
+    // Retry and Review missing files show only for a selection they can act on.
+    private IEnumerable<MenuEntry> Selection(bool properties)
     {
         yield return Command("pause", Model.Pause, Syno.Segoe.Pause);
         yield return Command("resume", Model.Resume, Syno.Segoe.Play);
         yield return Command("force", Model.Force, Syno.Segoe.Zap);
-        if (all || Model.Retry.CanExecute(null))
+        if (Model.Retry.CanExecute(null))
             yield return Command("retry", Model.Retry, Syno.Segoe.RotateCcw);
-        if (all || Model.ReviewMissing.CanExecute(null))
+        if (Model.ReviewMissing.CanExecute(null))
             yield return Command("review_missing", Model.ReviewMissing, Syno.Segoe.Files);
         yield return new MenuSeparator();
         yield return Command("open", Model.Open, Syno.Segoe.File);

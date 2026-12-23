@@ -269,6 +269,7 @@ public sealed partial class InspectorPane
             return;
         FailureBar.IsOpen = library.Message.Length > 0;
         FailureBar.Message = library.Message;
+        Retry.Visibility = Visibility.Visible;
         ToolTipService.SetToolTip(Retry, library.RetryTip);
         HeadingGlyph.Glyph = library.Selected?.Glyph ?? Syno.Segoe.File;
     }

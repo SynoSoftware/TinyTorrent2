@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Syno.TinyTorrent.Shared.Engine;
@@ -5,25 +6,15 @@ namespace Syno.TinyTorrent.Shared.Engine;
 internal sealed partial class PipeClient
 {
     // A torrent's payload files with their paths.
-    internal IAsyncEnumerable<DetailFile> TorrentFiles(string torrentId) =>
-        Files(
-            async offset =>
-                await Read("files", new { torrent_id = torrentId, offset }).ConfigureAwait(false),
-            DetailFile.Read
-        );
+    internal IAsyncEnumerable<DetailFile> TorrentFiles(
+        string torrentId,
+        CancellationToken cancellation = default
+    ) => Files(torrentId, paths: true, DetailFile.Read, cancellation);
 
     // The pieces of a torrent's payload files, read without their paths, so
     // the names of a large torrent are never sent.
     internal IAsyncEnumerable<PieceRange> TorrentPieces(string torrentId) =>
-        Files(
-            async offset =>
-                await Read(
-                        "files",
-                        new { torrent_id = torrentId, offset, paths = false }
-                    )
-                    .ConfigureAwait(false),
-            PieceRange.Read
-        );
+        Files(torrentId, paths: false, PieceRange.Read);
 
     // A torrent's file count, padding files included, which a page past its
     // last file carries with no files.
@@ -38,17 +29,21 @@ internal sealed partial class PipeClient
             .GetProperty("file_count")
             .GetInt32();
 
-    // A torrent's payload files, page by page. `read` gives the page at an
-    // offset, or null to end the files early. The next page is requested only
+    // A torrent's payload files, page by page. The next page is requested only
     // after the caller has taken every file of the current one.
-    private static async IAsyncEnumerable<T> Files<T>(
-        Func<int, Task<JsonElement?>> read,
-        Func<JsonElement, T> parse
+    private async IAsyncEnumerable<T> Files<T>(
+        string torrentId,
+        bool paths,
+        Func<JsonElement, T> parse,
+        [EnumeratorCancellation] CancellationToken cancellation = default
     )
     {
         var offset = 0;
-        while (await read(offset).ConfigureAwait(false) is { } page)
+        while (true)
         {
+            var page = await Read("files", new { torrent_id = torrentId, offset, paths })
+                .WaitAsync(cancellation)
+                .ConfigureAwait(false);
             var files = page.GetProperty("files");
             foreach (var file in files.EnumerateArray())
                 if (!file.GetProperty("padding").GetBoolean())
@@ -72,14 +67,7 @@ internal sealed partial class PipeClient
         try
         {
             List<DetailFile> files = [];
-            var payload = Files(
-                async offset =>
-                    await Read("files", new { torrent_id = torrentId, offset })
-                        .WaitAsync(cancellation)
-                        .ConfigureAwait(false),
-                DetailFile.Read
-            );
-            await foreach (var file in payload.ConfigureAwait(false))
+            await foreach (var file in TorrentFiles(torrentId, cancellation).ConfigureAwait(false))
                 files.Add(file);
             return files;
         }

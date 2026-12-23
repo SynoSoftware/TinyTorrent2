@@ -511,6 +511,20 @@ or replaces it with a spinner. The ready rows replace the source directly,
 using TableView's native row transitions. Retained content cannot edit the new
 target while its replacement is pending. Pieces likewise keep their existing
 bitmap until the replacement has rendered.
+The wait ends when the new detail arrives, its read fails, the engine
+disconnects or the inspector closes. After a failure or a disconnection the
+inspector shows the new torrent with the facts its row knows, because the
+previous torrent's heading above the new torrent's error names the wrong
+torrent. The wait starts only when the inspector accepts the new target, so an
+unfinished edit that keeps its target stays usable. When that target is removed
+from the list, its editor still takes input and Cancel, and only Save is
+disabled; Cancel then shows the current selection at once.
+
+The inspector shows one failure, and Retry repeats the action that failed: it
+reads the section again, sends the file choices again or reannounces. A refused
+tracker list has no Retry, because Save stands in the editor and is that action.
+A successful read clears only the message of a failed read, because it repairs
+neither an unsent edit nor a failed reannounce.
 
 Peer batches retain the last published list when completion adds no membership
 or order change. Value-only updates do not rebuild an unsorted peer or tracker
@@ -753,11 +767,13 @@ Transfer holds the status and percentage, a native progress bar coloured as the
 same torrent's bar in the table, so completion adds no colour of its own, then
 completed content and time left beside the two live rates. Errors replace the
 progress summary; unknown metadata has indeterminate progress without an
-invented percentage. Below them, downloaded and uploaded bytes, ratio,
-seeds, peers and speed limits form a statistics strip. Each statistic is as wide
-as its content and the free width falls between them, so the strip spans its
-group instead of leaving one wide empty column at its end. The strip takes one
-row when its values fit, else two rows of three, else one column, so a long
+invented percentage. A torrent whose row has a size shows it before its detail
+is read, because the window then already knows its metadata exists. For the same
+reason Files says that it waits for metadata only while the window knows of none.
+Below them, downloaded and uploaded bytes, ratio, seeds, peers and speed limits
+form a statistics strip. Each statistic is as wide as its content and the free
+width falls between them, so the strip spans its group instead of leaving one
+wide empty column at its end. The strip takes one row when its values fit, else two rows of three, else one column, so a long
 value never runs past the group's edge. Properties holds
 folder, individual info hashes, magnet link and comment beside added time,
 piece count and size, privacy, creation time and creator. Folder and copy

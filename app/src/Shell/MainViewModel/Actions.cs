@@ -401,13 +401,11 @@ public sealed partial class MainViewModel
         }
     }
 
-    internal static bool? Shared(IReadOnlyList<Torrent> rows, Func<Torrent, bool> choice,
-        CancellationToken cancellation = default)
+    private static bool? Shared(IReadOnlyList<Torrent> rows, Func<Torrent, bool> choice)
     {
         bool? shared = null;
         foreach (var row in rows)
         {
-            cancellation.ThrowIfCancellationRequested();
             var value = choice(row);
             if (shared is { } previous && previous != value)
                 return null;

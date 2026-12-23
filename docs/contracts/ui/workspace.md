@@ -23,10 +23,14 @@ describes: headings, commands, choices, submenus and separators. MenuItems
 renders all of them, so two menus cannot differ in appearance. It puts a
 separator under each heading and keeps native menu fonts and theme colors;
 owners do not create menu items or style headings.
-Selection-dependent torrent menu descriptions prepare on a worker through
-TableView's cancellable preparation API. A new click cancels old preparation;
-only the current result reaches the UI dispatcher. MenuItems skips unchanged
-entries, so a refresh does not rewrite every closed menu's controls.
+The Torrent menu and the torrent context menu take their selection commands
+from one description, so they offer the same commands in the same order and
+states. The Torrent menu fills again when the selection changes, or when a
+snapshot changes a fact of a selected torrent that a command reads: its move,
+queue place, piece order, speed limits, retry or missing-files question. Other
+facts, such as rates, change nothing the menu or the commands show, so an
+ordinary snapshot does not refresh them. MenuItems skips unchanged entries, so
+a refresh does not rewrite every closed menu's controls.
 When every choice has a content icon, as in View, choices retain those icons
 beside native state indicators. Mutually exclusive choices use named groups
 and radio indicators; independent options use checkmarks. Retained choices use

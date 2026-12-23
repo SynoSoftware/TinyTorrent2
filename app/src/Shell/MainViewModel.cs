@@ -19,7 +19,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly PipeClient _client;
     private readonly ICommand[] _commands;
-    // The commands that read the selection, a part of _commands.
+    // The commands that read the selection, a part of _commands. A torrent fact
+    // that one of them reads belongs in Torrent.CommandFacts.
     private readonly ICommand[] _selectionCommands;
     private readonly DispatcherQueue _dispatcher;
     private readonly Dictionary<string, Torrent> _byId = [];
@@ -30,13 +31,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly object _snapshotGate = new();
     private JsonElement? _latest;
     private readonly TurnCallback _apply;
-    // The newest unapplied observation of each subscription's torrent, keyed
-    // as the engine keys them, so an earlier subscription's late message never
-    // replaces a newer one; and the list one drain applies them from.
-    private readonly Dictionary<(long Context, string TorrentId), PipeClient.Observation> _observations = [];
-    private readonly List<PipeClient.Observation> _draining = [];
-    private readonly TurnCallback _detail;
-    private bool _refreshDetail;
     private Torrent[] _selected = [];
     private Torrent? _current;
     private double _downloadRate;
@@ -380,7 +374,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         Notifications = new Notifications(this, strings);
         _dispatcher = dispatcher;
         _apply = new TurnCallback(dispatcher, DispatcherQueuePriority.Normal, ApplyLatest);
-        _detail = new TurnCallback(dispatcher, DispatcherQueuePriority.Low, DrainDetail);
         Work = new(dispatcher);
         _client = new PipeClient(strings);
         Library = new LibraryBrowser(strings, dispatcher, Work);
@@ -775,10 +768,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         ];
         Settings.Updates.PropertyChanged += (_, _) => ObserveUpdates();
         _client.Snapshot += QueueSnapshot;
-        _client.Observed += observation => QueueDetail(observation);
         _client.CommandReplied += reply =>
         {
-            QueueDetail(null);
             if (reply is { Succeeded: true, Requester: Requester.Person })
                 _dispatcher.TryEnqueue(Notifications.ClearError);
         };
@@ -959,6 +950,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         var rowsChanged = false;
         List<Torrent>? updated = null;
         var inspectedChanged = false;
+        var selectionChanged = false;
         foreach (var item in snapshot.GetProperty("torrents").EnumerateArray())
         {
             var torrentId = item.GetProperty("torrent_id").GetString()!;
@@ -976,11 +968,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             // The torrent's own id, which lives as long as the torrent, so
             // the set keeps no string of this snapshot past it.
             _listed.Add(torrent.TorrentId);
-            var changed = torrent.Update(item);
+            var changed = torrent.Update(item, out var affectsCommands);
             if (changed)
                 (updated ??= []).Add(torrent);
             rowsChanged |= changed;
             inspectedChanged |= changed && ReferenceEquals(torrent, Inspector.Target);
+            if (affectsCommands && !selectionChanged)
+                selectionChanged = _selected.Contains(torrent);
         }
         // Every listed torrent is in _byId now, so _byId holds more only when
         // the engine stopped listing some. The selection holds only torrents
@@ -995,12 +989,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             _selected = _selected.Where(row => _listed.Contains(row.TorrentId)).ToArray();
         }
-        var selectionChanged =
-            previousSelection != _selected.Length || rowsChanged && _selected.Length > 0;
         if (_current is not null && !_listed.Contains(_current.TorrentId))
             _current = null;
         if (previousSelection != _selected.Length)
+        {
+            selectionChanged = true;
             SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
         var languageSaved = snapshot.GetProperty("language_saved").GetBoolean();
         _languageSaved = languageSaved;
         AddDraft.ApplyDefaults(
@@ -1163,71 +1158,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         if (!_closed && latest is not null)
         {
             Apply(latest.Value);
-        }
-    }
-
-    private void QueueDetail(PipeClient.Observation? observation)
-    {
-        lock (_snapshotGate)
-        {
-            if (observation is null)
-            {
-                // Replies invalidate the context before any buffered observation can apply.
-                _refreshDetail = true;
-                foreach (var dropped in _observations.Values)
-                {
-                    dropped.Return();
-                }
-                _observations.Clear();
-            }
-            else if (_refreshDetail)
-            {
-                observation.Return();
-            }
-            else
-            {
-                var key = (observation.Context, observation.TorrentId);
-                if (_observations.Remove(key, out var replaced))
-                {
-                    replaced.Return();
-                }
-                _observations[key] = observation;
-            }
-        }
-        _detail.Request();
-    }
-
-    private void DrainDetail()
-    {
-        bool refresh;
-        lock (_snapshotGate)
-        {
-            _draining.AddRange(_observations.Values);
-            _observations.Clear();
-            refresh = _refreshDetail;
-            _refreshDetail = false;
-        }
-        try
-        {
-            if (_closed)
-            {
-                return;
-            }
-            if (refresh)
-            {
-                Inspector.RefreshDetail();
-            }
-            else
-            {
-                foreach (var message in _draining)
-                {
-                    Inspector.Receive(message);
-                }
-            }
-        }
-        finally
-        {
-            _draining.Clear();
         }
     }
 

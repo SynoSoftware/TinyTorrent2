@@ -40,8 +40,13 @@ public sealed partial class Inspector : INotifyPropertyChanged
     // The view the engine's subscription serves, until a new view replaces it.
     private Subscription? _subscription;
 
-    // Observations of the subscription waiting to apply, the newest of each torrent.
+    // The receive thread queues observations and the UI thread takes them; the
+    // gate guards the newest waiting one of each torrent, and whether a
+    // command's reply made the subscription's facts out of date.
+    private readonly object _gate = new();
     private readonly Dictionary<string, PipeClient.Observation> _observed = new(StringComparer.Ordinal);
+    private bool _outdated;
+    private readonly TurnCallback _observe;
     private bool _observing;
 
     // The torrents whose fresh facts the current round still lacks, and those
@@ -55,8 +60,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
     private TaskCompletionSource? _fileSave;
     private bool _filesLoaded;
     private bool _editingTrackers;
-    private Exception? _readFailure;
-    private Exception? _editFailure;
+    private Failure? _failure;
     private string _trackerInput = string.Empty;
     private string _trackerOriginal = string.Empty;
     private JsonElement? _confirmedFiles;
@@ -80,14 +84,30 @@ public sealed partial class Inspector : INotifyPropertyChanged
     public bool IsAvailable =>
         _owner.IsConnected && HasContent && (_target is null || _owner.Contains(_target));
 
+    /// <summary>The one failure the inspector shows, named by the action that failed.</summary>
+    private abstract record Failure(Exception Error)
+    {
+        internal sealed record Read(Exception Error) : Failure(Error);
+
+        // File choices not sent, which the draft keeps.
+        internal sealed record Files(Exception Error) : Failure(Error);
+
+        // A tracker list not saved, which the editor keeps beside its Save.
+        internal sealed record Trackers(Exception Error) : Failure(Error);
+
+        internal sealed record Reannounce(Exception Error) : Failure(Error);
+    }
+
     private bool IsCurrent(int context) => context == _context && IsVisible && IsAvailable;
 
     // A save keeps its controls enabled so later input keeps focus.
     private bool CanSave =>
         _target is not null && _owner.Contains(_target) && IsAvailable && _owner.CanSave;
-    public bool CanEdit => IsVisible && CanSave && !IsReplacing && !_owner.IsClosing;
+    public bool CanEdit =>
+        IsVisible && CanSave && !IsReplacing && _subjectFrame is null && !_owner.IsClosing;
     public bool IsPending => _pending is not null;
-    private bool IsStarting => _readFailure is CommandException { Reason: EngineFailure.Starting };
+    private bool IsStarting =>
+        _failure is Failure.Read { Error: CommandException { Reason: EngineFailure.Starting } };
     public bool IsLoading =>
         _subjectFrame is not null
         || _fetching
@@ -97,11 +117,10 @@ public sealed partial class Inspector : INotifyPropertyChanged
     internal bool HasTrackerChanges => _editingTrackers && _trackerInput != _trackerOriginal;
     private bool IsRemoved =>
         !IsGlobal && _owner.IsConnected && _target is not null && !_owner.Contains(_target);
-    public bool HasError => IsRemoved || (_readFailure is not null && !IsStarting) || _editFailure is not null;
+    public bool HasError => IsRemoved || _failure is not null && !IsStarting;
     public string Message =>
         IsRemoved ? Text.Get("inspector", "removed")
-        : _editFailure is { } edit ? Text.Error(edit)
-        : !IsStarting && _readFailure is { } read ? Text.Error(read)
+        : _failure is { } failure && !IsStarting ? Text.Error(failure.Error)
         : string.Empty;
     public FileSelection Files { get; private set; }
 
@@ -141,7 +160,10 @@ public sealed partial class Inspector : INotifyPropertyChanged
     public int PieceSize { get; private set; }
     public int PieceCount { get; private set; }
     public bool? IsPrivate { get; private set; }
-    public bool HasMetadata => IsPrivate.HasValue;
+
+    // A row's size above zero proves the metadata before General is read. The
+    // size counts only wanted files, so zero proves nothing.
+    public bool HasMetadata => IsPrivate.HasValue || _target is { Size: > 0 };
     public bool IsIndeterminate => !HasMetadata && _target is { IsError: false };
 
     // Summary shows the error text, which the Error state's word would only
@@ -190,7 +212,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
     public string CreatorText => Creator.Length > 0 ? Creator : Strings.NoValue;
     public string CreatedText => Created is { } created ? Text.Time(created) : Strings.NoValue;
     public string PiecesText =>
-        HasMetadata
+        PieceCount > 0
             ? Text.Format(
                 "inspector",
                 "piece_count",
@@ -218,6 +240,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
     public bool IsEditingTrackers => _editingTrackers;
     public bool HasFileChanges => _fileChanges.Count > 0;
     public bool HasFiles => _filesLoaded;
+    public bool AwaitsMetadata => !HasFiles && !HasMetadata;
     public InspectorSection Section => _section;
     public string TrackerInput
     {
@@ -228,7 +251,8 @@ public sealed partial class Inspector : INotifyPropertyChanged
             if (_trackerInput == value)
                 return;
             _trackerInput = value;
-            _editFailure = null;
+            if (_failure is Failure.Trackers)
+                _failure = null;
             Refresh();
         }
     }
@@ -236,13 +260,17 @@ public sealed partial class Inspector : INotifyPropertyChanged
     public bool CanSaveTrackers => CanEdit && _editingTrackers;
     public ICommand CancelTrackers { get; }
     public ICommand Retry { get; }
+    public bool ShowsRetry => !IsRemoved && _failure is not (null or Failure.Trackers);
     public string RetryToolTip =>
-        Text.Get(
-            "inspector",
-            HasFileChanges ? "retry_files_tip"
-                : _section == InspectorSection.Speed ? "retry_speed_tip"
-                : "retry_tip"
-        );
+        _failure switch
+        {
+            Failure.Files => Text.Get("inspector", "retry_files_tip"),
+            Failure.Reannounce => Text.Get("trackers", "reannounce_tip"),
+            _ => Text.Get(
+                "inspector",
+                _section == InspectorSection.Speed ? "retry_speed_tip" : "retry_tip"
+            ),
+        };
     public ICommand Restart => _owner.Restart;
     public bool CanRestart => _owner.CanRestart;
     public string RestartText => _owner.RestartText;
@@ -268,6 +296,9 @@ public sealed partial class Inspector : INotifyPropertyChanged
         _owner = owner;
         _client = client;
         _dispatcher = dispatcher;
+        _observe = new TurnCallback(dispatcher, DispatcherQueuePriority.Low, () => _ = TakeObserved());
+        client.Observed += Receive;
+        client.CommandReplied += _ => Outdate();
         DownloadCities = new RelayCommand(
             () => _owner.DownloadData(_owner.Geolocation.Download),
             () => _owner.Geolocation.Download.CanStart && !_owner.IsClosing
@@ -304,18 +335,29 @@ public sealed partial class Inspector : INotifyPropertyChanged
             () =>
             {
                 CancelTrackerDraft();
+                // The edit was all that kept a removed torrent here.
+                if (IsRemoved)
+                    QueueSubject();
                 return Task.CompletedTask;
             },
             () => !IsPending && _editingTrackers
         );
         Retry = new RelayCommand(
-            () => HasFileChanges ? SaveFiles() : Read(),
-            () => HasFileChanges ? CanEdit : IsAvailable && !IsLoading
+            () => _failure switch
+            {
+                Failure.Files => SaveFiles(),
+                Failure.Reannounce => Announce(),
+                _ => Read(),
+            },
+            () => _failure switch
+            {
+                Failure.Files => CanEdit,
+                Failure.Reannounce => CanAnnounce,
+                Failure.Read => IsAvailable && !IsLoading,
+                _ => false,
+            }
         );
-        Reannounce = new RelayCommand(
-            () => Apply("reannounce", new { torrent_id = _target!.TorrentId }),
-            () => CanEdit && !_editingTrackers
-        );
+        Reannounce = new RelayCommand(Announce, () => CanAnnounce);
         RetryTorrent = new RelayCommand(
             () => _owner.SendRetry([_target!]),
             () => CanEdit && _target is { CanRetry: true } target && _owner.Contains(target)
@@ -361,7 +403,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         {
             if (!ReferenceEquals(sender, Files))
                 return;
-            _readFailure = error;
+            EndRead(error);
             Refresh();
         };
         return files;
@@ -399,10 +441,10 @@ public sealed partial class Inspector : INotifyPropertyChanged
         if (HasDraft || IsPending)
             return false;
         RenewPeerSubject();
-        _readFailure = _editFailure = null;
+        _failure = null;
         CancelDraft();
         IsReplacing =
-            IsVisible && HasContent
+            IsVisible && _owner.IsConnected && HasContent
             && (target is not null || section is InspectorSection.Peers or InspectorSection.Speed);
         Clear();
         _target = target;
@@ -437,7 +479,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
             return;
         _section = section;
         Invalidate();
-        _readFailure = null;
+        LeaveFailure();
         Refresh();
         QueueRead();
     }
@@ -462,11 +504,12 @@ public sealed partial class Inspector : INotifyPropertyChanged
                 Invalidate();
             else if (!IsActive)
                 CancelReading();
-            _readFailure = null;
+            LeaveFailure();
         }
         if (!IsVisible)
             return;
-        if (_target is not null && !_owner.Contains(_target))
+        // An unfinished edit keeps its removed torrent until the person cancels.
+        if (_target is not null && !_owner.Contains(_target) && !HasDraft && !IsPending)
         {
             QueueSubject();
             return;
@@ -481,7 +524,11 @@ public sealed partial class Inspector : INotifyPropertyChanged
     internal void Disconnect()
     {
         if (IsVisible)
+        {
             Invalidate();
+            // No read can bring a replacement until the engine answers again.
+            IsReplacing = false;
+        }
         ForgetHiddenSwarms();
         History = null;
         Refresh();
@@ -515,6 +562,25 @@ public sealed partial class Inspector : INotifyPropertyChanged
         && _subscription is { } held
         && held.Serves(_context, Subjects(), SubscribedKeys());
 
+    // A read's outcome ends the wait for a replacement, unless the engine is
+    // still starting. It leaves the failure of the person's own action, which
+    // a read does not repair.
+    private void EndRead(Exception? error = null)
+    {
+        if (_failure is null or Failure.Read)
+            _failure = error is null ? null : new Failure.Read(error);
+        if (!IsStarting)
+            IsReplacing = false;
+    }
+
+    // A failure stays behind with the view it belongs to, but an unsaved edit
+    // keeps its own.
+    private void LeaveFailure()
+    {
+        if (_failure is not (Failure.Files or Failure.Trackers))
+            _failure = null;
+    }
+
     private async Task Read()
     {
         if (!IsVisible || !IsAvailable || _fetching || IsPending || _owner.IsClosing)
@@ -535,8 +601,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
                     return;
                 }
                 History = history;
-                IsReplacing = false;
-                _readFailure = null;
+                EndRead();
                 changed = true;
                 return;
             }
@@ -559,7 +624,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
                 // The next read subscribes again, as the engine may not have
                 // taken this subscription.
                 _subscription = null;
-                _readFailure = error;
+                EndRead(error);
                 changed = true;
             }
         }
@@ -598,7 +663,6 @@ public sealed partial class Inspector : INotifyPropertyChanged
         var subscription = new Subscription(context, targets, keys);
         var round = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _subscription = subscription;
-        ForgetObserved();
         _failed.Clear();
         _unready.Clear();
         _unready.UnionWith(subscription.Ids);
@@ -632,53 +696,96 @@ public sealed partial class Inspector : INotifyPropertyChanged
             await ready;
     }
 
-    internal void Receive(PipeClient.Observation observation)
+    // Runs on the receive thread, which passes on only the current
+    // subscription's observations, so an earlier one never replaces a newer.
+    private void Receive(PipeClient.Observation observation)
     {
-        if (
-            _subscription is not { } subscription
-            || observation.SessionId != _session
-            || observation.Context != subscription.Context
-        )
+        lock (_gate)
         {
-            observation.Return();
-            return;
+            if (_outdated)
+            {
+                observation.Return();
+                return;
+            }
+            if (_observed.Remove(observation.TorrentId, out var replaced))
+            {
+                replaced.Return();
+            }
+            _observed[observation.TorrentId] = observation;
         }
-        if (_observed.Remove(observation.TorrentId, out var replaced))
-        {
-            replaced.Return();
-        }
-        _observed[observation.TorrentId] = observation;
-        if (!_observing)
-            _ = ApplyObserved();
+        _observe.Request();
     }
 
-    // Applies the observations in turns that never overlap, so each turn
-    // starts from the view the last one left.
-    private async Task ApplyObserved()
+    // Runs on the receive thread when a command is answered. Until the view is
+    // read again, nothing it observed before the reply may overwrite a
+    // confirmed edit.
+    private void Outdate()
     {
+        lock (_gate)
+        {
+            _outdated = true;
+            foreach (var observation in _observed.Values)
+            {
+                observation.Return();
+            }
+            _observed.Clear();
+        }
+        _observe.Request();
+    }
+
+    // Applies everything that waits as one batch. Batches never overlap, so
+    // each starts from the view the last one left, and each takes a turn of its
+    // own, so frames run between them.
+    private async Task TakeObserved()
+    {
+        bool outdated;
+        PipeClient.Observation[] waiting = [];
+        lock (_gate)
+        {
+            outdated = _outdated;
+            _outdated = false;
+            if (!_observing)
+            {
+                waiting = [.. _observed.Values];
+                _observed.Clear();
+            }
+        }
+        if (outdated)
+        {
+            RefreshDetail();
+            return;
+        }
+        if (waiting.Length == 0)
+        {
+            return;
+        }
         _observing = true;
         try
         {
-            while (_observed.Count > 0 && _subscription is { } subscription)
+            // The view can change while an observation waits.
+            if (_subscription is { } subscription)
             {
-                PipeClient.Observation[] batch = [.. _observed.Values];
-                _observed.Clear();
-                try
+                var batch = waiting
+                    .Where(observation =>
+                        observation.Context == subscription.Context && observation.SessionId == _session
+                    )
+                    .ToArray();
+                if (batch.Length > 0)
                 {
                     await Apply(batch, subscription);
-                }
-                finally
-                {
-                    // Apply has awaited every reader of the batch, the peers'
-                    // worker included, so its buffers go back to the pool.
-                    foreach (var observation in batch)
-                        observation.Return();
                 }
             }
         }
         finally
         {
+            // Apply has awaited every reader of the batch, the peers' worker
+            // included, so its buffers go back to the pool.
+            foreach (var observation in waiting)
+            {
+                observation.Return();
+            }
             _observing = false;
+            _observe.Request();
         }
     }
 
@@ -701,7 +808,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
                 answered.Add(torrentId);
                 if (subscription.Ids.Length == 1)
                 {
-                    _readFailure = error;
+                    EndRead(error);
                     Refresh();
                 }
                 continue;
@@ -722,8 +829,6 @@ public sealed partial class Inspector : INotifyPropertyChanged
                 var refresh = await ApplyPeers(peers, context);
                 if (!IsCurrent(context))
                     return;
-                refresh |= _readFailure is not null;
-                _readFailure = null;
                 if (refresh)
                     Refresh();
             }
@@ -740,7 +845,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         {
             if (context == _context)
             {
-                _readFailure = error;
+                EndRead(error);
                 Refresh();
             }
             return;
@@ -787,9 +892,9 @@ public sealed partial class Inspector : INotifyPropertyChanged
     {
         RenewPeerSubject();
         _choseScope |= chosen;
-        IsReplacing = IsVisible && HasContent;
+        IsReplacing = IsVisible && IsAvailable;
         History = null;
-        _readFailure = null;
+        _failure = null;
         if (!CanShow(_section))
             _section = InspectorSection.Peers;
         Invalidate();
@@ -807,8 +912,14 @@ public sealed partial class Inspector : INotifyPropertyChanged
 
     private async Task<bool> ApplyDetail(JsonElement reply, int context)
     {
+        if (LacksFiles && reply.GetProperty("metadata_ready").GetBoolean())
+        {
+            // The metadata arrived after ReadPages found none.
+            RefreshDetail();
+            return false;
+        }
         var cancellation = _reading.Token;
-        var changed = _readFailure is not null || IsReplacing;
+        var changed = _failure is Failure.Read || IsReplacing;
         switch (_section)
         {
             case InspectorSection.General:
@@ -837,12 +948,9 @@ public sealed partial class Inspector : INotifyPropertyChanged
                     );
                 break;
             case InspectorSection.Files:
-                if (!_filesLoaded && reply.GetProperty("metadata_ready").GetBoolean())
-                    return false;
-                var files = (HasFiles, HasFileChanges, _confirmedFiles is not null, _editFailure);
+                var files = (HasFiles, HasFileChanges, _confirmedFiles is not null, _failure);
                 ApplyFiles(reply);
-                changed |=
-                    files != (HasFiles, HasFileChanges, _confirmedFiles is not null, _editFailure);
+                changed |= files != (HasFiles, HasFileChanges, _confirmedFiles is not null, _failure);
                 break;
             case InspectorSection.Trackers:
                 if (reply.GetProperty("trackers").ValueKind == JsonValueKind.Null)
@@ -898,8 +1006,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
                     return false;
                 break;
         }
-        IsReplacing = false;
-        _readFailure = null;
+        EndRead();
         return changed;
     }
 
@@ -929,7 +1036,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         if (History is null)
         {
             History = day;
-            IsReplacing = false;
+            EndRead();
             Refresh();
         }
         data = await _client.Read("history", HistoryArguments("five_minutes")).WaitAsync(cancellation);
@@ -992,18 +1099,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         _reading = new();
         _fetching = false;
         _subscription = null;
-        ForgetObserved();
         _firstRound = null;
-    }
-
-    // The waiting observations are in no batch, so nothing else reads them.
-    private void ForgetObserved()
-    {
-        foreach (var observation in _observed.Values)
-        {
-            observation.Return();
-        }
-        _observed.Clear();
     }
 
     // CancelAsync marks the token immediately; callbacks must not run in a click.
@@ -1032,6 +1128,15 @@ public sealed partial class Inspector : INotifyPropertyChanged
         var privacy = reply.GetProperty("private");
         IsPrivate = privacy.ValueKind == JsonValueKind.Null ? null : privacy.GetBoolean();
     }
+
+    // Whether the section still needs what ReadPages reads.
+    private bool LacksFiles =>
+        _section switch
+        {
+            InspectorSection.Files => !_filesLoaded,
+            InspectorSection.Pieces => _pieceFiles is null,
+            _ => false,
+        };
 
     // Names, sizes and pieces come from the file tree and pages, which
     // ReadPages reads before this view, so the rows exist once the engine has
@@ -1062,7 +1167,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
                 return;
             Files = files;
             _filesLoaded = true;
-            IsReplacing = false;
+            EndRead();
             Refresh();
         }
         else if (section == InspectorSection.Pieces && _pieceFiles is null)
@@ -1122,7 +1227,8 @@ public sealed partial class Inspector : INotifyPropertyChanged
         )
         {
             _fileChanges.Clear();
-            _editFailure = null;
+            if (_failure is Failure.Files)
+                _failure = null;
         }
         Files.Apply(reply, IsPending || HasFileChanges);
     }
@@ -1189,13 +1295,14 @@ public sealed partial class Inspector : INotifyPropertyChanged
                         changes = FileChoice.Changes(sent),
                         loaded = Files.Loaded(sent),
                     },
+                    error => new Failure.Files(error),
                     () =>
                     {
                         foreach (var choice in sent)
                             _fileChanges.Remove(choice);
                     }
                 );
-                if (_editFailure is not null)
+                if (reply is null)
                     break;
                 _fileReply = reply;
             }
@@ -1220,7 +1327,8 @@ public sealed partial class Inspector : INotifyPropertyChanged
         );
         _trackerInput = _trackerOriginal;
         _editingTrackers = true;
-        _editFailure = null;
+        if (_failure is Failure.Reannounce)
+            _failure = null;
         Refresh();
     }
 
@@ -1248,7 +1356,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
                 || address.Scheme is not "http" and not "https" and not "udp"
             )
             {
-                _editFailure = new CommandException("invalid_trackers", url);
+                _failure = new Failure.Trackers(new CommandException("invalid_trackers", url));
                 Refresh();
                 return;
             }
@@ -1259,6 +1367,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         await Apply(
             "edit",
             new { torrent_id = _target!.TorrentId, changes = new { trackers } },
+            error => new Failure.Trackers(error),
             () =>
             {
                 if (!_editingTrackers)
@@ -1270,10 +1379,20 @@ public sealed partial class Inspector : INotifyPropertyChanged
         );
     }
 
+    private bool CanAnnounce => CanEdit && !_editingTrackers;
+
+    private Task Announce() =>
+        Apply(
+            "reannounce",
+            new { torrent_id = _target!.TorrentId },
+            error => new Failure.Reannounce(error)
+        );
+
     // Gives the engine's reply, or null when the command failed.
     private async Task<JsonElement?> Apply(
         string command,
         object arguments,
+        Func<Exception, Failure> failed,
         Action? confirmed = null
     )
     {
@@ -1282,7 +1401,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         Invalidate();
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending = pending;
-        _editFailure = null;
+        _failure = null;
         Refresh();
         try
         {
@@ -1292,7 +1411,9 @@ public sealed partial class Inspector : INotifyPropertyChanged
         }
         catch (Exception error)
         {
-            _editFailure = error;
+            // A tracker list refused while the command ran keeps its failure.
+            if (_failure is null or Failure.Read)
+                _failure = failed(error);
             return null;
         }
         finally
@@ -1308,7 +1429,8 @@ public sealed partial class Inspector : INotifyPropertyChanged
     {
         _editingTrackers = false;
         _trackerInput = _trackerOriginal;
-        _editFailure = null;
+        if (_failure is Failure.Trackers)
+            _failure = null;
         Refresh();
     }
 
@@ -1324,7 +1446,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         while (_pending is { } pending)
         {
             await pending.Task;
-            if (!Current() || HasDraft && _editFailure is not null && CanSave)
+            if (!Current() || HasDraft && CanSave && _failure is Failure.Files or Failure.Trackers)
                 return false;
         }
         if (_editingTrackers)
@@ -1349,6 +1471,8 @@ public sealed partial class Inspector : INotifyPropertyChanged
         _fileChanges.Clear();
         if (restoreFiles && _confirmedFiles is { } files)
             Files.Apply(files, false);
+        if (_failure is Failure.Files)
+            _failure = null;
         CancelTrackerDraft();
     }
 

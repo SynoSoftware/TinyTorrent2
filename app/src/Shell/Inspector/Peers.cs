@@ -482,7 +482,7 @@ public sealed partial class Inspector
             // The first rows came from kept swarms.
             if (first && Peers is not null)
             {
-                IsReplacing = false;
+                EndRead();
                 Refresh();
             }
         }
@@ -508,8 +508,6 @@ public sealed partial class Inspector
                 var refresh = await ApplyPeers([(slot, targets[slot].TorrentId, rows)], context);
                 if (!IsCurrent(context))
                     return false;
-                refresh |= _readFailure is not null;
-                _readFailure = null;
                 if (refresh)
                     Refresh();
             }
@@ -523,14 +521,13 @@ public sealed partial class Inspector
         }
         // A torrent removed meanwhile leaves the view when the next snapshot
         // takes it out of the scope, which subscribes again.
-        var refreshes = _readFailure is not null || Peers is null || IsReplacing;
-        IsReplacing = false;
+        var refreshes = _failure is Failure.Read || Peers is null || IsReplacing;
         // A view of one torrent that could not be read keeps showing why.
         if (targets.Length == 1 && _failed.Contains(targets[0].TorrentId))
             return refreshes;
+        EndRead();
         // A scope whose torrents have no peers is read and empty.
         Peers ??= [];
-        _readFailure = null;
         return refreshes;
     }
 
@@ -608,8 +605,8 @@ public sealed partial class Inspector
     /// view's torrents, in one pass on a worker that also looks up the peers'
     /// locations. Only the peers that changed raise their properties; a join or
     /// leave publishes the view's new list, joined once for the whole batch.
-    /// Returns whether the pane must refresh: for the first rows or a
-    /// replacement's end.
+    /// Returns whether the pane must refresh: for the first rows, a
+    /// replacement's end or a failure cleared.
     /// </summary>
     private async Task<bool> ApplyPeers(
         IReadOnlyList<(int Slot, string TorrentId, JsonElement Rows)> batch,
@@ -678,7 +675,7 @@ public sealed partial class Inspector
         {
             PeerVersion++;
         }
-        var refreshes = Peers is null || IsReplacing;
+        var refreshes = _failure is Failure.Read || Peers is null || IsReplacing;
         if (swarms is not null)
         {
             _viewSwarms = swarms;
@@ -693,7 +690,7 @@ public sealed partial class Inspector
         if (changed)
             RowsUpdated?.Invoke(this, InspectorSection.Peers);
         ShowCounts();
-        IsReplacing = false;
+        EndRead();
         return refreshes;
     }
 }

@@ -232,8 +232,9 @@ peer list after each command reply. A change of the scope's torrents
 subscribes again without a release.
 
 Views apply those facts immediately and retain known values while missing ones
-arrive. The window keeps the newest undelivered observation per subscription
-and torrent, and applies all waiting observations in one UI pass. Peer rows are matched within
+arrive. The inspector holds the one queue of waiting observations. It keeps the
+newest of each torrent and applies all that wait as one batch in one UI turn, so
+frames run between batches. Peer rows are matched within
 the affected torrent, so an ordinary rate or state change updates existing rows
 and keeps their identity instead of rebuilding the whole list.
 
@@ -243,7 +244,7 @@ the kept rows, and the UI thread updates only the peers that joined, left or
 changed, plus one copy of the view's row references after a join or a leave.
 Every delivery step replaces or drops whole messages: the engine's
 keyed slot, the withdrawal of an earlier subscription's messages, the receive
-thread's context check and the window's drain. A change message lost at any
+thread's context check and the inspector's queue. A change message lost at any
 of them would leave the window wrong until a full list arrived, so changes on
 the wire would need a baseline per subscriber and a resync after each drop.
 
@@ -251,10 +252,12 @@ The window parses each observation once, into pooled buffers, and keeps it
 there until the inspector has applied it. A worker reads the peer list from
 that parse, so a large swarm's push is neither copied nor parsed again. Once
 the receive thread has passed an observation on, only the inspector returns
-its buffers, after every reader of its batch, that worker included, has
-finished, because a buffer returned while something still reads it shows
-wrong peers without an error. An observation dropped earlier, because it was
-stale or a newer one replaced it, is left to the garbage collector. The other sections are small, and the inspector applies a
+its buffers. It returns an applied one after every reader of its batch, that
+worker included, has finished, because a buffer returned while something still
+reads it shows wrong peers without an error. It returns one that a newer
+observation replaced, that a command reply made out of date, or whose
+subscription was left, without applying it. A lock guards the queue, because
+the receive thread fills it and the UI thread empties it. The other sections are small, and the inspector applies a
 copy of their values, because it keeps parts of them. The window
 invalidates its context on command replies before applying later pushed data,
 so a queued pre-command result cannot overwrite a confirmed edit.

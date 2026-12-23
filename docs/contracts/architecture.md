@@ -417,11 +417,15 @@ path.
 These settle ownership questions that the code alone does not answer. GitHub
 issues own actionable work and its status.
 
-- [PipeClient.Files](../../app/src/Shared/Engine/PipeClient/Files.cs) holds Inspector
-  arbitration through the matching fresh push, including after a cached-ready
-  reply. Background file reads settle there; Inspector alone decides whether
-  its current presentation accepts a result. The
+- [PipeClient](../../app/src/Shared/Engine/PipeClient.cs) replaces and withdraws
+  the inspector's unsent subscription, and drops an observation of a
+  subscription that the inspector has left. The inspector alone decides whether
+  its current presentation accepts an observation, because its view can change
+  after the client let one through. The
   [pipe API contract](pipe-api.md#snapshots-and-detail) owns that lifetime.
+  [PipeClient.Files](../../app/src/Shared/Engine/PipeClient/Files.cs) reads a
+  torrent's file pages for the inspector, Open, Library and the question about
+  lost files. These reads are independent of the inspector's subscription.
 - `Settings.Editor` holds the engine setting fields and the Plugins search
   limit as `Setting`s; `Library.Browser` owns the provider and automatic
   download choices. `Subtitles.Settings` presents the subtitle choices, and

@@ -39,7 +39,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(Strings strings)
     {
         // Assigned first, because the rest of the constructor can request these.
-        _menus = new TurnCallback(DispatcherQueue, DispatcherQueuePriority.Low, PrepareMenus);
+        _menus = new TurnCallback(DispatcherQueue, DispatcherQueuePriority.Low, FillMenus);
         _status = new TurnCallback(DispatcherQueue, DispatcherQueuePriority.Low, UpdateStatus);
         _dragUpdate = new TurnCallback(DispatcherQueue, DispatcherQueuePriority.Low, UpdateDragRegions);
         Model = new MainViewModel(strings, DispatcherQueue, new Navigation(PrepareNavigation));

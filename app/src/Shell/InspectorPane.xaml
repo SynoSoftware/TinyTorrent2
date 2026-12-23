@@ -626,7 +626,7 @@
             VerticalAlignment="Center"
             TextTrimming="CharacterEllipsis"
             controls:Trimming.ShowsToolTip="True"
-            Visibility="{x:Bind controls:Visibilities.Unless(Model.HasFiles), Mode=OneWay}"
+            Visibility="{x:Bind Model.AwaitsMetadata, Mode=OneWay}"
           />
         </Grid>
         <Grid
@@ -1321,6 +1321,7 @@
             x:Name="Retry"
             Text="{x:Bind Model.Text.Get('inspector', 'retry')}"
             Command="{x:Bind Model.Retry}"
+            Visibility="{x:Bind Model.ShowsRetry, Mode=OneWay}"
           />
         </InfoBar.ActionButton>
       </InfoBar>

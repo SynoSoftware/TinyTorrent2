@@ -55,6 +55,7 @@ public sealed partial class Inspector
         _subjectFrame = null;
         var workspace = _workspace;
         _workspace = null;
+        IsReplacing = false;
         Files.IsEnabled = false;
         if (workspace == WindowPage.Torrents)
             Invalidate();
@@ -84,6 +85,11 @@ public sealed partial class Inspector
 
     private void OnLibraryDetail(object? sender, EventArgs args) => QueueSubject(replace: false);
 
+    /// <param name="replace">
+    /// Another Library file replaces the shown one from now on. A torrent does
+    /// so only once <see cref="Retarget"/> accepts it, because an unfinished
+    /// edit can keep the shown one.
+    /// </param>
     private void QueueSubject(bool replace = true)
     {
         if (!IsActive)
@@ -92,8 +98,10 @@ public sealed partial class Inspector
         if (IsVisible)
             Invalidate();
         else
+        {
             CancelReading();
-        IsReplacing |= replace;
+            IsReplacing |= replace;
+        }
         _subjectFrame = new FrameCallback(_dispatcher, () =>
         {
             _subjectFrame = null;
@@ -115,8 +123,6 @@ public sealed partial class Inspector
         else if (changed && _target is null && !HasPeerScope)
             RefreshScope(chosen: !OnlyDrops(_selection, selected));
         _selection = selected;
-        if (!HasContent)
-            IsReplacing = false;
         Refresh();
         QueueRead();
     }

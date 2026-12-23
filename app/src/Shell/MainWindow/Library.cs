@@ -14,6 +14,7 @@ public sealed partial class MainWindow
 {
     private LibraryTable? _libraryTable;
     private CancellationTokenSource? _associationRead;
+    private CancellationTokenSource? _originsRead;
 
     private void ConfigureLibrary()
     {
@@ -201,6 +202,37 @@ public sealed partial class MainWindow
         {
             if (ReferenceEquals(_associationRead, cancellation))
                 _associationRead = null;
+        }
+    }
+
+    // Reads the torrents that list the selected file, which Show in Torrents in
+    // the Library menu needs. Only an open inspector reads them otherwise.
+    private async void ReadOrigins()
+    {
+        _originsRead?.Cancel();
+        if (
+            Model.Page != WindowPage.Library
+            || Model.Library.Selected is not { } selected
+            || Model.Library.HasOrigins(selected.Entry.EntryId)
+        )
+            return;
+        using var cancellation = new CancellationTokenSource();
+        _originsRead = cancellation;
+        try
+        {
+            var origins = await Model.Library.ReadOrigins(selected.Entry.EntryId, cancellation.Token);
+            if (!cancellation.IsCancellationRequested)
+                Model.Library.ApplyOrigins(selected.Entry.EntryId, origins);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            Model.Library.ReportCommand(error);
+        }
+        finally
+        {
+            if (ReferenceEquals(_originsRead, cancellation))
+                _originsRead = null;
         }
     }
 

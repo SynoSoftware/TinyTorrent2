@@ -366,6 +366,18 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         Time = 1UL << 36,
     }
 
+    // What the window's selection commands and their menu items read: whether
+    // they can run, and the state they show.
+    private const Fields CommandFacts =
+        Fields.IsMoving
+        | Fields.Queue
+        | Fields.Sequential
+        | Fields.FirstLast
+        | Fields.DownloadLimit
+        | Fields.UploadLimit
+        | Fields.CanRetry
+        | Fields.Question;
+
     // Each property with the facts it is computed from. An update raises a
     // property only when one of them changed, so a row's bindings re-read and
     // format only what moved; one notice per property is shared by every row.
@@ -475,7 +487,10 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         Raise(Fields.Connected);
     }
 
-    internal bool Update(JsonElement row)
+    /// <summary>
+    /// Applies the engine's facts and returns whether one changed.
+    /// </summary>
+    internal bool Update(JsonElement row, out bool affectsCommands)
     {
         var changed = _connected ? Fields.None : Fields.Connected;
         _connected = true;
@@ -542,6 +557,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
             changed |= Fields.Time;
         }
         Raise(changed);
+        affectsCommands = (facts & CommandFacts) != 0;
         return facts != Fields.None;
 
         T Set<T>(T previous, T value, Fields field)
