@@ -3,13 +3,13 @@
 Double-click `Release.cmd` in the repository root. It generates the installer,
 then opens `artifacts/release/`. There are no setup questions. The first run
 downloads and verifies a portable Inno Setup compiler and Microsoft runtime
-installers; later runs reuse that cache. Visual Studio, the .NET SDK, and the
-owner's compiled `3rdParty/` dependencies must already be available.
+installers; later runs reuse that cache. PowerShell 7, Visual Studio, the .NET
+SDK, and the owner's compiled `3rdParty/` dependencies must already be available.
 
 From PowerShell, run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\Build.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\installer\Build.ps1
 ```
 
 Before it reserves a build number, the command compares every language file of
@@ -64,11 +64,13 @@ silent installations show no notes button. The final page also offers **Open
 TinyTorrent**, checked, unless Windows needs a restart first.
 
 The command builds Release x64 for the engine and publishes the product UI. It
-uses a free artifacts lane when an application or another build occupies the
-default output. It packages a fresh publish directory, checks that both
-executables have the requested version, includes licence notices, and writes
-the installer and its SHA-256 checksum to `artifacts/release/`. Logs and staging
-files remain under `artifacts/installer/` if something needs investigating.
+waits while another build or installer runs, and
+[builds into a folder that no running program uses](../docs/agents/compilation.md#build),
+so a running TinyTorrent stays as it is. It packages a fresh publish directory,
+checks that both executables have the requested version, includes licence
+notices, and writes the installer and its SHA-256 checksum to
+`artifacts/release/`. Logs and staging files remain under `artifacts/installer/`
+if something needs investigating.
 
 ## Signing
 

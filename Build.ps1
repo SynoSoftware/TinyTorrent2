@@ -28,10 +28,8 @@ $history = Join-Path $records 'builds.jsonl'
 $configuration = if ($Release) { 'Release' } else { 'Debug' }
 $flavour = "$($configuration.ToLowerInvariant())_win-x64"
 if ($Capture) { $flavour += '_capture' }
-if (-not (Test-Path -LiteralPath (Join-Path $repository 'lib/TableView/src/TableView.csproj'))) {
-    git -C $repository submodule update --init -- lib/TableView
-    if ($LASTEXITCODE -ne 0) { throw 'Git could not fetch the pinned TableView copy into lib/TableView.' }
-}
+. (Join-Path $repository 'lib/Output.ps1')
+& (Join-Path $repository 'lib/TableView.ps1')
 $extras = @($Project | ForEach-Object { [IO.Path]::GetRelativePath($repository, (Resolve-Path -LiteralPath $_).Path) } | Sort-Object -Unique)
 $properties = ([xml](Get-Content (Join-Path $repository 'Directory.Build.props'))).Project.PropertyGroup
 $engineName = $properties.EngineTargetName | Where-Object { $_ }
@@ -208,38 +206,6 @@ function Find-Current([hashtable] $Sources) {
     }
 }
 
-# Returns the first output root that no running program uses, because Windows
-# refuses to replace a running executable.
-function Find-Free {
-    $resolved = (Get-Item -LiteralPath $artifacts).Target
-    $running = @(Get-Process | Where-Object Path | ForEach-Object Path)
-    for ($lane = 1; ; ++$lane) {
-        $roots = @($artifacts)
-        if ($resolved) { $roots += [IO.Path]::GetFullPath($resolved) }
-        if ($lane -gt 1) { $roots = $roots | ForEach-Object { Join-Path $_ "lanes\$lane" } }
-        $busy = $running | Where-Object {
-            $path = $_
-            $roots | Where-Object { $path.StartsWith("$_\bin\", [StringComparison]::OrdinalIgnoreCase) }
-        }
-        if ($busy) { continue }
-        # A benchmark or test host can load these DLLs from outside this folder.
-        $files = @(
-            Join-Path (Get-Folder $roots[0]) "$windowName.dll"
-            Join-Path (Get-Folder $roots[0]) "$engineName.exe"
-        )
-        if ($extras) { $files += @(Get-Product $roots[0] 'projects') }
-        foreach ($file in $files) {
-            if (-not (Test-Path -LiteralPath $file)) { continue }
-            try {
-                $probe = [IO.File]::Open($file, 'Open', 'ReadWrite', 'None')
-                $probe.Dispose()
-            }
-            catch [IO.IOException] { $busy = $true; break }
-        }
-        if (-not $busy) { return $roots[0] }
-    }
-}
-
 # MSBuild compares file times, so it takes an output for current when a file was
 # saved after the compiler read it and before the output was written. A new
 # write time on every file saved since `$Read` makes the next build compile it.
@@ -261,22 +227,13 @@ function Invoke-MSBuild([string] $Project, [string[]] $Arguments, [string] $Log)
 if (-not (Test-Path -LiteralPath (Join-Path $repository '3rdParty/complete'))) {
     throw '3rdParty is incomplete. Stop and report it to the owner; never rebuild it.'
 }
-$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-$msbuild = @(& $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe') | Select-Object -First 1
-if (-not $msbuild) { throw 'Visual Studio MSBuild could not be found.' }
+$msbuild = Find-MSBuild
 
 $null = New-Item -ItemType Directory -Path (Join-Path $records 'logs') -Force
 # Child processes inherit this priority, so the compilers yield to the owner's
 # foreground work.
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
-$lock = $null
-while (-not $lock) {
-    try { $lock = [IO.File]::Open((Join-Path $records 'build.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
-    catch [IO.IOException] {
-        Write-Host 'Waiting for another build to finish...'
-        Start-Sleep -Seconds 10
-    }
-}
+$lock = Enter-Build $artifacts
 try {
     # Read after the lock, so a build that finished while this one waited counts.
     $read = [DateTime]::UtcNow
@@ -290,7 +247,12 @@ try {
         Write-Host "Artifacts: $current"
         exit 0
     }
-    $root = Find-Free
+    $root = Find-Free $artifacts {
+        param($Root)
+        Join-Path (Get-Folder $Root) "$windowName.dll"
+        Join-Path (Get-Folder $Root) "$engineName.exe"
+        if ($extras) { Get-Product $Root 'projects' }
+    }
     # The app build copies its root's engine beside itself, so that engine must
     # be a build of the current engine source. A current build in another root
     # is copied in; only when none exists is the engine compiled.
@@ -337,8 +299,7 @@ try {
         logs = $logs; binaries = Get-Binaries $root $sources.Keys
     }
     Add-Content -LiteralPath $history -Value ($build | ConvertTo-Json -Compress -Depth 3) -Encoding utf8NoBOM
-    $stray = & "$env:ProgramFiles\gozler\gozler.exe" -path $repository -ad 'regex:^(bin|obj|bin-fl|TestResults)$' '!*\artifacts\*' '!*\3rdParty\*' '!*\.claude\*' -n all
-    if ($LASTEXITCODE -ne 0) { Write-Warning "gozler could not check for generated output outside artifacts/ (exit $LASTEXITCODE)." }
+    $stray = Find-Stray $repository
     if ($stray) { Write-Warning "Generated output appeared outside artifacts/; find the project that wrote it:`n$($stray -join "`n")" }
     if (-not $succeeded) {
         Write-Host "Build failed. Logs: $($logs -join ', ')"

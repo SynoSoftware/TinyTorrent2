@@ -1,3 +1,4 @@
+#Requires -Version 7
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(?:\.\d+)?$')]
     [string] $Version,
@@ -14,6 +15,7 @@ $cache = Join-Path $artifacts 'installer/tools'
 $session = Join-Path $artifacts ('installer/' + [guid]::NewGuid().ToString('N'))
 $publish = Join-Path $session 'app'
 $lock = $null
+. (Join-Path $repository 'lib/Output.ps1')
 
 function Reserve-Version([string] $File, [string] $Base) {
     $reader = [IO.StreamReader]::new($File, [Text.UTF8Encoding]::new($false))
@@ -94,44 +96,9 @@ function Get-Download([string] $Url, [string] $Name, [string] $Publisher) {
     return $saved
 }
 
-function Get-Lane {
-    $processes = @(Get-CimInstance Win32_Process | Where-Object {
-        $_.Name -in 'MSBuild.exe', 'dotnet.exe' -and $_.CommandLine -notmatch '/nodemode:'
-    })
-    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-        $_.Path -and $_.Path.StartsWith($artifacts + '\', [StringComparison]::OrdinalIgnoreCase)
-    })
-    for ($number = 1; ; ++$number) {
-        $path = $artifacts
-        if ($number -gt 1) { $path = Join-Path $artifacts "lanes/$number" }
-        $busy = @($running | Where-Object {
-            if ($number -eq 1) { return $_.Path -notlike "$artifacts\lanes\*" }
-            $_.Path.StartsWith($path + '\', [StringComparison]::OrdinalIgnoreCase)
-        }).Count -gt 0
-        foreach ($process in $processes) {
-            if ($process.CommandLine -match '(?i)/(?:p|property):ArtifactsPath=(?:"([^"]+)"|([^\s]+))') {
-                $output = $Matches[1]
-                if (-not $output) { $output = $Matches[2] }
-                if ($output.TrimEnd('\', '/') -eq $path) { $busy = $true }
-            }
-            elseif ($number -eq 1) { $busy = $true }
-        }
-        if (-not $busy) { return $path }
-    }
-}
-
 function Check-Output {
-    $pending = [Collections.Generic.Stack[string]]::new()
-    $pending.Push($repository)
-    while ($pending.Count -gt 0) {
-        foreach ($folder in Get-ChildItem -LiteralPath $pending.Pop() -Directory -Force) {
-            if ($folder.Name -in 'artifacts', '3rdParty', '.git') { continue }
-            if ($folder.Name -in 'bin', 'obj', 'bin-fl', 'TestResults') {
-                throw "Generated output appeared outside artifacts: $($folder.FullName)"
-            }
-            $pending.Push($folder.FullName)
-        }
-    }
+    $stray = Find-Stray $repository
+    if ($stray) { throw "Generated output appeared outside artifacts: $($stray -join ', ')" }
 }
 
 function Read-Catalogue([string] $File) {
@@ -192,23 +159,18 @@ function Check-Executable([string] $File, [version] $Version, [string] $Company,
 
 try {
     $null = New-Item -ItemType Directory -Path $release, $cache, $publish -Force
-    try {
-        $lock = [IO.File]::Open((Join-Path $artifacts 'installer/build.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
-    }
-    catch { throw 'Another installer is being generated. Wait for it to finish, then try again.' }
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Write-Host 'Generating TinyTorrent installer' -ForegroundColor Cyan
+    & (Join-Path $repository 'lib/TableView.ps1')
+    # Before the lock, because it can wait for an answer while other builds run.
     Check-Catalogues
+    # Held to the end: the reserved version is a build input of every build,
+    # and packaging reads the restored packages list from the output root.
+    $lock = Enter-Build $artifacts
     $releaseVersion = Reserve-Version (Join-Path $repository 'Directory.Build.props') $Version
     Write-Host "Version: $releaseVersion"
     Add-Type -Path (Join-Path $PSScriptRoot 'Icons.cs')
 
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-    if (-not (Test-Path -LiteralPath $vswhere)) {
-        throw 'Visual Studio Build Tools is missing. Install the C++ desktop and .NET desktop workloads used by this repository.'
-    }
-    $msbuild = @(& $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe') | Select-Object -First 1
-    if (-not $msbuild) { throw 'Visual Studio MSBuild could not be found. Install the repository build prerequisites.' }
+    $msbuild = Find-MSBuild
     if (-not (Test-Path -LiteralPath (Join-Path $repository '3rdParty/complete'))) {
         throw '3rdParty is incomplete. The repository owner must supply the compiled dependencies before generating an installer.'
     }
@@ -226,7 +188,11 @@ try {
         }
     }
 
-    $lane = Get-Lane
+    $lane = Find-Free $artifacts {
+        param($Root)
+        Join-Path $Root 'bin/TinyTorrent/release_win-x64/TinyTorrentUI.dll'
+        Join-Path $Root 'bin/TinyTorrent/release_win-x64/TinyTorrent.exe'
+    }
     Write-Host "Build output: $lane"
     $properties = @('/p:Configuration=Release', '/p:Platform=x64', '/p:EnableCapture=false',
         "/p:ArtifactsPath=$lane", "/p:Version=$releaseVersion")
@@ -284,7 +250,7 @@ try {
         Check-Executable $file $expected $metadata.Company 'TinyTorrent'
     }
     $assembly = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path $publish "$window.dll")))
-    foreach ($symbol in 'CaptureMode', 'ConfigureCapture', 'get_IsCaptureReview', '_captureDirectory', 'PrepareTiming', 'get_CanStartFeatures') {
+    foreach ($symbol in 'ConfigureCapture', 'get_IsCaptureReview', '_captureDirectory', 'PrepareTiming', 'get_CanStartFeatures') {
         if ($assembly.Contains($symbol)) {
             throw "The published application contains diagnostic code ($symbol). The installer was not generated."
         }

@@ -60,15 +60,23 @@ stop it.
 The script owns the shared rules, so follow its output instead of repeating its
 work:
 
-- It waits while another build runs, so builds never overlap.
+- It waits while another build or the installer's build runs, so builds never
+  overlap. A build that was stopped leaves no lock behind, because Windows
+  releases the lock with its process.
+- It fetches a missing `lib/TableView` and stops when that copy does not contain
+  the pinned commit, because Git does not move a submodule on a pull. The
+  installer's build makes the same check.
 - It reuses an output that already matches the current build inputs, so a
   repeated request costs seconds.
 - It names each source file saved while it compiled, and gives the file a new
   write time, so the next build compiles it. The output may not contain such a
   file, so build again before a check that depends on it.
 - It builds into the first output folder that no running program uses,
-  including an app DLL loaded by a benchmark host, so it never replaces a
-  running app or a benchmark's assembly.
+  including an app DLL loaded by a benchmark host, so a running app, a capture
+  and a benchmark's assembly stay as they are. `artifacts` is a link to another
+  drive, so it compares real paths: a program counts whether it was started
+  through the link or from that drive. The installer's build follows the same
+  rule, which [Output.ps1](../../lib/Output.ps1) owns for both.
 - It runs MSBuild at below-normal priority, so the owner's own work stays
   responsive.
 - It records each build in `artifacts\compilation\builds.jsonl` and warns when
