@@ -36,7 +36,8 @@ public sealed partial class PeerMap
     private void OnFit(object sender, RoutedEventArgs args) => Fit();
 
     private Destination? Inspected(MapMotion.Displayed? displayed) => displayed is null ? null
-        : Resolve(displayed, _pointed) ?? displayed.Inspection.Destinations.FirstOrDefault(Highlight(displayed).IsMarked);
+        : Resolve(displayed, _pointed)
+            ?? displayed.Inspection.Destinations.FirstOrDefault(destination => IsMarked(displayed, destination));
 
     private void ZoomInspection(float factor, MapMotion.Displayed displayed)
     {
@@ -301,12 +302,11 @@ public sealed partial class PeerMap
                 return;
             var step = args.Key is VirtualKey.Left or VirtualKey.Up ? -1 : 1;
             var index = -1;
-            var highlight = Highlight(displayed);
             // From the pointed destination, else the chosen one while it shows, else the first
             // marked: after a zoom the chosen places can show as several destinations.
             var start = _pointed?.Key ?? Resolve(displayed, _selected)?.Key;
             for (var candidate = 0; candidate < destinations.Count; candidate++)
-                if (start is null ? highlight.IsMarked(destinations[candidate]) : destinations[candidate].Key == start)
+                if (start is null ? IsMarked(displayed, destinations[candidate]) : destinations[candidate].Key == start)
                 {
                     index = candidate;
                     break;

@@ -378,10 +378,12 @@ scope, geolocation and the chosen places, and retains its plain `MapModel`.
 That model aggregates observations, distributes estimated destinations and
 merges the destinations too close to tell apart at the shown zoom.
 `PeerMap` owns native input, focus and inspection; `MapViewport` owns the shared
-projection and navigation calculations. `MapRenderer` owns geometry, animation
-and native resource caches, released when the control unloads. Shell composition
-stays in `Shell/InspectorPane`. Supporting records live with their creator;
-these owners introduce no role folders or additional projects.
+projection and navigation calculations. `MapMotion` presents completed pictures
+and owns the moving dots. `MapPainter` owns the render thread and its pictures.
+`MapRenderer` composes each picture from `MapLand` and `MapArcs`, which own their
+geometry and native resource caches, released when the control unloads. Shell
+composition stays in `Shell/InspectorPane`. Supporting records live with their
+creator; these owners introduce no role folders or additional projects.
 
 WinUI presents confirmed state and pending work. File pickers, clipboard actions,
 and opening Explorer use Windows directly; changes to engine-owned files go

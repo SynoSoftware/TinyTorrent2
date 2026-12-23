@@ -118,9 +118,11 @@ mark counts its members that have no point, so taking such a peer off can clear
 it. It publishes
 detached group copies that nobody subsequently mutates, copying a group again
 only after it changed. The UI
-captures size, appearance and selection intent; `MapMotion`'s dedicated render worker
-owns native geometry, route resources and cached pictures. Its Win2D game loop
-presents completed pictures, fixed-DIP markers and dots. Aggregation and native
+captures size, appearance and selection intent; `MapPainter`, the map's dedicated render
+worker, owns native geometry, route resources and cached pictures. The Win2D game loop of
+`MapMotion` presents completed pictures, fixed-DIP markers and dots. The two meet only at
+the latest request, the latest completed picture and the pictures returned for reuse, so
+neither waits for the other's drawing. Aggregation and native
 rendering never run on the UI thread. Aggregation reads only each peer's
 published immutable record and its location; rendering reads no peers.
 Table selection passes its immutable packet without a UI copy. PeerMap counts
@@ -130,7 +132,11 @@ selection, subject, detail and map lifetime; clearing is immediate and unload
 does not join the task. Accepted immutable place counts reach the render worker
 through the existing handoff, where estimated destinations are resolved. Neither
 UI nor presentation scans the selected peers, and blocked grouping cannot block
-their highlights.
+their highlights. The render worker resolves the marked and the selected destinations
+into one `MapHighlight` when the destinations, the selection or the chosen places change.
+Drawing, moving dots and the arrow keys read that value, so they agree on what is
+selected. High Contrast keeps the selected destinations too, although it mutes nothing,
+because the arrow keys start from them.
 Hit testing reads detached line segments from the same sampled arcs that draw;
 it neither creates nor releases native geometry on the UI thread.
 `MapViewport` supplies detached transforms for preparation and inspection.
@@ -534,6 +540,11 @@ rebuild or what it draws of the places changes: their arcs, role kinds,
 activity, colour and strengths. A strength change below one colour level is
 kept for later, so a steady transfer redraws nothing. Border strokes that a
 picture drew from another scale are replaced on the render worker.
+`MapRenderer` composes a drawing from `MapLand` and `MapArcs`, which each own the
+geometry they draw. It gives both one `MapBudget`, the 6 ms rebuild allowance, and one
+`MapFade`, the activity fade's progress. `MapRenderer` alone decides who spends the
+allowance first: the land, then the arcs, then the borders drawn from another scale,
+because an order spread over the parts could not be checked in one place.
 Each drawing draws the whole map, so refinement that needs its own drawing
 costs a whole map for the few strokes it changed. Each fade step therefore
 draws once, and an arc width that a fade step changed waits for the next step,

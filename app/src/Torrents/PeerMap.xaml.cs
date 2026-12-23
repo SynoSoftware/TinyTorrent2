@@ -2,7 +2,6 @@ using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Numerics;
-using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -23,7 +22,6 @@ public sealed partial class PeerMap : UserControl
     private MapWork? _work;
     private MapWork? _working;
     private Presentation? _presentation;
-    private CanvasDevice? _device;
     private long _version;
     private object? _loading;
     private TaskCompletionSource? _ready;
@@ -289,11 +287,6 @@ public sealed partial class PeerMap : UserControl
                 _dotBytes = size;
                 DotBytesChanged?.Invoke(this, EventArgs.Empty);
             };
-            motion.SurfaceChanged += (device, dpi) =>
-            {
-                _device = device;
-                QueuePreparation();
-            };
             motion.DisplayChanged += () => Describe();
 #if CAPTURE
             motion.FrameMeasured += milliseconds => FrameMeasured?.Invoke(milliseconds);
@@ -303,6 +296,7 @@ public sealed partial class PeerMap : UserControl
             // ignores it.
             Drawing.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             Drawing.Children.Add(motion.Control);
+            QueuePreparation();
         }
         catch (Exception error)
             when (error is InvalidDataException or EndOfStreamException or InvalidOperationException)
@@ -355,16 +349,17 @@ public sealed partial class PeerMap : UserControl
             Prepare(work);
     }
 
+    // Null while the map has no size, text or peers of its subject to prepare; the change that
+    // brings the missing one queues the next preparation.
     private MapWork.Input? Capture()
     {
         var size = new Size(Drawing.ActualWidth, Drawing.ActualHeight);
-        if (_device is null || _model.Text is null || size.Width < 1 || size.Height < 1)
+        if (_model.Text is null || size.Width < 1 || size.Height < 1)
             return null;
         if (_viewport.Size != size)
         {
             EndDrag(true);
             _viewport.Resize(size);
-            _preparationQueued = true;
         }
         if (_viewport.ViewScale <= 0 || _model.Capture() is not { } snapshot)
             return null;
@@ -411,6 +406,7 @@ public sealed partial class PeerMap : UserControl
             while (ReferenceEquals(_work, work) && IsLoaded)
             {
                 _preparing = null;
+                _preparationQueued = false;
                 var input = Capture();
                 if (input is null)
                     return;
@@ -418,7 +414,6 @@ public sealed partial class PeerMap : UserControl
                 input = input with { Cancellation = cancellation.Token };
                 _preparing = (input, cancellation);
                 var version = _version;
-                _preparationQueued = false;
                 var preparation = Task.Run(() => work.Prepare(input));
                 await ((Task)preparation).ConfigureAwait(
                     ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
@@ -540,14 +535,18 @@ public sealed partial class PeerMap : UserControl
             _ = Task.Run(work.Dispose);
         _motion?.Dispose();
         _motion = null;
-        _device = null;
         Drawing.Background = null;
         _pointed = null;
         DescribedChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private MapRenderer.Highlight Highlight(MapMotion.Displayed displayed) =>
-        new(_model.Places, displayed.Inspection.Highlight.Places, _pointed?.Key);
+    /// <summary>
+    /// Whether a displayed destination holds a chosen place or shows a selected peer. The choice is
+    /// the model's, because the picture can still show the previous one.
+    /// </summary>
+    private bool IsMarked(MapMotion.Displayed displayed, Destination destination) =>
+        _model.Places is { } places && destination.Holds(places)
+        || displayed.Inspection.Highlight.IsSelected(destination);
 
     private static Destination? Resolve(MapMotion.Displayed displayed, Destination? destination) =>
         destination is null ? null : displayed.Inspection.Destinations.FirstOrDefault(current => current.Key == destination.Key);

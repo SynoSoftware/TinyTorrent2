@@ -23,7 +23,6 @@ public sealed class Peer : INotifyPropertyChanged
     public string Client => _record.Client;
     public bool Incoming => _record.Values.Incoming;
     public PeerState State => _record.Values.State;
-    internal PeerRole Role => _record.Values.Role;
     public double Progress => _record.Values.Progress;
     public double DownloadRate => _record.Values.DownloadRate;
     public double UploadRate => _record.Values.UploadRate;
@@ -47,14 +46,11 @@ public sealed class Peer : INotifyPropertyChanged
     public string CountryCode => Location?.Code ?? string.Empty;
     public string CountryText => Location?.CountryName(_text.Language) ?? Strings.NoValue;
     public string CityText => Location?.City?.Name(_text.Language) ?? Strings.NoValue;
-    public string LocationText =>
-        Location?.City?.Name(_text.Language) is { } city
-            ? _text.Format("peers", "location_city", city, CountryText)
-            : CountryText;
 
     internal Location? Location
     {
         get => Volatile.Read(ref _location);
+#if CAPTURE
         set
         {
             if (_location == value)
@@ -64,6 +60,7 @@ public sealed class Peer : INotifyPropertyChanged
             Volatile.Write(ref _location, value);
             Raise(Located);
         }
+#endif
     }
 
     public string StateText => _text.Get("peers", State.ToString().ToLowerInvariant());
@@ -174,21 +171,35 @@ public sealed class Peer : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    internal Peer(
-        Strings text,
-        string torrentId,
-        string endpoint,
-        Location? location,
-        JsonElement data
-    ) : this(text, torrentId, endpoint, location, Parse(data)) { }
+#if CAPTURE
+    internal PeerRole Role => _record.Values.Role;
 
     internal Peer(
         Strings text,
         string torrentId,
         string endpoint,
         Location? location,
-        Record record
-    ) : this(text, torrentId, endpoint, IPEndPoint.TryParse(endpoint, out var parsed) ? parsed : null, location, record) { }
+        JsonElement data
+    ) : this(text, torrentId, endpoint, IPEndPoint.TryParse(endpoint, out var parsed) ? parsed : null, location, Parse(data)) { }
+
+    private static Record Parse(JsonElement data)
+    {
+        var values = Read(data, new char[TextLength], new char[TextLength], out _, out var client);
+        return Make(values, client);
+    }
+
+    internal bool Update(Peer data)
+    {
+        var record = data._record;
+        var changed = Compare(_record, record.Values, record.Client);
+        if (changed == Properties.None)
+        {
+            return false;
+        }
+        Apply(new(record, Location, changed));
+        return true;
+    }
+#endif
 
     /// <param name="parsed">The endpoint parsed, or null when it is not an IP endpoint.</param>
     internal Peer(
@@ -205,7 +216,7 @@ public sealed class Peer : INotifyPropertyChanged
         Endpoint = endpoint;
         Address = parsed?.Address.ToString() ?? endpoint;
         Port = parsed?.Port;
-        Location = location;
+        _location = location;
         _record = record;
     }
 
@@ -251,9 +262,9 @@ public sealed class Peer : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// The bound properties a change raises, one bit each, and the
-    /// <see cref="Peer.Connection"/> sort key, whose bit raises nothing
-    /// because no binding reads it.
+    /// The bound properties a change raises, one bit each, and two facts whose
+    /// bits raise nothing because no binding reads them: the role, which the
+    /// map counts, and the <see cref="Peer.Connection"/> sort key.
     /// </summary>
     [Flags]
     internal enum Properties
@@ -288,19 +299,17 @@ public sealed class Peer : INotifyPropertyChanged
         CountryCode = 1 << 26,
         CountryText = 1 << 27,
         CityText = 1 << 28,
-        LocationText = 1 << 29,
-        Connection = 1 << 30,
+        Connection = 1 << 29,
     }
 
     /// <summary>The properties a change of location raises.</summary>
     internal const Properties Located =
-        Properties.CountryCode | Properties.CountryText | Properties.CityText | Properties.LocationText;
+        Properties.CountryCode | Properties.CountryText | Properties.CityText;
 
     // One notice per property, shared by every peer, because bindings only
     // read the property name from it.
     private static readonly (Properties Property, PropertyChangedEventArgs Notice)[] Notices =
     [
-        (Properties.Role, new(nameof(Role))),
         (Properties.Client, new(nameof(Client))),
         (Properties.ClientText, new(nameof(ClientText))),
         (Properties.ClientHint, new(nameof(ClientHint))),
@@ -329,7 +338,6 @@ public sealed class Peer : INotifyPropertyChanged
         (Properties.CountryCode, new(nameof(CountryCode))),
         (Properties.CountryText, new(nameof(CountryText))),
         (Properties.CityText, new(nameof(CityText))),
-        (Properties.LocationText, new(nameof(LocationText))),
     ];
     private static readonly PropertyChangedEventArgs Everything = new(string.Empty);
 
@@ -559,18 +567,6 @@ public sealed class Peer : INotifyPropertyChanged
 
     internal Record Capture() => Volatile.Read(ref _record);
 
-    internal bool Update(Peer data)
-    {
-        var record = data._record;
-        var changed = Compare(_record, record.Values, record.Client);
-        if (changed == Properties.None)
-        {
-            return false;
-        }
-        Apply(new(record, Location, changed));
-        return true;
-    }
-
     internal void Apply(Change change)
     {
         Volatile.Write(ref _record, change.Record);
@@ -638,12 +634,6 @@ public sealed class Peer : INotifyPropertyChanged
                 sources.Add(_text.Get("peers", "source_incoming"));
             return sources.Count == 0 ? _text.Get("peers", "unknown") : string.Join(", ", sources);
         }
-    }
-
-    private static Record Parse(JsonElement data)
-    {
-        var values = Read(data, new char[TextLength], new char[TextLength], out _, out var client);
-        return Make(values, client);
     }
 
     // The text of a short JSON token, such as a property name or an enum

@@ -1,24 +1,21 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
 using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Brushes;
-using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Dispatching;
-using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
 using Windows.Foundation;
 using Windows.UI;
 using static Syno.TinyTorrent.Torrents.MapModel;
+using static Syno.TinyTorrent.Torrents.MapPicture;
 
 namespace Syno.TinyTorrent.Torrents;
 
 /// <summary>
-/// The peer map on screen: the latest <see cref="Picture"/> of the map with
-/// the moving dots over it. A serialized worker prepares and rasterizes the
-/// map; Win2D's game loop presents completed pictures and advances dots without
-/// waiting for that worker or the UI.
+/// The peer map on screen: the latest picture of the map with the moving dots
+/// over it. <see cref="MapPainter"/> prepares and rasterizes the map on its own
+/// thread; Win2D's game loop presents completed pictures and advances dots
+/// without waiting for that worker or the UI.
 /// </summary>
 /// <remarks>
 /// The map draws in this layer rather than on a canvas under it, because a
@@ -35,54 +32,37 @@ internal sealed class MapMotion : IDisposable
 
     /// <summary>The smallest dot size, which the legend shows before the first traffic.</summary>
     internal const long SmallestDot = 1024;
-    private const float MarkerRadius = 1.5f;
-    private const float HaloRadius = 4;
+
+    private readonly MapPainter _painter;
 
     private readonly DispatcherQueue _dispatcher;
+    // UI thread only.
     private readonly DispatcherQueueTimer _wake;
-    private readonly ConcurrentQueue<Picture> _free = new();
-    private readonly SemaphoreSlim _changed = new(0, 1);
-    private readonly CancellationTokenSource _shutdown = new();
-    private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // Shared by the UI thread and the game loop, as immutable values that are replaced whole. The
+    // UI thread writes the input, view and surface. During a followed drag the game loop writes
+    // the view, under _gate and only while that drag still holds. _gate is taken before the
+    // painter's own gate and never inside it.
     private readonly object _gate = new();
-    private readonly Task _rendering;
-    private readonly Dictionary<string, Geography.Country> _world;
     private Input? _input;
-    private Input? _appliedInput;
-    private CancellationTokenSource? _cancellation;
-    private Request? _request;
-    private Surface? _surface;
-    private MapView? _appliedView;
-    private MapRenderer? _renderer;
-    private bool _again;
-    private MapRenderer.Highlight _highlight;
-    private Dictionary<PeerPlace, int> _marks = [];
-    private HashSet<DestinationKey>? _selection;
-    // The destinations the drawn arcs mark as chosen or selected.
-    private HashSet<DestinationKey> _marked = [];
-    private TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private Scene? _scene;
-    private Completed? _pending;
     private MapView? _view;
+    private MapPainter.Surface? _surface;
     // Replaced whole, and only under _gate. Only the game loop calls its
     // pointer and changes the viewport of the instance it read.
     private Drag? _drag;
+    // Written by the game loop.
+    private Displayed? _displayed;
     private volatile bool _idle = true;
-    private long _revision;
     private volatile bool _disposed;
+    private long _revision;
     private int _newSurface;
-    // Render worker only.
-    private CanvasDevice? _device;
-    private float _dpi;
-    private Sprites? _sprites;
-    private Completed? _completed;
 
     // The game loop owns simulation and publishes detached display state.
     private readonly MapDots<DestinationKey> _dots = new(SmallestDot);
-    private Completed? _shown;
+    private MapPainter.Completed? _shown;
+    private Scene? _scene;
     private Traffic? _applied;
     private (Traffic? Traffic, MapView? View, bool Visible) _visibility;
-    private Displayed? _displayed;
     private int _drawn;
     private (long? Bytes, double Total) _reported;
 #if CAPTURE
@@ -90,9 +70,7 @@ internal sealed class MapMotion : IDisposable
     private int _pictures;
     private long _cycles;
     private MapView? _drawnView;
-    private Completed? _drawnPicture;
-    private int _captureRedraw;
-    private readonly ConcurrentQueue<Action> _captures = new();
+    private MapPainter.Completed? _drawnPicture;
 
     internal MapView? DrawnView => Volatile.Read(ref _drawnView);
     internal int DrawnRoutes => Volatile.Read(ref _drawnPicture)?.Scene?.Traffic.Routes.Count ?? 0;
@@ -137,7 +115,6 @@ internal sealed class MapMotion : IDisposable
     internal MapMotion(DispatcherQueue dispatcher, Dictionary<string, Geography.Country> world)
     {
         _dispatcher = dispatcher;
-        _world = world;
         _wake = dispatcher.CreateTimer();
         _wake.IsRepeating = false;
         _wake.Tick += (_, _) => Wake();
@@ -158,18 +135,11 @@ internal sealed class MapMotion : IDisposable
         Control.Update += OnUpdate;
         Control.Draw += OnDraw;
         Control.GameLoopStopped += OnStopped;
-        _rendering = Task.Factory.StartNew(Render, CancellationToken.None,
-            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        _painter = new(dispatcher, world, Wake);
     }
 
     /// <summary>The control that shows the map, to place where the map goes.</summary>
     internal CanvasAnimatedControl Control { get; }
-
-    /// <summary>
-    /// Raised on the UI thread when the rendering surface becomes available
-    /// or changes device or DPI.
-    /// </summary>
-    internal event Action<CanvasDevice, float>? SurfaceChanged;
 
     /// <summary>
     /// Raised on the UI thread with the bytes one dot stands for, null before
@@ -180,8 +150,8 @@ internal sealed class MapMotion : IDisposable
     /// <summary>Raised on the UI thread when the displayed places, their highlight or the surface change.</summary>
     internal event Action? DisplayChanged;
 
-    internal Task Ready => _ready.Task;
-    internal Task Released => _rendering;
+    internal Task Ready => _painter.Ready;
+    internal Task Released => _painter.Released;
     internal Displayed? Display => !_disposed && Volatile.Read(ref _displayed) is { } displayed
         && ReferenceEquals(displayed.Surface, Volatile.Read(ref _surface)) ? displayed : null;
 
@@ -202,273 +172,51 @@ internal sealed class MapMotion : IDisposable
         internal bool HighContrast { get; init; }
     }
 
-    private sealed record Surface(CanvasDevice Device, float Dpi);
-    private sealed record Request(Input Input, MapView View, Surface Surface, CancellationToken Cancellation);
-
     /// <summary>A drag the game loop follows: the map point it keeps under the pointer, on its own copy of the view.</summary>
     private sealed record Drag(Vector2 Grip, Func<Vector2?> Pointer, MapViewport Viewport);
 
 #if CAPTURE
-    internal event Action<double>? FrameMeasured;
-    internal event Action<string, double>? WorkMeasured;
-    internal Action<CancellationToken>? DrawingStarted { get; set; }
-    internal Action<MapView>? PicturePublished { get; set; }
-    internal MapRenderer? Renderer => _renderer;
-
-    internal Task CaptureBarrier()
+    internal event Action<double>? FrameMeasured
     {
-        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _captures.Enqueue(() => ready.TrySetResult());
-        Signal();
-        return ready.Task;
+        add => _painter.FrameMeasured += value;
+        remove => _painter.FrameMeasured -= value;
     }
+
+    internal event Action<string, double>? WorkMeasured
+    {
+        add => _painter.WorkMeasured += value;
+        remove => _painter.WorkMeasured -= value;
+    }
+
+    internal Action<CancellationToken>? DrawingStarted
+    {
+        get => _painter.DrawingStarted;
+        set => _painter.DrawingStarted = value;
+    }
+
+    internal Action<MapView>? PicturePublished
+    {
+        get => _painter.PicturePublished;
+        set => _painter.PicturePublished = value;
+    }
+
+    internal MapRenderer? Renderer => _painter.Renderer;
+
+    internal Task CaptureBarrier() => _painter.CaptureBarrier();
 
     internal void CaptureRedraw()
     {
-        Interlocked.Exchange(ref _captureRedraw, 1);
+        _painter.CaptureRedraw();
         Changed();
     }
 
     internal Task CaptureDraw(MapView view, Color background, Func<CanvasDrawingSession, bool> draw)
     {
-        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _captures.Enqueue(() =>
-        {
-            try
-            {
-                var surface = _surface!;
-                _device = surface.Device;
-                _dpi = surface.Dpi;
-                Draw(view, background, (map, _) => draw(map));
-                ready.TrySetResult();
-            }
-            catch (Exception error)
-            {
-                ready.TrySetException(error);
-            }
-        });
-        Signal();
+        var drawn = _painter.CaptureDraw(_surface!, view, background, draw);
         Wake();
-        return ready.Task;
+        return drawn;
     }
 #endif
-
-    /// <summary>
-    /// Replaces a cached picture on the render worker; transparent pixels
-    /// replace the old content instead of accumulating over it.
-    /// </summary>
-    private void Draw(MapView view, Color background, Func<CanvasDrawingSession, CanvasDrawingSession, bool> draw, Request? request = null)
-    {
-        if (_disposed || _device is not { } device)
-            return;
-        Picture? picture = null;
-        try
-        {
-            picture = Lease(device, view);
-            bool drawn;
-            using (var session = picture.Bitmap.CreateDrawingSession())
-            using (var arcs = picture.Arcs.CreateDrawingSession())
-            {
-                // Targets retain their previous pixels until explicitly cleared.
-                session.Clear(Microsoft.UI.Colors.Transparent);
-                arcs.Clear(Microsoft.UI.Colors.Transparent);
-                drawn = draw(session, arcs);
-            }
-            request?.Cancellation.ThrowIfCancellationRequested();
-            if (drawn)
-            {
-                var inspection = request is null ? null : _renderer!.Inspect(request.Input.Model, request.View);
-                var completed = new Completed
-                {
-                    Picture = picture,
-                    View = request?.View ?? view,
-                    RasterView = view,
-                    Background = background,
-                    Input = request?.Input,
-                    Scene = request is null ? null : _renderer!.Scene,
-                    Inspection = inspection,
-                    Markers = request is null ? null : PrepareMarkers(request.Input, request.View, inspection!),
-                    Surface = request?.Surface ?? Volatile.Read(ref _surface),
-                };
-                picture = null;
-                Publish(completed, request?.Cancellation ?? _shutdown.Token);
-            }
-            else
-                Return(picture);
-        }
-        catch (OperationCanceledException) when (request?.Cancellation.IsCancellationRequested == true)
-        {
-            if (picture is not null)
-                Return(picture);
-            throw;
-        }
-        catch (Exception error) when (device.IsDeviceLost(error.HResult))
-        {
-            if (picture is not null)
-                Return(picture);
-            device.RaiseDeviceLost();
-        }
-        catch
-        {
-            if (picture is not null)
-                Return(picture);
-            throw;
-        }
-    }
-
-    /// <summary>
-    /// Draws a new subject's first picture once and publishes it three times:
-    /// its land, then its arcs with the places they connect, then every place.
-    /// </summary>
-    /// <remarks>
-    /// The worker keeps its lease's reference until the last publication or a
-    /// cancellation, and each publication takes a reference of its own. The
-    /// game loop draws the arcs target only from the publication that completes it.
-    /// </remarks>
-    private void DrawPhases(MapView raster, MapRenderer.Highlight highlight, Request request)
-    {
-        if (_disposed || _device is not { } device || _renderer is not { } renderer)
-            return;
-        var input = request.Input;
-        var cancellation = request.Cancellation;
-        if (!renderer.CanDraw)
-        {
-            renderer.PrepareArcs(cancellation);
-            _appliedInput = input;
-            return;
-        }
-        Picture? picture = null;
-        try
-        {
-            picture = Lease(device, raster);
-            using (var land = picture.Bitmap.CreateDrawingSession())
-            {
-                land.Clear(Microsoft.UI.Colors.Transparent);
-                renderer.DrawLand(land, input.Palette, highlight, cancellation);
-            }
-            cancellation.ThrowIfCancellationRequested();
-            var completed = new Completed
-            {
-                Picture = picture,
-                View = request.View,
-                RasterView = raster,
-                Background = input.Background,
-                Input = input,
-                Inspection = renderer.Inspect(input.Model, new List<Destination>(), request.View),
-                Surface = request.Surface,
-                ArcsDrawn = false,
-            };
-            picture.Retain();
-            Publish(completed, cancellation);
-
-            renderer.PrepareArcs(cancellation);
-            using (var arcs = picture.Arcs.CreateDrawingSession())
-            {
-                arcs.Clear(Microsoft.UI.Colors.Transparent);
-                renderer.DrawArcs(arcs, input.Palette, highlight, cancellation);
-            }
-            cancellation.ThrowIfCancellationRequested();
-            var connected = renderer.Inspect(input.Model,
-                input.Model.Destinations.Where(destination => destination.Totals.Connections > 0).ToList(), request.View);
-            completed = completed with
-            {
-                Scene = renderer.Scene,
-                Inspection = connected,
-                Markers = PrepareMarkers(input, request.View, connected),
-                ArcsDrawn = true,
-            };
-            picture.Retain();
-            Publish(completed, cancellation);
-
-            var every = renderer.Inspect(input.Model, request.View);
-            completed = completed with { Inspection = every, Markers = PrepareMarkers(input, request.View, every) };
-            picture.Retain();
-            Publish(completed, cancellation);
-            _appliedInput = input;
-        }
-        catch (Exception error) when (device.IsDeviceLost(error.HResult))
-        {
-            device.RaiseDeviceLost();
-        }
-        finally
-        {
-            if (picture is not null)
-                Return(picture);
-        }
-    }
-
-    // One the game loop has finished with, or a new one.
-    private Picture Lease(CanvasDevice device, MapView view)
-    {
-        while (true)
-        {
-            Picture? picture;
-            lock (_gate)
-                _free.TryDequeue(out picture);
-            if (picture is not null)
-            {
-                if (ReferenceEquals(picture.Device, device) && picture.Dpi == _dpi && picture.Size == view.Size)
-                {
-                    picture.Retain();
-                    return picture;
-                }
-                picture.Dispose();
-                continue;
-            }
-            return new(SpritesFor(device), view);
-        }
-    }
-
-    private Sprites SpritesFor(CanvasDevice device)
-    {
-        if (_sprites is null || !ReferenceEquals(_sprites.Device, device) || _sprites.Dpi != _dpi)
-        {
-            _sprites?.Release();
-            // A failed creation leaves no released set for a later call to
-            // release again.
-            _sprites = null;
-            _sprites = new Sprites(device, _dpi);
-        }
-        return _sprites;
-    }
-
-    private void Return(Picture picture)
-    {
-        if (picture.Release())
-            lock (_gate)
-                _free.Enqueue(picture);
-    }
-
-    private void Publish(Completed completed, CancellationToken cancellation)
-    {
-        try
-        {
-            lock (_gate)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                if (_disposed)
-                {
-                    Return(completed.Picture);
-                    return;
-                }
-                completed.Picture.Retain();
-                if (_completed is { } previous)
-                    Return(previous.Picture);
-                _completed = completed;
-                if (Interlocked.Exchange(ref _pending, completed) is { } skipped)
-                    Return(skipped.Picture);
-            }
-        }
-        catch
-        {
-            Return(completed.Picture);
-            throw;
-        }
-#if CAPTURE
-        PicturePublished?.Invoke(completed.View);
-#endif
-        _dispatcher.TryEnqueue(Wake);
-    }
 
     internal void Navigate(MapView view)
     {
@@ -543,7 +291,7 @@ internal sealed class MapMotion : IDisposable
     /// </summary>
     internal void Show(Input input)
     {
-        if (_disposed || input == Volatile.Read(ref _input) && Volatile.Read(ref _request) is not null)
+        if (_disposed || input == Volatile.Read(ref _input) && _painter.HasRequest)
             return;
         Volatile.Write(ref _input, input);
         Changed();
@@ -562,97 +310,7 @@ internal sealed class MapMotion : IDisposable
         lock (_gate)
         {
             if (_input is { } input && _view is { } view && _surface is { } surface)
-            {
-                var previous = _request;
-                if (_cancellation is null || previous is null
-                    || previous.Input.Model.Subject != input.Model.Subject
-                    || previous.Input.Model.Cities != input.Model.Cities
-                    || previous.Input.Model.Origin != input.Model.Origin
-                    || previous.View.Meridian != view.Meridian || previous.Surface != surface)
-                {
-                    CancelRequest();
-                    _cancellation = new();
-                }
-                Volatile.Write(ref _request, new(input, view, surface, _cancellation.Token));
-            }
-            // Under the gate, so two threads cannot each replace a completed
-            // task and leave a caller waiting on the one that is lost.
-            if (_ready.Task.IsCompleted)
-            {
-                Volatile.Write(ref _ready, new(TaskCreationOptions.RunContinuationsAsynchronously));
-            }
-        }
-        Signal();
-    }
-
-    private void Signal()
-    {
-        lock (_gate)
-            if (_changed.CurrentCount == 0)
-                _changed.Release();
-    }
-
-    private void Render()
-    {
-        Thread.CurrentThread.Name = "Peer map rendering";
-        Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
-        try
-        {
-            while (true)
-            {
-                _changed.Wait(_shutdown.Token);
-                while (!_disposed)
-                {
-#if CAPTURE
-                    while (_captures.TryDequeue(out var capture))
-                        capture();
-#endif
-                    if (Volatile.Read(ref _request) is not { } request)
-                        break;
-                    TimeSpan? delay = null;
-                    try
-                    {
-                        RenderMap(request);
-                        delay = _again || _renderer?.HasStaleStrokes == true ? TimeSpan.Zero : _renderer?.Delay;
-                    }
-                    catch (OperationCanceledException) when (request.Cancellation.IsCancellationRequested)
-                    {
-                        _again = true;
-                    }
-                    catch (Exception error) when (request.Surface.Device.IsDeviceLost(error.HResult))
-                    {
-                        request.Surface.Device.RaiseDeviceLost();
-                    }
-                    if (_changed.Wait(0))
-                        continue;
-                    if (delay is null)
-                        break;
-                    _changed.Wait(delay.Value, _shutdown.Token);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            _ready.TrySetException(error);
-            _dispatcher.TryEnqueue(() => throw new InvalidOperationException("Map rendering failed.", error));
-        }
-        finally
-        {
-            _renderer?.Dispose();
-            _renderer = null;
-            if (_completed is { } completed)
-                Return(completed.Picture);
-            _completed = null;
-            _stopped.Task.GetAwaiter().GetResult();
-            if (Interlocked.Exchange(ref _pending, null) is { } pending)
-                Return(pending.Picture);
-            while (_free.TryDequeue(out var picture))
-                picture.Dispose();
-            _sprites?.Release();
-            _sprites = null;
-            _changed.Dispose();
-            _shutdown.Dispose();
+                _painter.Submit(input, view, surface);
         }
     }
 
@@ -661,26 +319,9 @@ internal sealed class MapMotion : IDisposable
         // Under the gate, so the game loop cannot submit the old input between the two.
         lock (_gate)
         {
-            CancelRequest();
+            _painter.Cancel();
             Volatile.Write(ref _input, null);
         }
-    }
-
-    private void CancelRequest()
-    {
-        lock (_gate)
-        {
-            if (_cancellation is { } cancellation)
-                _ = Cancel(cancellation);
-            _cancellation = null;
-            Volatile.Write(ref _request, null);
-        }
-    }
-
-    private static async Task Cancel(CancellationTokenSource cancellation)
-    {
-        await cancellation.CancelAsync();
-        cancellation.Dispose();
     }
 
     public void Dispose()
@@ -693,15 +334,13 @@ internal sealed class MapMotion : IDisposable
             Volatile.Write(ref _drag, null);
         }
         CancelDrawing();
-        _ = _shutdown.CancelAsync();
+        _painter.Dispose();
         _wake.Stop();
-        Volatile.Write(ref _input, null);
-        _ready.TrySetCanceled();
         Control.Update -= OnUpdate;
         Control.Draw -= OnDraw;
         Control.RemoveFromVisualTree();
         if (_surface is null)
-            _stopped.TrySetResult();
+            _painter.StopLoop();
     }
 
     private void OnStopped(ICanvasAnimatedControl sender, object args)
@@ -709,10 +348,10 @@ internal sealed class MapMotion : IDisposable
         // Win2D stops the game loop before raising Unloaded, so releasing the
         // shown reference lets the worker retire its native resources safely.
         if (_shown is { } shown)
-            Return(shown.Picture);
+            _painter.Return(shown.Picture);
         _shown = null;
         _scene = null;
-        _stopped.TrySetResult();
+        _painter.StopLoop();
     }
 
     // Until the game loop presents its first frame, a new surface can show
@@ -723,9 +362,8 @@ internal sealed class MapMotion : IDisposable
             return;
         Control.Opacity = 0;
         Interlocked.Exchange(ref _newSurface, 1);
-        _surface = new(Control.Device, Control.Dpi);
+        Volatile.Write(ref _surface, new(Control.Device, Control.Dpi));
         Changed();
-        SurfaceChanged?.Invoke(Control.Device, Control.Dpi);
     }
 
     internal void Wake()
@@ -743,7 +381,7 @@ internal sealed class MapMotion : IDisposable
         if (
             _disposed
             || !_idle
-            || Volatile.Read(ref _pending) is not null
+            || _painter.HasPicture
             || revision != Volatile.Read(ref _revision)
         )
             return;
@@ -754,201 +392,6 @@ internal sealed class MapMotion : IDisposable
         var remaining = delay - Stopwatch.GetElapsedTime(since);
         _wake.Interval = remaining > TimeSpan.FromMilliseconds(1) ? remaining : TimeSpan.FromMilliseconds(1);
         _wake.Start();
-    }
-
-    private void RenderMap(Request request)
-    {
-        var input = request.Input;
-        var view = request.View;
-        var cancellation = request.Cancellation;
-        cancellation.ThrowIfCancellationRequested();
-        if (!ReferenceEquals(_device, request.Surface.Device) || _dpi != request.Surface.Dpi)
-        {
-            _renderer?.Dispose();
-            _renderer = null;
-            _appliedInput = null;
-            _appliedView = null;
-            _device = request.Surface.Device;
-            _dpi = request.Surface.Dpi;
-        }
-        if (input.Model.Meridian != view.Meridian
-            || _device is not { } device || MapViewport.FitScale(view.Size) <= 0)
-            return;
-#if CAPTURE
-        var started = Stopwatch.GetTimestamp();
-        List<(string Phase, double Ms)> measurements = [];
-#endif
-        var previous = _appliedInput;
-        var previousView = _appliedView;
-        var first = _renderer is null;
-        var margin = Margin(view);
-        var raster = view with
-        {
-            Size = new(view.Size.Width + 2 * margin.X, view.Size.Height + 2 * margin.Y),
-            Transform = view.Transform * Matrix3x2.CreateTranslation(margin),
-            FrameSize = view.Size,
-        };
-        var renderer = _renderer ??= new MapRenderer(device, _dpi, () => _again = true,
-            input.Model, MapViewport.From(raster), _world);
-        var viewChanged = view != previousView;
-        if (viewChanged)
-        {
-            renderer.UseView(MapViewport.From(raster));
-            _appliedView = view;
-        }
-        var modelChanged = !ReferenceEquals(input.Model, previous?.Model);
-        if (modelChanged || !ReferenceEquals(input.Selection, previous?.Selection))
-        {
-            var marks = input.Model.Marks(input.Selection);
-            if (marks.Count != _marks.Count || marks.Any(mark => _marks.GetValueOrDefault(mark.Key) != mark.Value))
-                _marks = marks;
-            var marking = new MapRenderer.Highlight(null, _marks, null);
-            var selected = !input.Selection.HasPeers ? null : input.Model.Destinations
-                .Where(marking.IsSelected).Select(destination => destination.Key).ToHashSet();
-            if (selected is null || _selection is null || !_selection.SetEquals(selected))
-                _selection = selected;
-        }
-        var highlight = new MapRenderer.Highlight(input.Chosen, _marks, input.Pointed)
-        {
-            Selection = input.HighContrast ? null : _selection,
-        };
-        // A regroup can move a chosen or selected place to another destination while the
-        // highlight stays equal, and the drawn arcs show which destinations it marks.
-        var marked = _marked;
-        if (modelChanged || highlight != _highlight)
-        {
-            var keys = input.Model.Destinations.Where(highlight.IsMarked).Select(destination => destination.Key).ToHashSet();
-            if (!keys.SetEquals(_marked))
-                marked = keys;
-        }
-        var prepare = first || modelChanged || view.Size != previousView?.Size
-            || input.Animation != previous?.Animation || input.DotTotal != previous?.DotTotal
-            || input.ArcLimit != previous?.ArcLimit || input.Animates != previous?.Animates
-            || input.HighContrast != previous?.HighContrast;
-        renderer.UseModel(input.Model);
-        renderer.Animation = input.Animation;
-        renderer.DotTotal = input.DotTotal;
-        renderer.ArcLimit = input.ArcLimit;
-        renderer.Animates = input.Animates;
-        renderer.HighContrast = input.HighContrast;
-#if CAPTURE
-        renderer.WorkMeasured = (phase, ms) => measurements.Add((phase, ms));
-#endif
-        if (prepare)
-            _appliedInput = null;
-        // A new subject's land shows before its arcs are built. Its input
-        // applies after the last phase, so a pass cancelled between phases
-        // prepares and draws again.
-        var phased = prepare && _completed?.Input?.Model.Subject != input.Model.Subject;
-        var changed = !prepare ? renderer.Advance() : phased ? renderer.PrepareRoutes() : renderer.Prepare(cancellation);
-        if (!phased)
-            _appliedInput = input;
-#if CAPTURE
-        DrawingStarted?.Invoke(cancellation);
-#endif
-        cancellation.ThrowIfCancellationRequested();
-        // The game loop moves the latest picture with the view, so a pan that picture still
-        // covers draws no new one until the view rests.
-        var postponed = viewChanged && _completed is { } latest && Covers(latest.View, view)
-            && renderer.Postpone(latest.View.AxisScale);
-        var draw = phased || _again || (viewChanged && !postponed) || changed || input.Palette != previous?.Palette
-            || highlight != _highlight || !ReferenceEquals(marked, _marked) || input.Background != previous?.Background
-            || input.HighContrast != previous?.HighContrast;
-#if CAPTURE
-        var captureRedraw = Interlocked.Exchange(ref _captureRedraw, 0) != 0;
-        draw |= captureRedraw;
-        // What made the pass draw, one letter per cause, so a capture shows which input keeps
-        // the worker drawing: P phase, A again, V view (c when the latest picture covered it),
-        // C activity, L palette, H highlight, M marked destinations, B background, K contrast,
-        // R capture redraw.
-        if (draw)
-        {
-            var covered = viewChanged && !postponed && _completed is { } shown && Covers(shown.View, view);
-            measurements.Add(("draw " + string.Concat(phased ? "P" : "", _again ? "A" : "",
-                viewChanged && !postponed ? covered ? "Vc" : "V" : "", changed ? "C" : "",
-                input.Palette != previous?.Palette ? "L" : "", highlight != _highlight ? "H" : "",
-                !ReferenceEquals(marked, _marked) ? "M" : "",
-                input.Background != previous?.Background ? "B" : "", input.HighContrast != previous?.HighContrast ? "K" : "",
-                captureRedraw ? "R" : ""), 0));
-        }
-#endif
-        if (draw)
-        {
-            _again = false;
-            _highlight = highlight;
-            _marked = marked;
-            if (phased)
-                DrawPhases(raster, highlight, request);
-            else
-                Draw(raster, input.Background, (geography, arcs) => renderer.Draw(geography, arcs, input.Palette, highlight, cancellation), request);
-        }
-        else if (renderer.HasStaleStrokes)
-            renderer.RebuildStrokes(cancellation);
-        if (!draw && _completed is { } completed
-            && (!ReferenceEquals(renderer.Scene, completed.Scene) || !ReferenceEquals(input.Model, completed.Input?.Model)))
-        {
-            var inspection = renderer.Inspect(input.Model, view);
-            var markers = PrepareMarkers(input, view, inspection);
-            completed.Picture.Retain();
-            Publish(completed with
-            {
-                Input = input,
-                Scene = renderer.Scene,
-                Inspection = inspection,
-                Markers = markers,
-            }, cancellation);
-        }
-        cancellation.ThrowIfCancellationRequested();
-        _highlight = highlight;
-        var ready = Volatile.Read(ref _ready);
-        if (!_again && !renderer.HasStaleStrokes && !renderer.WaitsForRest && !ready.Task.IsCompleted)
-            _dispatcher.TryEnqueue(() =>
-            {
-                if (!_disposed && ReferenceEquals(input, _input) && view == _view)
-                    ready.TrySetResult();
-            });
-#if CAPTURE
-        if (draw || prepare)
-        {
-            var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            _dispatcher.TryEnqueue(() =>
-            {
-                if (_disposed)
-                    return;
-                foreach (var (phase, ms) in measurements)
-                    WorkMeasured?.Invoke(phase, ms);
-                FrameMeasured?.Invoke(elapsed);
-            });
-        }
-#endif
-    }
-
-    /// <summary>How much of the map a picture holds beyond each edge of its view, in DIPs.</summary>
-    private static Vector2 Margin(MapView view) =>
-        new Vector2((float)view.Size.Width, (float)view.Size.Height) / 8;
-
-    /// <summary>
-    /// Whether a picture drawn for <paramref name="drawn"/> shows all of <paramref name="view"/>
-    /// at the same zoom, with half its margin to spare for the time a new picture takes.
-    /// </summary>
-    private static bool Covers(MapView drawn, MapView view)
-    {
-        if (drawn.Size != view.Size || drawn.Meridian != view.Meridian || drawn.AxisScale.Y != view.AxisScale.Y)
-        {
-            return false;
-        }
-
-        var size = new Vector2((float)view.Size.Width, (float)view.Size.Height);
-        // The view's centre wraps at 180°, so its corners are placed in the turn
-        // nearest the picture.
-        var turn = new Vector2(MapViewport.Wrap(view.Center.X, drawn.Center.X) - view.Center.X, 0);
-        var low = Vector2.Transform(view.ToMap(Vector2.Zero) + turn, drawn.Transform);
-        var high = Vector2.Transform(view.ToMap(size) + turn, drawn.Transform);
-        var spare = Margin(view) / 2;
-        return low.X >= -spare.X
-            && low.Y >= -spare.Y
-            && high.X <= size.X + spare.X
-            && high.Y <= size.Y + spare.Y;
     }
 
     private void OnUpdate(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
@@ -973,7 +416,7 @@ internal sealed class MapMotion : IDisposable
         }
         var device = sender.Device;
         var dpi = sender.Dpi;
-        if (Interlocked.Exchange(ref _pending, null) is { } picture)
+        if (_painter.Take() is { } picture)
         {
             var input = Volatile.Read(ref _input);
             if (ReferenceEquals(picture.Device, device) && picture.Picture.Dpi == dpi && Matches(picture, input))
@@ -984,7 +427,7 @@ internal sealed class MapMotion : IDisposable
                     _applied = null;
                 }
                 if (_shown is { } previous)
-                    Return(previous.Picture);
+                    _painter.Return(previous.Picture);
                 Volatile.Write(ref _shown, picture);
                 _scene = picture.Scene;
 #if CAPTURE
@@ -992,7 +435,7 @@ internal sealed class MapMotion : IDisposable
 #endif
             }
             else
-                Return(picture.Picture);
+                _painter.Return(picture.Picture);
         }
         var now = Stopwatch.GetTimestamp();
         var scene = Volatile.Read(ref _scene);
@@ -1115,8 +558,9 @@ internal sealed class MapMotion : IDisposable
         DrawnVisibleRoutes = picture.Scene?.Traffic.Routes.Count(route => view.Shows(route.Bounds, 13)) ?? 0;
 #endif
         var previous = Volatile.Read(ref _displayed);
-        if (picture.Inspection is { } inspection && picture.Surface is { } surface)
+        if (picture.Inspection is { } inspection)
         {
+            var surface = picture.Surface;
             var displayed = previous is { } current && ReferenceEquals(current.Inspection, inspection) && current.View == view
                 && ReferenceEquals(current.Surface, surface) ? current : new Displayed(inspection, view, surface);
             Volatile.Write(ref _displayed, displayed);
@@ -1145,7 +589,7 @@ internal sealed class MapMotion : IDisposable
         }
     }
 
-    private void DrawDots(CanvasDrawingSession draw, Completed picture, MapView view)
+    private void DrawDots(CanvasDrawingSession draw, MapPainter.Completed picture, MapView view)
     {
         if (Volatile.Read(ref _scene) is not { } scene || _dots.Flying.Count == 0)
             return;
@@ -1173,7 +617,7 @@ internal sealed class MapMotion : IDisposable
             tint = scene.Highlight.Colour(tint, dot.Route);
             batch.Draw(
                 mark,
-                Matrix3x2.CreateTranslation(-Head)
+                Matrix3x2.CreateTranslation(-Sprites.Head)
                     * Matrix3x2.CreateRotation(placed.Angle)
                     * Matrix3x2.CreateTranslation(placed.Point),
                 new Vector4(tint.R, tint.G, tint.B, tint.A) / 255 * placed.Strength
@@ -1188,20 +632,20 @@ internal sealed class MapMotion : IDisposable
     private MapView? CurrentView => _shown is { } shown && Volatile.Read(ref _view) is { } view
         && view.Meridian == shown.View.Meridian ? view : _shown?.View;
 
-    private bool Matches(Completed completed, Input? input) => Volatile.Read(ref _surface) is { } surface
+    private bool Matches(MapPainter.Completed completed, Input? input) => Volatile.Read(ref _surface) is { } surface
         && ReferenceEquals(completed.Surface, surface)
         && (completed.Input is not { } previous || input is not null && previous.Model.Subject == input.Model.Subject
             && previous.Model.Cities == input.Model.Cities && previous.Model.Origin == input.Model.Origin
             && completed.View.Meridian == input.Model.Meridian);
 
-    private void DrawMarks(CanvasDrawingSession draw, Completed picture, MapView view)
+    private void DrawMarks(CanvasDrawingSession draw, MapPainter.Completed picture, MapView view)
     {
         if (picture.Markers is not { } markers)
             return;
         if (markers.Origin is { } origin)
             draw.FillCircle(view.Screen(origin), 3, markers.Ink);
         var dot = markers.HighContrast ? picture.Picture.Dot : picture.Picture.Halo;
-        var radius = markers.HighContrast ? MarkerRadius : HaloRadius;
+        var radius = markers.HighContrast ? Sprites.MarkerRadius : Sprites.HaloRadius;
         using (var batch = draw.CreateSpriteBatch())
         {
             foreach (var marker in markers.Locations)
@@ -1217,67 +661,6 @@ internal sealed class MapMotion : IDisposable
 #endif
             }
         }
-    }
-
-    private Markers PrepareMarkers(Input input, MapView view, MapRenderer.Inspection inspection)
-    {
-        var previous = _completed;
-        if (previous?.Markers is { } retained && previous.Input is { } earlier
-            && ReferenceEquals(inspection.Destinations, previous.Inspection?.Destinations)
-            && view.Meridian == previous.View.Meridian && input.Palette == earlier.Palette
-            && input.HighContrast == earlier.HighContrast && inspection.Highlight == previous.Inspection?.Highlight
-            && inspection.Origin == previous.Inspection?.Origin)
-            return retained;
-
-        var ink = input.Palette.Ink;
-        var highlight = inspection.Highlight;
-        Vector2? origin = inspection.Origin is { } location ? view.Coordinates(location) : null;
-        var locations = inspection.Destinations.Select(destination =>
-        {
-            var colour = input.HighContrast ? ink : highlight.Colour(ink, destination.Key);
-            return new Marker(view.Coordinates(destination.Point),
-                new Vector4(colour.R, colour.G, colour.B, colour.A) / 255,
-                highlight.IsMarked(destination) || destination.Key == highlight.Pointed ? 1.5f : 1);
-        });
-        if (previous?.Markers is { } cached && cached.Origin == origin && cached.Ink == ink
-            && cached.HighContrast == input.HighContrast && locations.SequenceEqual(cached.Locations))
-            return cached;
-        return new Markers
-        {
-            Origin = origin,
-            Ink = ink,
-            HighContrast = input.HighContrast,
-            Locations = locations.ToArray(),
-        };
-    }
-
-    private static void DrawDot(CanvasRenderTarget dot)
-    {
-        const float radius = MarkerRadius;
-        using var session = dot.CreateDrawingSession();
-        session.Clear(Microsoft.UI.Colors.Transparent);
-        session.FillCircle(radius + 1, radius + 1, radius, Microsoft.UI.Colors.White);
-    }
-
-    private static void DrawHalo(CanvasRenderTarget halo, CanvasDevice device)
-    {
-        var centre = new Vector2(HaloRadius + 1);
-        var white = Microsoft.UI.Colors.White;
-        using var session = halo.CreateDrawingSession();
-        session.Clear(Microsoft.UI.Colors.Transparent);
-        using var brush = new CanvasRadialGradientBrush(device,
-            [
-                new CanvasGradientStop { Position = 0, Color = Colour.Alpha(white, .3) },
-                new CanvasGradientStop { Position = .4f, Color = Colour.Alpha(white, .12) },
-                new CanvasGradientStop { Position = 1, Color = Colour.Alpha(white, 0) },
-            ])
-        {
-            Center = centre,
-            RadiusX = HaloRadius,
-            RadiusY = HaloRadius,
-        };
-        session.FillCircle(centre, HaloRadius, brush);
-        session.FillCircle(centre, MarkerRadius, white);
     }
 
     /// <summary>
@@ -1301,16 +684,16 @@ internal sealed class MapMotion : IDisposable
         var point = view.Screen(here);
         // The mark reaches its tail's length behind its head.
         if (
-            point.X < -Head.X
-            || point.Y < -Head.X
-            || point.X > view.Size.Width + Head.X
-            || point.Y > view.Size.Height + Head.X
+            point.X < -Sprites.Head.X
+            || point.Y < -Sprites.Head.X
+            || point.X > view.Size.Width + Sprites.Head.X
+            || point.Y > view.Size.Height + Sprites.Head.X
         )
             return null;
         var home = Apart(view, here, scene.Origin);
         var peer = Apart(view, here, lane.Peer);
-        var strength = Under(home) * Under(peer) * MapRenderer.Landing(peer)
-            * MapRenderer.OriginFade(home / MapRenderer.OriginRadius, scene.OriginOpacity);
+        var strength = Under(home) * Under(peer) * MapArcs.Landing(peer)
+            * MapArcs.OriginFade(home / MapArcs.OriginRadius, scene.OriginOpacity);
         if (strength <= 0)
             return null;
         var ahead = Math.Clamp(along + (dot.Upload ? .01 : -.01), 0, 1);
@@ -1334,182 +717,6 @@ internal sealed class MapMotion : IDisposable
     /// </summary>
     private static double Under(double distance) => Math.Clamp((distance - 3.5) / 6.5, 0, 1);
 
-    /// <summary>The centre of the dot's head in its mark.</summary>
-    private static readonly Vector2 Head = new(9, 4);
-
-    // A dot is this white mark pointing along +X: a 4.5-DIP round head with a
-    // soft glow out to 7 DIPs across, and a tail that tapers and fades out 8
-    // DIPs behind it. Dots of one direction on a route sit at least 15 DIPs
-    // apart, so a longer tail would join them into a line. The mark is made
-    // again on a new device or DPI.
-    private static void DrawMark(CanvasRenderTarget mark, CanvasDevice device)
-    {
-        var white = Microsoft.UI.Colors.White;
-        using var session = mark.CreateDrawingSession();
-        session.Clear(Microsoft.UI.Colors.Transparent);
-        using var tail = new CanvasLinearGradientBrush(device, Colour.Alpha(white, .6), Colour.Alpha(white, 0))
-        {
-            StartPoint = Head,
-            EndPoint = Head with { X = Head.X - 8 },
-        };
-        using var shape = CanvasGeometry.CreatePolygon(
-            device,
-            [
-                Head with { Y = Head.Y - 1.2f },
-                Head with { Y = Head.Y + 1.2f },
-                Head with { X = Head.X - 8 },
-            ]
-        );
-        session.FillGeometry(shape, tail);
-        using var head = new CanvasRadialGradientBrush(
-            device,
-            [
-                new CanvasGradientStop { Position = 0, Color = white },
-                new CanvasGradientStop { Position = 1.75f / 3.5f, Color = white },
-                new CanvasGradientStop { Position = 2.25f / 3.5f, Color = Colour.Alpha(white, .45) },
-                new CanvasGradientStop { Position = 1, Color = Colour.Alpha(white, 0) },
-            ]
-        )
-        {
-            Center = Head,
-            RadiusX = 3.5f,
-            RadiusY = 3.5f,
-        };
-        session.FillCircle(Head, 3.5f, head);
-    }
-
-    /// <summary>
-    /// Rate-only completions share frozen pixels. A buffer returns to the
-    /// worker after its cached, pending and shown references have retired.
-    /// </summary>
-    private sealed class Picture : IDisposable
-    {
-        private readonly Sprites _sprites;
-        private int _references = 1;
-        internal CanvasDevice Device => _sprites.Device;
-        internal float Dpi => _sprites.Dpi;
-
-        internal Picture(Sprites sprites, MapView view)
-        {
-            _sprites = sprites;
-            sprites.Retain();
-            Size = view.Size;
-            try
-            {
-                Bitmap = new(sprites.Device, (float)view.Size.Width, (float)view.Size.Height, sprites.Dpi);
-                Arcs = new(sprites.Device, (float)view.Size.Width, (float)view.Size.Height, sprites.Dpi);
-            }
-            catch
-            {
-                Dispose();
-                throw;
-            }
-        }
-
-        /// <summary>The size in DIPs it was made for, which its pixels round.</summary>
-        internal Size Size { get; }
-
-        internal CanvasRenderTarget Bitmap { get; }
-        internal CanvasRenderTarget Arcs { get; }
-        internal CanvasRenderTarget Mark => _sprites.Mark;
-        internal CanvasRenderTarget Dot => _sprites.Dot;
-        internal CanvasRenderTarget Halo => _sprites.Halo;
-        internal void Retain() => Interlocked.Increment(ref _references);
-        internal bool Release() => Interlocked.Decrement(ref _references) == 0;
-
-        public void Dispose()
-        {
-            Bitmap?.Dispose();
-            Arcs?.Dispose();
-            _sprites.Release();
-        }
-    }
-
-    /// <summary>
-    /// The dot, mark and halo sprites for one device and DPI. Every picture of
-    /// that device and DPI draws the same pixels, so they share one set. The
-    /// render worker owns the current set and each picture holds a reference,
-    /// because the game loop draws with the sprites of the picture it shows
-    /// after the worker has moved on to another device or DPI. The last
-    /// reference disposes the set, and every picture is disposed on the worker.
-    /// </summary>
-    private sealed class Sprites
-    {
-        private int _references = 1;
-
-        internal Sprites(CanvasDevice device, float dpi)
-        {
-            Device = device;
-            Dpi = dpi;
-            try
-            {
-                Mark = new(device, 13, 8, dpi);
-                DrawMark(Mark, device);
-                Dot = new(device, 2 * (MarkerRadius + 1), 2 * (MarkerRadius + 1), dpi);
-                DrawDot(Dot);
-                Halo = new(device, 2 * (HaloRadius + 1), 2 * (HaloRadius + 1), dpi);
-                DrawHalo(Halo, device);
-            }
-            catch
-            {
-                Dispose();
-                throw;
-            }
-        }
-
-        internal CanvasDevice Device { get; }
-        internal float Dpi { get; }
-        internal CanvasRenderTarget Mark { get; }
-        internal CanvasRenderTarget Dot { get; }
-        internal CanvasRenderTarget Halo { get; }
-
-        internal void Retain() => Interlocked.Increment(ref _references);
-
-        internal void Release()
-        {
-            if (Interlocked.Decrement(ref _references) == 0)
-            {
-                Dispose();
-            }
-        }
-
-        private void Dispose()
-        {
-            Mark?.Dispose();
-            Dot?.Dispose();
-            Halo?.Dispose();
-        }
-    }
-
-    private sealed record Completed
-    {
-        internal required Picture Picture { get; init; }
-        internal CanvasRenderTarget Bitmap => Picture.Bitmap;
-        internal CanvasRenderTarget Arcs => Picture.Arcs;
-        internal CanvasDevice Device => Picture.Device;
-        internal required MapView View { get; init; }
-        internal required MapView RasterView { get; init; }
-        internal Color Background { get; init; }
-        internal Input? Input { get; init; }
-        internal Scene? Scene { get; init; }
-        internal MapRenderer.Inspection? Inspection { get; init; }
-        internal Markers? Markers { get; init; }
-        internal Surface? Surface { get; init; }
-
-        /// <summary>Whether <see cref="Arcs"/> holds this picture's arcs, which a subject's land-only first publication lacks.</summary>
-        internal bool ArcsDrawn { get; init; } = true;
-    }
-
-    private sealed record Markers
-    {
-        internal Vector2? Origin { get; init; }
-        internal Color Ink { get; init; }
-        internal bool HighContrast { get; init; }
-        internal required Marker[] Locations { get; init; }
-    }
-
-    private readonly record struct Marker(Vector2 Point, Vector4 Tint, float Scale);
-
     /// <summary>What the dots draw: the traffic, where the user is and the transfer colours.</summary>
     /// <param name="OriginOpacity">The origin mask's strength at its centre.</param>
     internal sealed record Scene(
@@ -1520,7 +727,7 @@ internal sealed class MapMotion : IDisposable
         Color Upload
     )
     {
-        internal MapRenderer.Highlight Highlight { get; init; }
+        internal MapHighlight Highlight { get; init; }
     }
 
     /// <summary>
@@ -1542,7 +749,7 @@ internal sealed class MapMotion : IDisposable
     /// <summary>A route's arc, its peer's end, its rates in bytes per second and its length in DIPs on the fitted overview.</summary>
     internal readonly record struct Route(
         DestinationKey Key,
-        MapRenderer.GreatCircle Path,
+        MapArcs.GreatCircle Path,
         GeoPoint Peer,
         double Down,
         double Up,
