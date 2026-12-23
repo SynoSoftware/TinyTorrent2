@@ -92,7 +92,7 @@ public sealed partial class SettingsPage : UserControl
         RefreshIcons();
         RefreshText();
         _ = Model.RefreshAdapters();
-        _ = Model.ObserveRegistration();
+        _ = Model.Registration.Observe();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args) => Release();

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Input;
 using Syno.TinyTorrent.Shared;
 
 namespace Syno.TinyTorrent.Controls;
@@ -45,12 +46,18 @@ public sealed partial class SettingsRow : ContentControl
 
     /// <summary>
     /// The setting this row edits. The row shows its label, unless the row
-    /// sets its own header, and its error. A switch row also shows the
-    /// setting's state, On or Off, unless the row sets its own state text. It
-    /// enables and names its content control and unit selector, and saves a
-    /// switch, a selection or a unit through the setting. The page owns typed
-    /// input.
+    /// sets its own header, its error and the unit of a rate. A switch row also
+    /// shows the setting's state, On or Off, unless the row sets its own state
+    /// text. The row enables and names its content control and unit selector,
+    /// and shows the setting's value in them: a switch's state, the item whose
+    /// Tag is the value, or a number's text. It saves a switch, a selection or a
+    /// unit through the setting. The page saves typed input, and binds the text
+    /// box of a text setting.
     /// </summary>
+    /// <remarks>
+    /// The setting keeps the row alive, so set it once, on a row that lives as
+    /// long as the window.
+    /// </remarks>
     public Setting? Setting
     {
         get => (Setting?)GetValue(SettingProperty);
@@ -169,16 +176,21 @@ public sealed partial class SettingsRow : ContentControl
     // binding.
     private void Attach()
     {
-        if (Setting is null)
+        if (Setting is not { } setting)
             return;
         if (ReadLocalValue(HeaderProperty) == DependencyProperty.UnsetValue)
             SetBinding(HeaderProperty, Bind(nameof(Setting.Label)));
         SetBinding(ErrorProperty, Bind(nameof(Setting.Message)));
+        if (setting.IsRate)
+            SetBinding(UnitProperty, Bind(nameof(Setting.RateUnit)));
+        setting.PropertyChanged += (_, _) => ShowValue();
         Connect();
     }
 
     private void Connect()
     {
+        if (Setting is not null && Content is FolderBox folder)
+            folder.Setting = Setting;
         var editor = Setting is null ? null : Content as Control;
         if (!ReferenceEquals(editor, _editor))
         {
@@ -199,7 +211,12 @@ public sealed partial class SettingsRow : ContentControl
                     }
                 }
                 if (editor is Selector choice)
+                {
+                    choice.SelectedValuePath = nameof(Tag);
                     choice.SelectionChanged += OnSelected;
+                }
+                if (editor is TextBox box && Setting is { Kind: not SettingKind.Text })
+                    BindNumber(box);
             }
         }
         var unit = Setting is null ? null : UnitSelector;
@@ -211,9 +228,44 @@ public sealed partial class SettingsRow : ContentControl
             if (unit is not null)
             {
                 Enable(unit, nameof(Setting.UnitLabel));
+                unit.SelectedValuePath = nameof(Tag);
                 unit.SelectionChanged += OnUnit;
             }
         }
+        ShowValue();
+    }
+
+    private void BindNumber(TextBox box)
+    {
+        box.InputScope = new InputScope
+        {
+            Names = { new InputScopeName(InputScopeNameValue.Number) },
+        };
+        box.SetBinding(TextBox.PlaceholderTextProperty, Bind(nameof(Setting.Placeholder)));
+        box.SetBinding(
+            TextBox.TextProperty,
+            new Binding
+            {
+                Source = Setting,
+                Path = new PropertyPath(nameof(Setting.Input)),
+                Mode = BindingMode.TwoWay,
+                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged,
+            }
+        );
+    }
+
+    // Assigned after each notice instead of bound, because the person's choice
+    // sets the control's property, which would replace a one-way binding.
+    private void ShowValue()
+    {
+        if (Setting is not { } setting)
+            return;
+        if (_editor is ToggleSwitch toggle)
+            toggle.IsOn = setting.IsOn;
+        if (_editor is Selector choice)
+            choice.SelectedValue = setting.SelectedValue;
+        if (_unitEditor is not null)
+            _unitEditor.SelectedValue = setting.DurationUnit;
     }
 
     private void Enable(Control control, string label)
@@ -231,7 +283,7 @@ public sealed partial class SettingsRow : ContentControl
             await setting.Toggle(((ToggleSwitch)sender).IsOn);
     }
 
-    // A selection the binding makes equals the setting, so Select saves nothing for it.
+    // A selection the row makes equals the setting, so Select saves nothing for it.
     private async void OnSelected(object sender, SelectionChangedEventArgs args)
     {
         if (Setting is { } setting && ((Selector)sender).SelectedItem is FrameworkElement { Tag: string value })

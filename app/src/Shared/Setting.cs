@@ -7,10 +7,9 @@ namespace Syno.TinyTorrent.Shared;
 public sealed class Setting : INotifyPropertyChanged
 {
     private readonly Strings _text;
-    private string _input = string.Empty;
-    private string _confirmedInput = string.Empty;
+    private string _input;
+    private string _confirmedInput;
     private JsonElement? _confirmed;
-    private bool? _choice;
     private SaveState _save = new SaveState.Idle();
     private Problem _problem = new Problem.None();
     private bool? _unlimited;
@@ -29,6 +28,7 @@ public sealed class Setting : INotifyPropertyChanged
         Kind = kind;
         Category = category;
         Section = kind == SettingKind.Rate ? "limits" : "settings";
+        _input = _confirmedInput = kind == SettingKind.Boolean ? Word(false) : string.Empty;
     }
 
     public string Name { get; }
@@ -66,6 +66,14 @@ public sealed class Setting : INotifyPropertyChanged
                 && Minimum == 0;
         init => _unlimited = value;
     }
+
+    /// <summary>
+    /// What an empty number field shows: Unlimited where it saves 0, and
+    /// nothing where it is invalid.
+    /// </summary>
+    public string Placeholder =>
+        HasUnlimited ? _text.Get("transfer_limits", "unlimited") : string.Empty;
+
     // Each confirmed value is null while no value is confirmed, so a summary
     // shows that it is unknown instead of a default.
     internal string? ConfirmedText => _confirmed is null ? null : _confirmedInput;
@@ -78,6 +86,11 @@ public sealed class Setting : INotifyPropertyChanged
     // Names the duration's unit selector after its setting, so each one reads
     // differently in Narrator.
     public string UnitLabel => _text.Format("settings", "duration_unit", Label);
+
+    /// <summary>
+    /// The value the control shows, saved or not: typed text, a selector
+    /// item's tag, or "true" or "false" for an on/off setting.
+    /// </summary>
     public string Input
     {
         get => _input;
@@ -85,26 +98,21 @@ public sealed class Setting : INotifyPropertyChanged
         {
             if (_input == value)
                 return;
-            _input = value;
-            ClearCancel();
-            _problem = new Problem.None();
-            Change();
+            Draft(value);
+            Refresh();
         }
     }
-    public bool IsOn => _choice ?? ConfirmedOn == true;
+    public bool IsOn => _input == Word(true);
 
     /// <summary>A switch setting's state, On or Off, in the person's language.</summary>
     public string StateText => _text.Get("settings", IsOn ? "on" : "off");
 
     // The tag of the item a selector shows, as Select reads it.
-    public string SelectedValue =>
-        Kind == SettingKind.Boolean ? IsOn ? "true" : "false"
-        : Input;
+    public string SelectedValue => Input;
     public bool HasDraft =>
         _input != _confirmedInput
-        || _choice is { } choice && choice != (ConfirmedOn == true)
         || _save is SaveState.Unconfirmed { Cancelled: false } lost
-            && !lost.Sent.IsCurrent(_input, _choice);
+            && !lost.Sent.IsCurrent(_input);
     public bool IsPending => _save is SaveState.Running;
     internal Exception? Failure => _problem is Problem.Failed failed ? failed.Error : null;
     internal Task Saving =>
@@ -143,9 +151,10 @@ public sealed class Setting : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>
-    /// Raised when the input, the choice or the save state changes, so values
-    /// derived from several settings can follow. A refresh of text or
-    /// availability raises only <see cref="PropertyChanged"/>.
+    /// Raised when a choice, the duration unit or the save state changes,
+    /// which values outside this setting read before it saves. Typed text,
+    /// and a refresh of text or availability, raise only
+    /// <see cref="PropertyChanged"/>.
     /// </summary>
     internal event EventHandler? Changed;
 
@@ -165,10 +174,7 @@ public sealed class Setting : INotifyPropertyChanged
             _confirmed = JsonSerializer.SerializeToElement(value);
             _confirmedInput = InputOf(value);
             if (!preserve)
-            {
                 _input = _confirmedInput;
-                _choice = null;
-            }
         }
         if (
             _save is SaveState.Unconfirmed lost
@@ -183,11 +189,11 @@ public sealed class Setting : INotifyPropertyChanged
         return changed;
     }
 
-    private sealed record Submission(object Value, string Input, bool? Choice)
+    private sealed record Submission(object Value, string Input)
     {
         // Whether the field still shows this submission, so its outcome
         // belongs to the input the person sees.
-        internal bool IsCurrent(string input, bool? choice) => Input == input && Choice == choice;
+        internal bool IsCurrent(string input) => Input == input;
     }
 
     // Where the last submitted value stands. Cancelled records a Cancel made
@@ -234,10 +240,14 @@ public sealed class Setting : INotifyPropertyChanged
         Change();
     }
 
+    // The item tag that stands for an on/off value.
+    private static string Word(bool on) => on ? "true" : "false";
+
     // A saved value as the field shows it: empty where 0 means unlimited, a
     // rate in its scale, any other number in the field's unit.
     private string InputOf(JsonElement value) =>
-        value.ValueKind == JsonValueKind.String ? value.GetString()!
+        Kind == SettingKind.Boolean ? Word(value.ValueKind == JsonValueKind.True)
+        : value.ValueKind == JsonValueKind.String ? value.GetString()!
         : value.ValueKind != JsonValueKind.Number || HasUnlimited && value.GetDouble() == 0
             ? string.Empty
         : IsRate ? Strings.RateInput(value.GetInt32(), RateScale)
@@ -284,21 +294,8 @@ public sealed class Setting : INotifyPropertyChanged
             await Submit(value);
     }
 
-    public async Task Toggle(bool value)
-    {
-        if (!CanEdit || IsOn == value)
-            return;
-        _choice = value;
-        ClearCancel();
-        _problem = new Problem.None();
-        Change();
-        if (!HasDraft && !IsPending)
-        {
-            Cancel();
-            return;
-        }
-        await Submit(value);
-    }
+    /// <summary>Saves an on/off setting's new state, as <see cref="Select"/> does.</summary>
+    public Task Toggle(bool value) => Select(Word(value));
 
     /// <summary>
     /// Saves the value a choice control selected, which is its item's tag:
@@ -308,16 +305,12 @@ public sealed class Setting : INotifyPropertyChanged
     /// </summary>
     public async Task Select(string value)
     {
-        if (!CanEdit || value == SelectedValue)
+        if (!CanEdit || value == Input)
         {
             return;
         }
-        if (Kind == SettingKind.Boolean)
-        {
-            await Toggle(value == "true");
-            return;
-        }
-        Input = value;
+        Draft(value);
+        Change();
         await Commit();
     }
 
@@ -330,20 +323,23 @@ public sealed class Setting : INotifyPropertyChanged
             _ => _save,
         };
         _input = _confirmedInput;
-        _choice = null;
         _problem = new Problem.None();
         Change();
     }
 
     // Input typed or chosen after Cancel is the person's again, so the save
     // keeps it when it settles.
-    private void ClearCancel() =>
+    private void Draft(string input)
+    {
+        _input = input;
         _save = _save switch
         {
             SaveState.Running running => running with { Cancelled = false },
             SaveState.Unconfirmed lost => lost with { Cancelled = false },
             _ => _save,
         };
+        _problem = new Problem.None();
+    }
 
     /// <summary>
     /// Saves the value without the <see cref="CanEdit"/> check of the
@@ -359,7 +355,7 @@ public sealed class Setting : INotifyPropertyChanged
             Failed?.Invoke(this, error);
             return;
         }
-        var submitted = new Submission(value, _input, _choice);
+        var submitted = new Submission(value, _input);
         if (_save is SaveState.Running running)
         {
             _save = running with { Next = submitted, Cancelled = false };
@@ -426,12 +422,9 @@ public sealed class Setting : INotifyPropertyChanged
     // keeps newer input unless Cancel discarded it.
     private void Settle(Submission submitted)
     {
-        var preserve = !Cancelled && !submitted.IsCurrent(_input, _choice);
+        var preserve = !Cancelled && !submitted.IsCurrent(_input);
         if (!preserve)
-        {
             _input = _confirmedInput;
-            _choice = null;
-        }
         _problem = preserve && _problem is Problem.Invalid ? _problem : new Problem.None();
         _save = _save is SaveState.Running running
             ? running with { Cancelled = false }
@@ -448,7 +441,7 @@ public sealed class Setting : INotifyPropertyChanged
     private Submission? Reject(Exception error, Submission? submitted)
     {
         var cancelled = Cancelled;
-        var current = submitted is null || !cancelled && submitted.IsCurrent(_input, _choice);
+        var current = submitted is null || !cancelled && submitted.IsCurrent(_input);
         var refused = Store.Refused(error);
         if (cancelled && submitted is not null && refused)
             Settle(submitted);

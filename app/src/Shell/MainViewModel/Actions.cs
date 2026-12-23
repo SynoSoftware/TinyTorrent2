@@ -22,7 +22,7 @@ public sealed partial class MainViewModel
                 ? _externalIpv4
                 : _externalIpv6
             : string.Empty;
-    public bool ShowsExternalIp => Settings.ShowExternalIp.IsOn;
+    public bool ShowsExternalIp => Settings.ShowExternalIp.ConfirmedOn == true;
     public string ExternalIp =>
         !_connected || _externalIpv4.Length + _externalIpv6.Length == 0
             ? Text.Get("window", "external_unknown")

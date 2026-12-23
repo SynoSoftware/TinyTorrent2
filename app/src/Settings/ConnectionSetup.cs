@@ -39,7 +39,17 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
         _settings = settings;
         _main = main;
         _client = client;
-        _settings.PropertyChanged += (_, _) => Refresh();
+        _settings.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(Editor.IsPending) or "")
+                Refresh();
+        };
+        // The limits in use are the window's, not a saved setting.
+        _main.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(MainViewModel.HasStandardLimits))
+                Refresh();
+        };
     }
 
     // A slider's share of the connection capacity, in percent. Its top
@@ -173,7 +183,6 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
         : Changes() is { } changes
             ? Text.Get("connection_setup", changes.Count > 0 ? "ready" : "unchanged")
         : string.Empty;
-    public string PresetName => SavedPreset is { } preset ? Name(preset) : Strings.NoValue;
     public string SavedCapacity =>
         _settings.Capacity is (var download, var upload)
             ? Text.Format("settings", "caps_summary", LinkSpeed(download), LinkSpeed(upload))
@@ -191,13 +200,14 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
         {
             if (_standardShare == Unlimited)
                 return Name(TransferPreset.FullSpeed);
-            var preset = Presets.FirstOrDefault(
-                choice => Share(choice) == _standardShare,
-                TransferPreset.Custom
-            );
-            return preset == TransferPreset.Custom
-                ? Percent(_standardShare)
-                : Text.Format("units", "detail", Name(preset), Percent(_standardShare));
+            foreach (var preset in Presets)
+            {
+                if (Share(preset) == _standardShare)
+                {
+                    return Text.Format("units", "detail", Name(preset), Percent(_standardShare));
+                }
+            }
+            return Percent(_standardShare);
         }
     }
     public string AlternativeText =>
@@ -307,27 +317,6 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
             ? new((int)downloadBytes, (int)uploadBytes)
             : null;
 
-    private TransferPreset? SavedPreset
-    {
-        get
-        {
-            if (
-                _settings.CapacityDownload.ConfirmedNumber is not { } download
-                || _settings.CapacityUpload.ConfirmedNumber is not { } upload
-                || SavedStandard is not { } standard
-                || SavedQueue is not { } queue
-            )
-                return null;
-            foreach (var preset in Presets)
-                if (
-                    CapsAt(Share(preset), download, upload) == standard
-                    && Queue(Share(preset)) == queue
-                )
-                    return preset;
-            return TransferPreset.Custom;
-        }
-    }
-
     // A slider shows the saved limits rounded to a 5% step, so a pair follows
     // its slider only after the person moves it or changes the capacity.
     private bool CapacityChanged =>
@@ -417,7 +406,16 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
             "failed" => ConnectionPhase.Failed,
             _ => ConnectionPhase.Idle,
         };
-        if (value.TryGetProperty("id", out var id))
+        var hasTest = value.TryGetProperty("id", out var id);
+        // Every snapshot reports the test, and almost always there is none.
+        if (
+            !hasTest
+            && TestId.Length == 0
+            && _phase == ConnectionPhase.Idle
+            && previousPhase == ConnectionPhase.Idle
+        )
+            return;
+        if (hasTest)
         {
             TestId = id.GetString() ?? string.Empty;
             DownloadRate = value.GetProperty("download").GetDouble();
@@ -748,8 +746,7 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
             {
                 TransferPreset.Reduced => "reduced",
                 TransferPreset.Balanced => "balanced",
-                TransferPreset.FullSpeed => "full",
-                _ => "custom",
+                _ => "full",
             }
         );
 

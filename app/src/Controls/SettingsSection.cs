@@ -70,15 +70,6 @@ public sealed partial class SettingsSection : ContentControl
     private void RefreshSummary()
     {
         AutomationProperties.SetName(this, Header);
-        if (GetTemplateChild("HeaderLayout") is Grid header)
-        {
-            header.ColumnDefinitions[0].Width = new GridLength(
-                Glyph.Length == 0
-                    ? 0
-                    : (double)Application.Current.Resources["TinyTorrentHeaderIconSize"]
-            );
-            header.ColumnSpacing = Glyph.Length == 0 ? 0 : 24;
-        }
         if (GetTemplateChild("SummaryLabel") is TextBlock label)
         {
             label.Text = Description.Length > 0 ? Description : Summary;

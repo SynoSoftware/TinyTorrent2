@@ -159,7 +159,9 @@ setting's editor is its path and Browse; the path takes the row's accessible
 help, as every other editor does, and Browse's tooltip names the folder it
 chooses. Reserve an action column only where a group has related actions.
 Numeric inputs use native TextBox, including its clear button; optional limits
-use the Unlimited placeholder. Unit labels share one width across a category,
+use the Unlimited placeholder. The row takes the number input scope, that
+placeholder and a rate's unit from its setting, so no field can state a rule
+that its setting does not have. Unit labels share one width across a category,
 and a box without a unit in a card with units leaves that column empty, so the
 boxes of every card with units end at one edge. A card without units keeps its
 boxes at the card's edge.
@@ -189,7 +191,6 @@ General begins with Windows integration, then Startup and closing,
 Notifications, Power, the Settings start-page preference, Dialogs and
 confirmations, and automatic updates. The start-page preference is a separate
 card, because it controls navigation rather than consent or a dialog.
-Registration warnings use the full row width below the first row of actions.
 The native proxy dialog keeps its existing transaction, validation, feedback
 slot and button placement.
 
@@ -390,7 +391,7 @@ which its fields already show. Apply turns on standard limits only when Limits
 to use is No limits and the standard limits change, because a new install
 starts with No limits and limits that never apply look broken. A Limits to use
 row appears only when Apply makes that change. Any other choice belongs to the person and stays.
-Preset identity comes from confirmed settings, not a separate profile. Test measures
+A preset name follows from the slider's position and is not saved. Test measures
 real download and upload capacity through the engine's
 [temporary suspension](../engine/settings.md#connection-measurement). The full-width test
 card uses the approved C original sweep, large segmented numbers and Segoe
@@ -594,7 +595,9 @@ Pause all, so a scheduled boundary cannot undo the person's explicit pause.
 Settings offers a Start when I sign in switch and an Open torrents with
 TinyTorrent switch covering `.torrent` files and magnet links. Both call the
 engine's [registration owner](../engine/lifetime.md#windows-registration) and show its
-observed state. Each switch works at once and never opens Windows Settings
+observed state, which Editor's `Registration` keeps for General, Home and the
+Settings header, so the three never disagree. Each switch works at once and
+never opens Windows Settings
 ([owner ruling](../engine/lifetime.md#windows-registration)). The handler switch is on only
 while Windows opens both kinds with TinyTorrent; turning it on registers the
 current copy and makes it the default for both. Two read-only rows under the
@@ -622,8 +625,9 @@ because it starts another copy.
 When torrent handlers start another copy, Use this copy beside the switch writes
 those entries for the running copy. Its tooltip names the scope: torrent files
 and magnet links. When another copy owns startup, Use this copy appears beside
-the sign-in switch in the same row. Both rows place the caution, action, switch and state
-text in that order at the right. The two app names sit in compact, indented rows
+the sign-in switch in the same row. Both rows show the caution beside their label, as
+every setting row does, and place the action, state text and switch in that order at
+the right. The two app names sit in compact, indented rows
 under the handler setting, so they read as its details. Show failures beside the
 affected action and preserve the user's work. Routine successful changes need
 neither a confirmation dialog nor a technical explanation.

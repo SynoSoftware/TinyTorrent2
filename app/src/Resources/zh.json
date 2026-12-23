@@ -1807,7 +1807,6 @@
     "reduced": "低速",
     "balanced": "均衡",
     "full": "全速",
-    "custom": "自定义",
     "standard_hint": "不超过 50% 时，同时运行的种子也会减少。",
     "preview": "设置预览",
     "current": "当前",

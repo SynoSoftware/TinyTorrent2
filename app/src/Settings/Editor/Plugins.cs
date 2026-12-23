@@ -94,7 +94,7 @@ public sealed partial class Editor
                 or nameof(_owner.Library.IsAutomaticDownloadEnabled)
                 or "")
             {
-                // The overview follows every change of the editor.
+                // The overview reads VideoProvider again on this notice.
                 Changed(nameof(VideoSummary));
             }
         };
@@ -184,15 +184,20 @@ public sealed partial class Editor
     }
 
     /// <summary>
-    /// Reads coverage, and the database size when <paramref name="database"/>
-    /// is shown, while Plugins is shown, until <see cref="HidePlugins"/>.
+    /// Reads gozler's state and coverage once when Plugins shows, and coverage
+    /// with the database size once when <paramref name="database"/> shows.
+    /// Changes refresh both until <see cref="HidePlugins"/>.
     /// </summary>
-    public Task ShowPlugins(bool database)
+    public void ShowPlugins(bool database)
     {
+        var opened = !_pluginsVisible;
+        var sized = database && !_databaseVisible;
         _pluginsVisible = true;
         _databaseVisible = database;
-        ShowMedia();
-        return RefreshCoverage();
+        if (opened)
+            ShowMedia();
+        if (opened || sized)
+            _ = RefreshCoverage();
     }
 
     public void HidePlugins()

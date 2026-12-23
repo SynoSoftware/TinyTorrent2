@@ -189,7 +189,7 @@ public sealed partial class MainWindow : Window
             BringToFront();
             await Model.ReplyActivation(true);
             if (Model.Page == WindowPage.Settings)
-                await Model.Settings.ObserveRegistration();
+                await Model.Settings.Registration.Observe();
         };
         Model.ShowRequested += async (_, _) => await ShowWhenReady();
         Model.CloseRequested += async (_, request) => await CloseWindow(request);

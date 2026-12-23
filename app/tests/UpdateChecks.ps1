@@ -71,7 +71,7 @@ $directory = Join-Path ([IO.Path]::GetTempPath()) "TinyTorrentUpdateChecks-$([Gu
 $strings = New-Value 'Shared.Strings'
 $setting = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject(
     $assembly.GetType('Syno.TinyTorrent.Shared.Setting', $true))
-Set-Field $setting '_choice' $false
+Set-Field $setting '_input' 'false'
 $client = New-Value 'Shared.Engine.PipeClient' @($strings)
 Set-Field $client '_dataDirectory' $directory
 $http = New-Value 'Shared.Network.ProviderHttp'
@@ -106,10 +106,10 @@ try {
     Require ([object]::ReferenceEquals($toast.Action, (Property $updates 'Install')) -and $toast.Action.CanExecute($null)) 'The update notification did not offer the authoritative install command.'
     Require ($toast.ActionText.Length -gt 0 -and $replies.Requests -eq 1) 'Discovery started downloading before the person chose Update now.'
 
-    Set-Field $setting '_choice' $true
+    Set-Field $setting '_input' 'true'
     Observe
     Require ($replies.Requests -eq 1) 'An automatic check ignored the daily cache.'
-    Set-Field $setting '_choice' $false
+    Set-Field $setting '_input' 'false'
     $results.Clear()
     $replies.Status = [Net.HttpStatusCode]::ServiceUnavailable
     Check
@@ -122,7 +122,7 @@ try {
     Require ($replies.Requests -eq 3 -and $results[0].SummaryKey -eq 'up_to_date' -and !(Property $updates 'HasUpdate')) 'An immediate retry reused the failed attempt or did not report up to date.'
 
     $results.Clear()
-    Set-Field $setting '_choice' $true
+    Set-Field $setting '_input' 'true'
     $saved = Field $updates '_releaseCheck'
     $saved.GetType().GetProperty('CheckedAt').SetValue($saved, [DateTimeOffset]::UtcNow.AddDays(-2))
     $replies.Tag = 'v999.0.0.0'

@@ -16,146 +16,103 @@
       <controls:SettingsRow
         x:Name="HandlersRow"
         Header="{x:Bind Model.Text.Get('settings', 'open_defaults'), Mode=OneWay}"
+        Caution="{x:Bind Model.Registration.HandlersCaution, Mode=OneWay}"
       >
         <StackPanel Orientation="Horizontal" Spacing="12">
           <controls:ActionButton
             x:Name="FixHandlers"
-            Text="{x:Bind Model.DefaultsText, Mode=OneWay}"
-            Glyph="{x:Bind Model.DefaultsGlyph, Mode=OneWay}"
-            Command="{x:Bind Model.FixHandlers}"
-            Visibility="{x:Bind Model.NeedsDefaults, Mode=OneWay}"
-            AutomationProperties.Name="{x:Bind Model.DefaultsAction, Mode=OneWay}"
-            ToolTipService.ToolTip="{x:Bind Model.DefaultsAction, Mode=OneWay}"
+            Text="{x:Bind Model.Registration.DefaultsText, Mode=OneWay}"
+            Glyph="{x:Bind Model.Registration.DefaultsGlyph, Mode=OneWay}"
+            Command="{x:Bind Model.Registration.FixHandlers}"
+            Visibility="{x:Bind Model.Registration.NeedsDefaults, Mode=OneWay}"
+            AutomationProperties.Name="{x:Bind Model.Registration.DefaultsAction, Mode=OneWay}"
+            ToolTipService.ToolTip="{x:Bind Model.Registration.DefaultsAction, Mode=OneWay}"
             AutomationProperties.AutomationId="FixHandlers"
           />
           <TextBlock
-            Text="{x:Bind controls:SettingsRow.State(Model.Handlers, Model.OnText, Model.OffText), Mode=OneWay}"
+            Text="{x:Bind controls:SettingsRow.State(Model.Registration.Handlers, Model.OnText, Model.OffText), Mode=OneWay}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
             VerticalAlignment="Center"
             AutomationProperties.AccessibilityView="Raw"
           />
           <ToggleSwitch
             x:Name="Handlers"
-            IsOn="{x:Bind Model.Handlers, Mode=OneWay}"
-            IsEnabled="{x:Bind Model.CanRegister, Mode=OneWay}"
+            IsOn="{x:Bind Model.Registration.Handlers, Mode=OneWay}"
+            IsEnabled="{x:Bind Model.Registration.CanChange, Mode=OneWay}"
             Toggled="OnHandlers"
             AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'open_defaults'), Mode=OneWay}"
-            AutomationProperties.HelpText="{x:Bind Model.HandlersCaution, Mode=OneWay}"
+            AutomationProperties.HelpText="{x:Bind Model.Registration.HandlersCaution, Mode=OneWay}"
             AutomationProperties.AutomationId="Handlers"
           />
         </StackPanel>
         <controls:SettingsRow.Detail>
-          <StackPanel Spacing="8">
-            <Grid ColumnSpacing="16" RowSpacing="8">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" MinWidth="140" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-              </Grid.RowDefinitions>
-              <TextBlock
-                Text="{x:Bind Model.Text.Get('settings', 'torrent_files'), Mode=OneWay}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-              />
-              <TextBlock
-                Grid.Column="1"
-                Text="{x:Bind Model.TorrentApp, Mode=OneWay}"
-                TextTrimming="CharacterEllipsis"
-                controls:Trimming.ShowsToolTip="True"
-                AutomationProperties.AutomationId="TorrentApp"
-              />
-              <TextBlock
-                Grid.Row="1"
-                Text="{x:Bind Model.Text.Get('settings', 'magnet_links'), Mode=OneWay}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-              />
-              <TextBlock
-                Grid.Row="1"
-                Grid.Column="1"
-                Text="{x:Bind Model.MagnetApp, Mode=OneWay}"
-                TextTrimming="CharacterEllipsis"
-                controls:Trimming.ShowsToolTip="True"
-                AutomationProperties.AutomationId="MagnetApp"
-              />
-            </Grid>
-            <Grid
-              ColumnSpacing="8"
-              Visibility="{x:Bind controls:Visibilities.HasText(Model.HandlersCaution), Mode=OneWay}"
-            >
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <FontIcon
-                FontFamily="{x:Bind icons:Segoe.Font}"
-                Glyph="{x:Bind icons:Segoe.TriangleAlert}"
-                FontSize="{StaticResource TinyTorrentInlineIconSize}"
-                Foreground="{ThemeResource SystemFillColorCautionBrush}"
-              />
-              <TextBlock
-                Grid.Column="1"
-                Text="{x:Bind Model.HandlersCaution, Mode=OneWay}"
-                TextTrimming="CharacterEllipsis"
-                controls:Trimming.ShowsToolTip="True"
-                Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-              />
-            </Grid>
-          </StackPanel>
+          <Grid ColumnSpacing="16" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" MinWidth="140" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock
+              Text="{x:Bind Model.Text.Get('settings', 'torrent_files'), Mode=OneWay}"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            />
+            <TextBlock
+              Grid.Column="1"
+              Text="{x:Bind Model.Registration.TorrentApp, Mode=OneWay}"
+              TextTrimming="CharacterEllipsis"
+              controls:Trimming.ShowsToolTip="True"
+              AutomationProperties.AutomationId="TorrentApp"
+            />
+            <TextBlock
+              Grid.Row="1"
+              Text="{x:Bind Model.Text.Get('settings', 'magnet_links'), Mode=OneWay}"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            />
+            <TextBlock
+              Grid.Row="1"
+              Grid.Column="1"
+              Text="{x:Bind Model.Registration.MagnetApp, Mode=OneWay}"
+              TextTrimming="CharacterEllipsis"
+              controls:Trimming.ShowsToolTip="True"
+              AutomationProperties.AutomationId="MagnetApp"
+            />
+          </Grid>
         </controls:SettingsRow.Detail>
       </controls:SettingsRow>
       <controls:SettingsRow
         x:Name="SignInRow"
         Header="{x:Bind Model.Text.Get('settings', 'start_signin'), Mode=OneWay}"
+        Caution="{x:Bind Model.Registration.StartupCaution, Mode=OneWay}"
       >
         <StackPanel Orientation="Horizontal" Spacing="12">
           <controls:ActionButton
             Text="{x:Bind Model.Text.Get('settings', 'use'), Mode=OneWay}"
             Glyph="{x:Bind icons:Segoe.ArrowLeftRight}"
-            Visibility="{x:Bind Model.StartupUsesOtherCopy, Mode=OneWay}"
+            Visibility="{x:Bind Model.Registration.StartupUsesOtherCopy, Mode=OneWay}"
             AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'startup_use_hint'), Mode=OneWay}"
             ToolTipService.ToolTip="{x:Bind Model.Text.Get('settings', 'startup_use_hint'), Mode=OneWay}"
-            Command="{x:Bind Model.UseStartup}"
+            Command="{x:Bind Model.Registration.UseStartup}"
             AutomationProperties.AutomationId="UseStartup"
           />
           <TextBlock
-            Text="{x:Bind controls:SettingsRow.State(Model.Startup, Model.OnText, Model.OffText), Mode=OneWay}"
+            Text="{x:Bind controls:SettingsRow.State(Model.Registration.Startup, Model.OnText, Model.OffText), Mode=OneWay}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
             VerticalAlignment="Center"
             AutomationProperties.AccessibilityView="Raw"
           />
           <ToggleSwitch
             x:Name="Startup"
-            IsOn="{x:Bind Model.Startup, Mode=OneWay}"
-            IsEnabled="{x:Bind Model.CanRegister, Mode=OneWay}"
+            IsOn="{x:Bind Model.Registration.Startup, Mode=OneWay}"
+            IsEnabled="{x:Bind Model.Registration.CanChange, Mode=OneWay}"
             Toggled="OnStartup"
             AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'start_signin'), Mode=OneWay}"
-            AutomationProperties.HelpText="{x:Bind Model.StartupOtherMessage, Mode=OneWay}"
+            AutomationProperties.HelpText="{x:Bind Model.Registration.StartupCaution, Mode=OneWay}"
             AutomationProperties.AutomationId="Startup"
           />
         </StackPanel>
-        <controls:SettingsRow.Detail>
-          <Grid ColumnSpacing="8" Visibility="{x:Bind Model.StartupUsesOtherCopy, Mode=OneWay}">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <FontIcon
-              FontFamily="{x:Bind icons:Segoe.Font}"
-              Glyph="{x:Bind icons:Segoe.TriangleAlert}"
-              FontSize="{StaticResource TinyTorrentInlineIconSize}"
-              Foreground="{ThemeResource SystemFillColorCautionBrush}"
-            />
-            <TextBlock
-              Grid.Column="1"
-              Text="{x:Bind Model.StartupOtherMessage, Mode=OneWay}"
-              TextTrimming="CharacterEllipsis"
-              controls:Trimming.ShowsToolTip="True"
-              Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-            />
-          </Grid>
-        </controls:SettingsRow.Detail>
       </controls:SettingsRow>
     </StackPanel>
   </controls:SettingsSection>

@@ -21,7 +21,19 @@ public sealed class Overview : INotifyPropertyChanged
     {
         _settings = settings;
         _main = main;
-        settings.PropertyChanged += (_, _) => Refresh();
+        settings.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(Editor.SelectedAdapter)
+                or nameof(Editor.SeedingSummary)
+                or nameof(Editor.VideoSummary)
+                or "")
+                Refresh();
+        };
+        settings.Registration.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is "")
+                Refresh();
+        };
         main.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName is nameof(MainViewModel.CurrentStatus)
@@ -96,11 +108,12 @@ public sealed class Overview : INotifyPropertyChanged
 
     public string FirstValue => Category switch
     {
-        SettingsCategory.General => _settings.HasRegistration ? _settings.TorrentApp : Strings.NoValue,
+        SettingsCategory.General => _settings.Registration.IsKnown
+            ? _settings.Registration.TorrentApp : Strings.NoValue,
         SettingsCategory.Transfers => _settings.QueueSummary,
         SettingsCategory.Limits => _settings.StandardSummary,
         SettingsCategory.Schedule => _main.LimitsHeading,
-        SettingsCategory.Appearance => _settings.Text.Get("settings", Editor.ReadTheme(_settings.Theme.Input) switch
+        SettingsCategory.Appearance => _settings.Text.Get("settings", Editor.ReadTheme(_settings.Theme.ConfirmedText) switch
         {
             ElementTheme.Light => "light_theme",
             ElementTheme.Dark => "dark_theme",
@@ -113,8 +126,8 @@ public sealed class Overview : INotifyPropertyChanged
     };
     public string SecondValue => Category switch
     {
-        SettingsCategory.General => !_settings.HasRegistration ? Strings.NoValue
-            : _settings.Startup ? _settings.OnText : _settings.OffText,
+        SettingsCategory.General => !_settings.Registration.IsKnown ? Strings.NoValue
+            : _settings.Registration.Startup ? _settings.OnText : _settings.OffText,
         SettingsCategory.Transfers => _settings.SeedingSummary,
         SettingsCategory.Limits => _settings.AlternativeSummary,
         SettingsCategory.Schedule => _settings.Schedule.Periods.Count.ToString("N0", CultureInfo.CurrentCulture),

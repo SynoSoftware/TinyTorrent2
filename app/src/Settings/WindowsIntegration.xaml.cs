@@ -17,13 +17,13 @@ public sealed partial class WindowsIntegration : UserControl
         InitializeComponent();
         Loaded += (_, _) =>
         {
-            Model.PropertyChanged += OnModel;
+            Model.Registration.PropertyChanged += OnRegistration;
             Refresh();
         };
-        Unloaded += (_, _) => Model.PropertyChanged -= OnModel;
+        Unloaded += (_, _) => Model.Registration.PropertyChanged -= OnRegistration;
     }
 
-    private void OnModel(object? sender, PropertyChangedEventArgs args)
+    private void OnRegistration(object? sender, PropertyChangedEventArgs args)
     {
         if (string.IsNullOrEmpty(args.PropertyName))
             Refresh();
@@ -46,13 +46,15 @@ public sealed partial class WindowsIntegration : UserControl
 
     private async void OnStartup(object sender, RoutedEventArgs args)
     {
-        if (!_refreshing && Model.HasRegistration && Startup.IsOn != Model.Startup)
-            await Model.SetStartup(Startup.IsOn);
+        var registration = Model.Registration;
+        if (!_refreshing && registration.IsKnown && Startup.IsOn != registration.Startup)
+            await registration.SetStartup(Startup.IsOn);
     }
 
     private async void OnHandlers(object sender, RoutedEventArgs args)
     {
-        if (!_refreshing && Model.HasRegistration && Handlers.IsOn != Model.Handlers)
-            await Model.SetHandlers(Handlers.IsOn);
+        var registration = Model.Registration;
+        if (!_refreshing && registration.IsKnown && Handlers.IsOn != registration.Handlers)
+            await registration.SetHandlers(Handlers.IsOn);
     }
 }

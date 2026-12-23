@@ -45,7 +45,6 @@ public sealed class Schedule : INotifyPropertyChanged
         Text.Get("settings", FixedMode is null ? "timeline_hint" : "fixed_schedule_hint");
     public bool CanSchedule => CanEdit && !IsPending && FollowsSchedule;
     public bool IsOpen => _open is not null;
-    public bool HasAlternative => Periods.Any(period => period.Mode == ScheduleMode.Alternative);
     public bool HasError =>
         _refusal is RefusalReason.InvalidPeriod or RefusalReason.DuplicatePeriod;
     public string DaysMessage =>
@@ -66,7 +65,9 @@ public sealed class Schedule : INotifyPropertyChanged
 
     internal Schedule(Editor owner) => _owner = owner;
 
-    internal void Apply(JsonElement schedule)
+    // Returns whether the saved periods or the shown refusal changed, which
+    // the caller then refreshes.
+    internal bool Apply(JsonElement schedule)
     {
         var values = schedule
             .EnumerateArray()
@@ -89,8 +90,7 @@ public sealed class Schedule : INotifyPropertyChanged
             _refusal = null;
             changed = true;
         }
-        if (changed)
-            Refresh();
+        return changed;
     }
 
     internal Task Open(SchedulePeriod period)
@@ -262,7 +262,7 @@ public sealed class Schedule : INotifyPropertyChanged
             await running;
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _changing = changed.Task;
-        Refresh();
+        RefreshPending();
         try
         {
             await Settle();
@@ -272,7 +272,7 @@ public sealed class Schedule : INotifyPropertyChanged
         {
             _changing = null;
             changed.SetResult();
-            Refresh();
+            RefreshPending();
         }
     }
 
@@ -316,7 +316,7 @@ public sealed class Schedule : INotifyPropertyChanged
         var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _saving = saved.Task;
         _refusal = null;
-        Refresh();
+        RefreshPending();
         try
         {
             var schedule = periods
@@ -329,7 +329,8 @@ public sealed class Schedule : INotifyPropertyChanged
                 })
                 .ToArray();
             await _owner.Save(new { schedule });
-            Apply(JsonSerializer.SerializeToElement(schedule));
+            if (Apply(JsonSerializer.SerializeToElement(schedule)))
+                _owner.RefreshSaved();
             return true;
         }
         catch (Exception error)
@@ -342,7 +343,7 @@ public sealed class Schedule : INotifyPropertyChanged
         {
             _saving = null;
             saved.SetResult();
-            Refresh();
+            RefreshPending();
         }
     }
 
@@ -354,6 +355,13 @@ public sealed class Schedule : INotifyPropertyChanged
 
     internal void Refresh() =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+
+    // The editor's pending state includes the schedule's.
+    private void RefreshPending()
+    {
+        Refresh();
+        _owner.Changed(nameof(Editor.IsPending));
+    }
 
     internal IEnumerable<ScheduleRange> Ranges(
         int day,

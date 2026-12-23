@@ -59,7 +59,6 @@
             ResourceKey="TextFillColorSecondaryBrush"
           />
           <x:Double x:Key="TinyTorrentCaptionDisabledOpacity">0.4</x:Double>
-          <SolidColorBrush x:Key="TinyTorrentInnerCardBrush" Color="#09000000" />
           <SolidColorBrush
             x:Key="TinyTorrentAlternativeBrush"
             Color="{ThemeResource SystemAccentColorDark1}"
@@ -127,7 +126,6 @@
             ResourceKey="TextFillColorSecondaryBrush"
           />
           <x:Double x:Key="TinyTorrentCaptionDisabledOpacity">0.4</x:Double>
-          <SolidColorBrush x:Key="TinyTorrentInnerCardBrush" Color="#0BFFFFFF" />
           <SolidColorBrush
             x:Key="TinyTorrentAlternativeBrush"
             Color="{ThemeResource SystemAccentColorLight2}"
@@ -189,10 +187,6 @@
             ResourceKey="SystemColorGrayTextColorBrush"
           />
           <x:Double x:Key="TinyTorrentCaptionDisabledOpacity">1</x:Double>
-          <SolidColorBrush
-            x:Key="TinyTorrentInnerCardBrush"
-            Color="{ThemeResource SystemColorWindowColor}"
-          />
           <SolidColorBrush
             x:Key="TinyTorrentAlternativeBrush"
             Color="{ThemeResource SystemColorWindowColor}"
@@ -1007,12 +1001,6 @@
         />
         <Setter Property="CornerRadius" Value="{ThemeResource OverlayCornerRadius}" />
       </Style>
-      <!-- A sub-group inside a settings card: a tint without a border. -->
-      <Style x:Key="TinyTorrentInnerCardStyle" TargetType="Border">
-        <Setter Property="Padding" Value="16,0" />
-        <Setter Property="Background" Value="{ThemeResource TinyTorrentInnerCardBrush}" />
-        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
-      </Style>
       <!-- WinUI's 5-pixel top padding puts a check box label's letters one
                  pixel above the middle of the box; 6 pixels centres them. -->
       <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
@@ -1181,7 +1169,7 @@
                 AutomationProperties.Name="{TemplateBinding Header}"
               >
                 <controls:SettingsExpander.Header>
-                  <Grid x:Name="HeaderLayout" MinHeight="68">
+                  <Grid MinHeight="68">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="*" />

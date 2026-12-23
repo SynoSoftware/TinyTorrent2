@@ -318,9 +318,15 @@ from owning edits.
   settings: leaving Settings, search and reset. Each `Setting` owns its field
   lifecycle: its draft, conversion and its message, submission, and the replies
   to its saves. A `SettingsRow` given a setting shows its label and error,
-  enables its control, and saves a switch, a selection or a unit; the page
-  keeps the keys and focus of text fields. Editor's `Schedule` owns period
-  editing and whole-list saves. The lookup limit uses the same field lifecycle
+  enables its control, shows the value in it, and saves a switch, a selection
+  or a unit, so an editor names its setting once and cannot show the value of
+  another. The page keeps the keys and focus of text fields, and binds the
+  controls that are the only one of their kind: the exclusion patterns, the
+  adapter, the encryption choice, the theme and the language. Editor's
+  `Schedule` owns period editing and whole-list saves. Editor's
+  `Registration` holds what the engine last observed of TinyTorrent's Windows
+  handlers and sign-in entry, and sends the person's changes; the engine
+  decides who holds them. The lookup limit uses the same field lifecycle
   and saves through the Library request policy rather than the engine. Editor
   also owns plugin coverage and database summary reads and their retained
   results, so those operations do not depend on a page's controls. Views
@@ -658,7 +664,7 @@ drift apart.
 | Work on the window thread once per frame or turn | `Shared/FrameCallback`, `Shared/TurnCallback` |
 | A background pass that runs again on request | `Shared/Rerun` |
 | Dialogs, menus and command shells | The dialog owners in `Shell/MainWindow/Dialogs.cs`, `Controls/MenuItems` |
-| Settings | `Setting`, `Settings.Editor`, `Schedule`, `PeriodSpan`, `Overview` |
+| Settings | `Setting`, `Settings.Editor`, `Registration`, `Schedule`, `PeriodSpan`, `Overview` |
 | Custom-drawn controls | `Controls`, and the peer map's own owners |
 | SQLite access and small saved files | `Shared/Storage` |
 | Provider access: keys, replies and JSON | `Shared/Network`: `ProviderHttp`, `ApiKey`, `ProviderJson` |

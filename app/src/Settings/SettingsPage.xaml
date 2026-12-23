@@ -670,9 +670,7 @@
                         >
                           <TextBox
                             x:Name="LookupLimit"
-                            InputScope="Number"
                             Width="160"
-                            Text="{x:Bind Model.LookupLimit.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.AutomationId="LookupLimit"
                           />
                         </controls:SettingsRow>
@@ -792,27 +790,18 @@
                           x:Name="TrayRow"
                           Setting="{x:Bind Model.StartInTray}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.StartInTray.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="StartInTray"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="StartInTray" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.ShowSplash}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.ShowSplash.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="ShowSplash"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="ShowSplash" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.StartPaused}"
                           Description="{x:Bind Model.Text.Get('settings', 'start_paused_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.StartPaused.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="StartPaused"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="StartPaused" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.UnfinishedTasks}"
@@ -820,8 +809,6 @@
                         >
                           <ComboBox
                             Width="260"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.UnfinishedTasks.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="UnfinishedTasks"
                           >
                             <ComboBoxItem
@@ -850,36 +837,24 @@
                         <controls:SettingsRow
                           Setting="{x:Bind Model.ProblemNotifications}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.ProblemNotifications.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="ProblemNotifications"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="ProblemNotifications" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.FinishedNotifications}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.FinishedNotifications.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="FinishedNotifications"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="FinishedNotifications" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.AddedNotifications}"
                           Description="{x:Bind Model.Text.Get('settings', 'added_notifications_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.AddedNotifications.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="AddedNotifications"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="AddedNotifications" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.BackgroundNotifications}"
                           Description="{x:Bind Model.Text.Get('settings', 'background_notifications_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.BackgroundNotifications.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="BackgroundNotifications"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="BackgroundNotifications" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -894,10 +869,7 @@
                           Setting="{x:Bind Model.PreventSleep}"
                           Description="{x:Bind Model.Text.Get('settings', 'prevent_sleep_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.PreventSleep.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="PreventSleep"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="PreventSleep" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.SeedingSleep}"
@@ -905,10 +877,7 @@
                           Header="{x:Bind Model.Text.Get('settings', 'also_seeding'), Mode=OneWay}"
                           Description="{x:Bind Model.SeedingSleepHint, Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.SeedingSleep.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="SeedingSleep"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="SeedingSleep" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -942,45 +911,30 @@
                           Setting="{x:Bind Model.TorrentDialog}"
                           Description="{x:Bind Model.Text.Get('settings', 'show_add_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.TorrentDialog.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="TorrentDialog"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="TorrentDialog" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.MagnetDialog}"
                           Description="{x:Bind Model.Text.Get('settings', 'magnet_dialog_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.MagnetDialog.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="MagnetDialog"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="MagnetDialog" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.RaiseAdd}"
                           Description="{x:Bind Model.RaiseAddHint, Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.RaiseAdd.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="RaiseAdd"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="RaiseAdd" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.ConfirmDelete}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.ConfirmDelete.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="ConfirmDelete"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="ConfirmDelete" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.ConfirmExit}"
                           Description="{x:Bind Model.Text.Get('settings', 'confirm_exit_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.ConfirmExit.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="ConfirmExit"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="ConfirmExit" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -992,10 +946,7 @@
                         <controls:SettingsRow.Icon>
                           <FontIcon Style="{StaticResource SettingsIconStyle}" Glyph="{x:Bind icons:Segoe.RefreshCw}" />
                         </controls:SettingsRow.Icon>
-                        <ToggleSwitch
-                          IsOn="{x:Bind Model.Updates.IsOn, Mode=OneWay}"
-                          AutomationProperties.AutomationId="CheckUpdates"
-                        />
+                        <ToggleSwitch AutomationProperties.AutomationId="CheckUpdates" />
                       </controls:SettingsRow>
                     </Border>
                   </StackPanel>
@@ -1013,8 +964,6 @@
                         >
                           <ComboBox
                             Width="260"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.UseLastFolder.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="UseLastFolder"
                           >
                             <ComboBoxItem
@@ -1031,7 +980,6 @@
                           Setting="{x:Bind Model.Destination}"
                         >
                           <controls:FolderBox
-                            Setting="{x:Bind Model.Destination}"
                             BrowseText="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
                             BrowseTip="{x:Bind Model.Text.Get('add', 'browse_tip'), Mode=OneWay}"
                             FolderRequested="OnFolder"
@@ -1042,17 +990,13 @@
                           Setting="{x:Bind Model.UseIncompleteFolder}"
                           Description="{x:Bind Model.Text.Get('settings', 'incomplete_folder_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.UseIncompleteFolder.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="UseIncompleteFolder"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="UseIncompleteFolder" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.IncompleteFolder}"
                           Description="{x:Bind Model.IncompleteFolderHint, Mode=OneWay}"
                         >
                           <controls:FolderBox
-                            Setting="{x:Bind Model.IncompleteFolder}"
                             BrowseText="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
                             BrowseTip="{x:Bind Model.Text.Get('settings', 'browse_incomplete_tip'), Mode=OneWay}"
                             FolderRequested="OnFolder"
@@ -1063,10 +1007,7 @@
                           Setting="{x:Bind Model.AppendSuffix}"
                           Description="{x:Bind Model.Text.Get('settings', 'append_suffix_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.AppendSuffix.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="AppendSuffix"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="AppendSuffix" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -1082,18 +1023,12 @@
                           Setting="{x:Bind Model.StartDownload}"
                           Description="{x:Bind Model.Text.Get('settings', 'starts_download_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.StartDownload.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="StartDownload"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="StartDownload" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.QueueTop}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.QueueTop.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="QueueTop"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="QueueTop" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.Layout}"
@@ -1101,8 +1036,6 @@
                         >
                           <ComboBox
                             Width="260"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.Layout.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="Layout"
                           >
                             <ComboBoxItem
@@ -1125,8 +1058,6 @@
                         >
                           <ComboBox
                             Width="260"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.Duplicates.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="Duplicates"
                           >
                             <ComboBoxItem
@@ -1157,74 +1088,41 @@
                           Setting="{x:Bind Model.ActiveDownloads}"
                           Unit="{x:Bind Model.Text.Get('settings', 'torrents_unit'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.ActiveDownloads.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="{x:Bind Model.Text.Get('transfer_limits', 'unlimited'), Mode=OneWay}"
-                            AutomationProperties.AutomationId="ActiveDownloads"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="ActiveDownloads" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.ActiveSeeds}"
                           Unit="{x:Bind Model.Text.Get('settings', 'torrents_unit'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.ActiveSeeds.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="{x:Bind Model.Text.Get('transfer_limits', 'unlimited'), Mode=OneWay}"
-                            AutomationProperties.AutomationId="ActiveSeeds"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="ActiveSeeds" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.ActiveTotal}"
                           Unit="{x:Bind Model.Text.Get('settings', 'torrents_unit'), Mode=OneWay}"
                           Description="{x:Bind Model.Text.Get('settings', 'active_total_hint'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.ActiveTotal.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="ActiveTotal"
-                            PlaceholderText="{x:Bind Model.Text.Get('transfer_limits', 'unlimited'), Mode=OneWay}"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="ActiveTotal" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
                           Setting="{x:Bind Model.IgnoreSlow}"
                           Description="{x:Bind Model.Text.Get('settings', 'ignore_slow_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.IgnoreSlow.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="IgnoreSlow"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="IgnoreSlow" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
                           Setting="{x:Bind Model.SlowDownload}"
                           Description="{x:Bind SlowDescription(Model.IgnoreSlow.IsOn, 'slow_download_hint'), Mode=OneWay}"
-                          Unit="{x:Bind Model.SlowDownload.RateUnit, Mode=OneWay}"
                         >
-                          <TextBox
-                            Width="160"
-                            Text="{x:Bind Model.SlowDownload.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            InputScope="Number"
-                            AutomationProperties.AutomationId="SlowDownload"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="SlowDownload" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
                           Setting="{x:Bind Model.SlowUpload}"
                           Description="{x:Bind SlowDescription(Model.IgnoreSlow.IsOn, 'slow_upload_hint'), Mode=OneWay}"
-                          Unit="{x:Bind Model.SlowUpload.RateUnit, Mode=OneWay}"
                         >
-                          <TextBox
-                            Width="160"
-                            Text="{x:Bind Model.SlowUpload.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            InputScope="Number"
-                            AutomationProperties.AutomationId="SlowUpload"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="SlowUpload" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
@@ -1232,12 +1130,7 @@
                           Description="{x:Bind SlowDescription(Model.IgnoreSlow.IsOn, 'slow_wait_hint'), Mode=OneWay}"
                           Unit="{x:Bind Model.Text.Get('settings', 'seconds_unit'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.SlowWait.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="SlowWait"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="SlowWait" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -1257,13 +1150,7 @@
                           Setting="{x:Bind Model.Ratio}"
                           Description="{x:Bind Model.Text.Get('settings', 'ratio_hint'), Mode=OneWay}"
                         >
-                          <TextBox
-                            Width="174"
-                            Text="{x:Bind Model.Ratio.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="{x:Bind Model.Text.Get('transfer_limits', 'unlimited'), Mode=OneWay}"
-                            InputScope="Number"
-                            AutomationProperties.AutomationId="RatioLimit"
-                          />
+                          <TextBox Width="174" AutomationProperties.AutomationId="RatioLimit" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.SeedingMinutes}"
@@ -1271,8 +1158,6 @@
                           <controls:SettingsRow.UnitSelector>
                             <ComboBox
                               Width="174"
-                              SelectedValuePath="Tag"
-                              SelectedValue="{x:Bind Model.SeedingMinutes.DurationUnit, Mode=OneWay}"
                               AutomationProperties.AutomationId="SeedingMinutesUnit"
                             >
                               <ComboBoxItem
@@ -1285,13 +1170,7 @@
                               />
                             </ComboBox>
                           </controls:SettingsRow.UnitSelector>
-                          <TextBox
-                            Width="174"
-                            Text="{x:Bind Model.SeedingMinutes.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="{x:Bind Model.Text.Get('transfer_limits', 'unlimited'), Mode=OneWay}"
-                            InputScope="Number"
-                            AutomationProperties.AutomationId="SeedingMinutes"
-                          />
+                          <TextBox Width="174" AutomationProperties.AutomationId="SeedingMinutes" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.InactiveTime}"
@@ -1300,8 +1179,6 @@
                           <controls:SettingsRow.UnitSelector>
                             <ComboBox
                               Width="174"
-                              SelectedValuePath="Tag"
-                              SelectedValue="{x:Bind Model.InactiveTime.DurationUnit, Mode=OneWay}"
                               AutomationProperties.AutomationId="InactiveTimeUnit"
                             >
                               <ComboBoxItem
@@ -1314,13 +1191,7 @@
                               />
                             </ComboBox>
                           </controls:SettingsRow.UnitSelector>
-                          <TextBox
-                            Width="174"
-                            Text="{x:Bind Model.InactiveTime.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="{x:Bind Model.Text.Get('transfer_limits', 'unlimited'), Mode=OneWay}"
-                            InputScope="Number"
-                            AutomationProperties.AutomationId="InactiveTime"
-                          />
+                          <TextBox Width="174" AutomationProperties.AutomationId="InactiveTime" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.SeedRule}"
@@ -1328,8 +1199,6 @@
                         >
                           <ComboBox
                             Width="260"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.SeedRule.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="SeedRule"
                           >
                             <ComboBoxItem
@@ -1355,16 +1224,12 @@
                           Setting="{x:Bind Model.Watch}"
                           Description="{x:Bind Model.Text.Get('settings', 'watch_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.Watch.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="Watch"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="Watch" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.WatchPath}"
                         >
                           <controls:FolderBox
-                            Setting="{x:Bind Model.WatchPath}"
                             BrowseText="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
                             BrowseTip="{x:Bind Model.Text.Get('settings', 'browse_watch_tip'), Mode=OneWay}"
                             FolderRequested="OnFolder"
@@ -1376,7 +1241,6 @@
                           Description="{x:Bind Model.WatchDestinationHint, Mode=OneWay}"
                         >
                           <controls:FolderBox
-                            Setting="{x:Bind Model.WatchDestination}"
                             BrowseText="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
                             BrowseTip="{x:Bind Model.Text.Get('settings', 'browse_watch_destination_tip'), Mode=OneWay}"
                             FolderRequested="OnFolder"
@@ -1395,10 +1259,7 @@
                           IsAdvanced="True"
                           Setting="{x:Bind Model.Exclude}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.Exclude.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="Exclude"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="Exclude" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.Patterns}"
@@ -1438,20 +1299,14 @@
                           Setting="{x:Bind Model.IncludeOverhead}"
                           Description="{x:Bind Model.Text.Get('settings', 'include_overhead_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.IncludeOverhead.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="IncludeOverhead"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="IncludeOverhead" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
                           Setting="{x:Bind Model.LimitLan}"
                           Description="{x:Bind Model.Text.Get('settings', 'limit_lan_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.LimitLan.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="LimitLan"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="LimitLan" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -1657,36 +1512,19 @@
                           Description="{x:Bind Model.Text.Get('settings', 'connections_hint'), Mode=OneWay}"
                           Setting="{x:Bind Model.ConnectionLimit}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.ConnectionLimit.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="{x:Bind Model.Text.Get('transfer_limits', 'unlimited'), Mode=OneWay}"
-                            AutomationProperties.AutomationId="ConnectionLimit"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="ConnectionLimit" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.TorrentConnections}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.TorrentConnections.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="PerTorrentConnections"
-                            PlaceholderText="{x:Bind Model.Text.Get('transfer_limits', 'unlimited'), Mode=OneWay}"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="PerTorrentConnections" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
                           Setting="{x:Bind Model.OutgoingRate}"
                           Description="{x:Bind Model.Text.Get('settings', 'outgoing_rate_hint'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.OutgoingRate.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="OutgoingRate"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="OutgoingRate" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
@@ -1694,8 +1532,6 @@
                         >
                           <ComboBox
                             Width="260"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.Transport.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="Transport"
                           >
                             <ComboBoxItem
@@ -1727,29 +1563,20 @@
                           Setting="{x:Bind Model.Dht}"
                           Description="{x:Bind Model.Text.Get('settings', 'dht_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.Dht.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="Dht"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="Dht" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
                           Setting="{x:Bind Model.Pex}"
                           Description="{x:Bind Model.Text.Get('settings', 'pex_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.Pex.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="Pex"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="Pex" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
                           Setting="{x:Bind Model.Lsd}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.Lsd.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="Lsd"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="Lsd" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -1767,12 +1594,7 @@
                           Setting="{x:Bind Model.Port}"
                           Description="{x:Bind Model.PortHint, Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.Port.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="ListenPort"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="ListenPort" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           x:Name="MappingRow"
@@ -1780,10 +1602,7 @@
                           Setting="{x:Bind Model.PortMapping}"
                           Description="{x:Bind Model.MappingHint, Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.PortMapping.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="PortMapping"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="PortMapping" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
@@ -1792,8 +1611,6 @@
                         >
                           <ComboBox
                             Width="260"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.IpFamily.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="IpFamily"
                           >
                             <ComboBoxItem
@@ -1824,12 +1641,7 @@
                           Description="{x:Bind Model.Text.Get('settings', 'refresh_interval_hint'), Mode=OneWay}"
                           Unit="{x:Bind Model.Text.Get('units', 'milliseconds'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.RefreshInterval.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="RefreshInterval"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="RefreshInterval" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -1843,23 +1655,13 @@
                           Setting="{x:Bind Model.DiskBuffer}"
                           Description="{x:Bind Model.Text.Get('settings', 'disk_buffer_hint'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.DiskBuffer.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="DiskBuffer"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="DiskBuffer" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.FilePool}"
                           Description="{x:Bind Model.Text.Get('settings', 'file_pool_hint'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.FilePool.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="FilePool"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="FilePool" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -1874,33 +1676,20 @@
                           Setting="{x:Bind Model.CheckingMemory}"
                           Description="{x:Bind Model.Text.Get('settings', 'checking_memory_hint'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.CheckingMemory.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="CheckingMemory"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="CheckingMemory" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           Setting="{x:Bind Model.HashingThreads}"
                           Description="{x:Bind Model.Text.Get('settings', 'hashing_threads_hint'), Mode=OneWay}"
                         >
-                          <TextBox
-                            InputScope="Number"
-                            Width="160"
-                            Text="{x:Bind Model.HashingThreads.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.AutomationId="HashingThreads"
-                          />
+                          <TextBox Width="160" AutomationProperties.AutomationId="HashingThreads" />
                         </controls:SettingsRow>
                         <controls:SettingsRow
                           IsAdvanced="True"
                           Setting="{x:Bind Model.RecheckFinished}"
                           Description="{x:Bind Model.Text.Get('settings', 'recheck_finished_hint'), Mode=OneWay}"
                         >
-                          <ToggleSwitch
-                            IsOn="{x:Bind Model.RecheckFinished.IsOn, Mode=OneWay}"
-                            AutomationProperties.AutomationId="RecheckFinished"
-                          />
+                          <ToggleSwitch AutomationProperties.AutomationId="RecheckFinished" />
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
@@ -1917,8 +1706,6 @@
                         >
                           <ComboBox
                             Width="160"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.RecentInterval.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="RecentInterval"
                           >
                             <ComboBoxItem Tag="1" Content="1" />
@@ -1933,8 +1720,6 @@
                         >
                           <ComboBox
                             Width="160"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.HistoryInterval.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="HistoryInterval"
                           >
                             <ComboBoxItem Tag="10" Content="10" />
@@ -1971,8 +1756,6 @@
                         >
                           <ComboBox
                             Width="260"
-                            SelectedValuePath="Tag"
-                            SelectedValue="{x:Bind Model.Backdrop.SelectedValue, Mode=OneWay}"
                             AutomationProperties.AutomationId="Backdrop"
                           >
                             <ComboBoxItem
@@ -2016,10 +1799,7 @@
                         <controls:SettingsRow.Icon>
                           <FontIcon Style="{StaticResource SettingsIconStyle}" Glyph="{x:Bind icons:Segoe.HardDrive}" />
                         </controls:SettingsRow.Icon>
-                        <ToggleSwitch
-                          IsOn="{x:Bind Model.ShowFreeSpace.IsOn, Mode=OneWay}"
-                          AutomationProperties.AutomationId="ShowFreeSpace"
-                        />
+                        <ToggleSwitch AutomationProperties.AutomationId="ShowFreeSpace" />
                       </controls:SettingsRow>
                     </Border>
                     <Border
@@ -2036,10 +1816,7 @@
                         <controls:SettingsRow.Icon>
                           <FontIcon Style="{StaticResource SettingsIconStyle}" Glyph="{x:Bind icons:Segoe.Globe}" />
                         </controls:SettingsRow.Icon>
-                        <ToggleSwitch
-                          IsOn="{x:Bind Model.ShowExternalIp.IsOn, Mode=OneWay}"
-                          AutomationProperties.AutomationId="ShowExternalIp"
-                        />
+                        <ToggleSwitch AutomationProperties.AutomationId="ShowExternalIp" />
                       </controls:SettingsRow>
                     </Border>
                     <Border
@@ -2056,10 +1833,7 @@
                         <controls:SettingsRow.Icon>
                           <FontIcon Style="{StaticResource SettingsIconStyle}" Glyph="{x:Bind icons:Segoe.MemoryStick}" />
                         </controls:SettingsRow.Icon>
-                        <ToggleSwitch
-                          IsOn="{x:Bind Model.ShowMemory.IsOn, Mode=OneWay}"
-                          AutomationProperties.AutomationId="ShowMemory"
-                        />
+                        <ToggleSwitch AutomationProperties.AutomationId="ShowMemory" />
                       </controls:SettingsRow>
                     </Border>
                     <Border Style="{StaticResource TinyTorrentSettingsCardStyle}">
@@ -2071,10 +1845,7 @@
                         <controls:SettingsRow.Icon>
                           <FontIcon Style="{StaticResource SettingsIconStyle}" Glyph="{x:Bind icons:Segoe.Gauge}" />
                         </controls:SettingsRow.Icon>
-                        <ToggleSwitch
-                          IsOn="{x:Bind Model.ShowTitleSpeeds.IsOn, Mode=OneWay}"
-                          AutomationProperties.AutomationId="ShowTitleSpeeds"
-                        />
+                        <ToggleSwitch AutomationProperties.AutomationId="ShowTitleSpeeds" />
                       </controls:SettingsRow>
                     </Border>
                     <Border

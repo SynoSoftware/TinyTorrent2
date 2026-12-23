@@ -106,10 +106,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public string Theme => Settings.Theme.ConfirmedText is { Length: > 0 } theme ? theme : "system";
     public string Backdrop =>
         Settings.Backdrop.ConfirmedText is { Length: > 0 } backdrop ? backdrop : "mica";
-    public bool ShowsTitleSpeeds => Settings.ShowTitleSpeeds.IsOn;
+    public bool ShowsTitleSpeeds => Settings.ShowTitleSpeeds.ConfirmedOn == true;
     public bool ShowsFreeSpace =>
         IsRunning
-        && Settings.ShowFreeSpace.IsOn
+        && Settings.ShowFreeSpace.ConfirmedOn == true
         && _spacePath == Settings.Destination.ConfirmedText
         && _freeSpace.HasValue;
     public string FreeSpaceStatus =>
@@ -423,12 +423,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             if (section == InspectorSection.Peers)
                 RefreshCountStatus();
         };
-        Settings.PropertyChanged += (sender, args) =>
-        {
-            if (!_closed && !_applyingSettings && Features.HasRoute)
-                _ = Features.ConfigureRoute();
-            OnTaskChanged(sender, args);
-        };
+        Settings.PropertyChanged += OnTaskChanged;
+        Settings.Saved += OnSettingsSaved;
         MoveDraft.PropertyChanged += OnTaskChanged;
         RemovalDraft.PropertyChanged += OnTaskChanged;
         MissingDraft.PropertyChanged += OnTaskChanged;
@@ -1368,7 +1364,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             _freeSpace = null;
         if (
             path is null
-            || !Settings.ShowFreeSpace.IsOn
+            || Settings.ShowFreeSpace.ConfirmedOn != true
             || _spaceRead is { IsCompleted: false }
             || _spacePath == path && Environment.TickCount64 - _spaceChecked < 10000
         )
@@ -1415,24 +1411,29 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             command.Refresh();
     }
 
+    // Refreshes what the window shows of the saved settings. The limits' texts
+    // name the schedule's next change.
+    private void OnSettingsSaved(object? sender, EventArgs args)
+    {
+        // A snapshot configures the route itself after it applies the settings.
+        if (!_applyingSettings && Features.HasRoute)
+            _ = Features.ConfigureRoute();
+        ObserveSpace();
+        ObserveMemory();
+        Changed(nameof(Theme));
+        Changed(nameof(Backdrop));
+        Changed(nameof(ShowsExternalIp));
+        Changed(nameof(ShowsTitleSpeeds));
+        Changed(nameof(ShowsFreeSpace));
+        Changed(nameof(ShowsMemory));
+        RefreshIncoming();
+        RefreshLimits();
+    }
+
     private void OnTaskChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (ReferenceEquals(sender, Inspector))
             RefreshCountStatus();
-        if (ReferenceEquals(sender, Settings))
-        {
-            ObserveSpace();
-            ObserveMemory();
-            Changed(nameof(Theme));
-            Changed(nameof(Backdrop));
-            Changed(nameof(ShowsExternalIp));
-            Changed(nameof(ShowsTitleSpeeds));
-            Changed(nameof(ShowsFreeSpace));
-            Changed(nameof(ShowsMemory));
-            RefreshIncoming();
-            RefreshLimits();
-            RefreshRates();
-        }
         var state = (CanClose, CanExit, HasDraft, AddOpen: AddDraft.IsOpen);
         var previous = _taskState;
         _taskState = state;

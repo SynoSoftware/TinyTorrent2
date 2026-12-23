@@ -196,7 +196,6 @@ public enum TransferPreset
     Reduced,
     Balanced,
     FullSpeed,
-    Custom,
 }
 
 // The engine stores bytes per second; each value is the bytes in one unit.

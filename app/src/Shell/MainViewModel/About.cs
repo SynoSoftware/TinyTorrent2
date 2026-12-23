@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
     public string Version => App.Version.ToString();
     public string VersionText => Text.Format("about", "version", Version);
     internal bool IsAbout => Page is WindowPage.About or WindowPage.Credits;
-    internal bool ShowsMemory => IsAbout || Settings.ShowMemory.IsOn;
+    internal bool ShowsMemory => IsAbout || Settings.ShowMemory.ConfirmedOn == true;
     internal string EngineMemory =>
         IsConnected && _engineMemory is { } bytes ? Text.Bytes(bytes) : Strings.NoValue;
     internal string UiMemory => _uiMemory is { } bytes ? Text.Bytes(bytes) : Strings.NoValue;

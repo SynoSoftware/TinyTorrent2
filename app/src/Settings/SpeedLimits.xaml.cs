@@ -1,8 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
@@ -58,24 +56,7 @@ public sealed partial class SpeedLimits : UserControl
 
     private SettingsRow AddRate(StackPanel panel, Setting setting, string automationId)
     {
-        var editor = new TextBox
-        {
-            Width = 100,
-            InputScope = new InputScope
-            {
-                Names = { new InputScopeName(InputScopeNameValue.Number) },
-            },
-        };
-        editor.SetBinding(
-            TextBox.TextProperty,
-            new Binding
-            {
-                Source = setting,
-                Path = new PropertyPath(nameof(Setting.Input)),
-                Mode = BindingMode.TwoWay,
-                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged,
-            }
-        );
+        var editor = new TextBox { Width = 100 };
         var row = new SettingsRow { Content = editor, Setting = setting };
         panel.Children.Add(row);
         AutomationProperties.SetAutomationId(editor, automationId);
@@ -99,15 +80,12 @@ public sealed partial class SpeedLimits : UserControl
 
     private void RefreshRate(SettingsRow row)
     {
-        var editor = (TextBox)row.Content;
         var setting = row.Setting!;
-        row.Unit = setting.RateUnit;
         row.Header =
             setting == Model.Download || setting == Model.AlternativeDownload
                 ? Model.Text.Get("settings", "download_speed")
                 : Model.Text.Get("settings", "upload_speed");
-        editor.PlaceholderText = Model.Text.Get("transfer_limits", "unlimited");
-        AutomationProperties.SetName(editor, row.Header);
+        AutomationProperties.SetName((TextBox)row.Content, row.Header);
     }
 
     internal Control? Field(string name) =>

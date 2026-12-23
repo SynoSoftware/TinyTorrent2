@@ -210,12 +210,13 @@ public sealed class Proxy : IDraft
             return false;
         IsPending = true;
         Refresh();
+        _owner.Changed(nameof(Editor.IsPending));
         try
         {
             await _owner.Save(Values(server));
             _saved = server;
             _status = null;
-            _owner.Changed();
+            _owner.RefreshSaved();
             return true;
         }
         catch (Exception error)
@@ -227,6 +228,7 @@ public sealed class Proxy : IDraft
         {
             IsPending = false;
             Refresh();
+            _owner.Changed(nameof(Editor.IsPending));
         }
     }
 

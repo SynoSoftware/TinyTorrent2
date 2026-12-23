@@ -21,7 +21,7 @@ public sealed partial class SettingsPage
         RefreshSubtitleCoverage();
         var visible = IsLoaded && Main.Navigation.Current == WindowPage.Settings;
         if (visible && _category == PluginsCategory)
-            _ = Model.ShowPlugins(database: DatabaseSummary?.Visibility == Visibility.Visible);
+            Model.ShowPlugins(database: _showAdvanced);
         else
             Model.HidePlugins();
         _automatic?.Attach(Main.Subtitles);

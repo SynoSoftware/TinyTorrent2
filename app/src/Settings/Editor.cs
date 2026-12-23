@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Net.NetworkInformation;
 using System.Text.Json;
-using System.Windows.Input;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Engine;
 using Syno.TinyTorrent.Shell;
@@ -14,12 +13,11 @@ public sealed partial class Editor : INotifyPropertyChanged
     private readonly MainViewModel _owner;
     private readonly PipeClient _client;
     private readonly List<Setting> _all = [];
-    private JsonElement _registration;
-    private bool _registering;
     private AdapterChoice? _unavailableAdapter;
     private Task _adapterRefresh = Task.CompletedTask;
     public Strings Text => _owner.Text;
     public Overview Overview { get; }
+    public Registration Registration { get; }
     public Setting Destination { get; }
     public Setting IncompleteFolder { get; }
     public Setting UseIncompleteFolder { get; }
@@ -351,7 +349,7 @@ public sealed partial class Editor : INotifyPropertyChanged
     public IReadOnlyList<Setting> All => _all;
     public bool IsPending =>
         All.Any(setting => setting.IsPending)
-        || _registering
+        || Registration.IsPending
         || Schedule.IsPending
         || Connection.IsPending
         || Proxy.IsPending;
@@ -369,114 +367,6 @@ public sealed partial class Editor : INotifyPropertyChanged
 
     internal LimitProfile? FixedLimits => _owner.FixedLimits;
     internal string LimitsTitle(LimitProfile profile) => _owner.LimitsTitle(profile);
-    public bool CanRegister => CanEdit && !_registering;
-    public bool HasRegistration => _registration.ValueKind == JsonValueKind.Object;
-
-    // Another TinyTorrent copy's entry is still TinyTorrent's registration, so
-    // it counts as on and the caution flyout names that copy. An entry Windows
-    // has disabled does not start anything, so it counts as off.
-    public bool Startup =>
-        Registered("startup") != "none"
-        && Field("startup_disabled").ValueKind != JsonValueKind.True;
-    public bool StartupUsesOtherCopy => Registered("startup") == "other";
-    public string StartupOtherMessage => Other("startup");
-    public bool HandlersRegistered => Registered("handlers") != "none";
-    public bool HandlersUseOtherCopy => Registered("handlers") == "other";
-
-    // On only while Windows opens both kinds with TinyTorrent, so turning it
-    // on is the one step that makes TinyTorrent open them. A default Windows
-    // does not report counts as TinyTorrent's.
-    public bool Handlers =>
-        HandlersRegistered
-        && Field("torrent_default").ValueKind != JsonValueKind.False
-        && Field("magnet_default").ValueKind != JsonValueKind.False;
-
-    // A default that starts a missing program needs action before another
-    // TinyTorrent copy does, so its message takes the caution flyout.
-    public string HandlersCaution =>
-        HasBrokenHandlers
-            ? Text.Format(
-                "settings",
-                "handlers_broken",
-                string.Join(
-                    ", ",
-                    Broken()
-                        .Select(entry => entry.Program)
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                )
-            )
-            : Other("handlers");
-    public bool HasBrokenHandlers => Broken().Any();
-
-    // Repair then asks Windows for an administrator, which Windows marks with
-    // a shield on the control that asks.
-    public bool Elevates => Broken().Any(entry => entry.Machine);
-
-    // The switch covers every other step, so the action appears only for the
-    // two it cannot take: removing a missing program's handlers, which can
-    // need an administrator, and moving another copy's entries to this one.
-    public bool NeedsDefaults => HasBrokenHandlers || HandlersUseOtherCopy;
-    public string DefaultsAction =>
-        Text.Get("settings", HasBrokenHandlers ? "repair_defaults_tip" : "handlers_use_hint");
-
-    // Both copies are TinyTorrent, so "Use" alone does not identify the target.
-    public string DefaultsText =>
-        HasBrokenHandlers ? Text.Get("settings", "repair_defaults") : Text.Get("settings", "use");
-    public string DefaultsGlyph =>
-        HasBrokenHandlers ? (Elevates ? Segoe.Shield : Segoe.Wrench) : Segoe.ArrowLeftRight;
-
-    // The apps Windows opens each kind with, so the person sees what a click
-    // on a torrent file or magnet link starts.
-    public string TorrentApp => App("torrent_app");
-    public string MagnetApp => App("magnet_app");
-
-    private string App(string name) =>
-        Field(name) is { ValueKind: JsonValueKind.String } app
-        && app.GetString() is { Length: > 0 } text
-            ? text
-            : Text.Get("settings", "no_app");
-
-    public ICommand FixHandlers { get; }
-    public ICommand UseStartup { get; }
-
-    // "this", "other" or "none": whether TinyTorrent's entry starts this copy,
-    // another TinyTorrent copy, or nothing.
-    private string Registered(string name) =>
-        Field(name) is { ValueKind: JsonValueKind.String } state
-            ? state.GetString() ?? "none"
-            : "none";
-
-    private string Other(string name) =>
-        Registered(name) == "other"
-        && Field(name + "_target") is { ValueKind: JsonValueKind.String } target
-            ? Text.Format("settings", name + "_other", target.GetString() ?? string.Empty)
-            : string.Empty;
-
-    // The torrent and magnet handlers, of any app, that start a missing
-    // program, their class, and whether removing one needs an administrator.
-    private IEnumerable<(string Program, string Class, bool Machine)> Broken() =>
-        Field("broken") is { ValueKind: JsonValueKind.Array } entries
-            ? entries
-                .EnumerateArray()
-                .Select(entry =>
-                    (
-                        entry.TryGetProperty("program", out var program)
-                            ? program.GetString() ?? string.Empty
-                            : string.Empty,
-                        entry.TryGetProperty("class", out var progId)
-                            ? progId.GetString() ?? string.Empty
-                            : string.Empty,
-                        entry.TryGetProperty("machine", out var machine)
-                            && machine.ValueKind == JsonValueKind.True
-                    )
-                )
-            : [];
-
-    // An engine from another build can omit a field; a missing field reads as
-    // Undefined, so the page shows the setting as off instead of failing.
-    private JsonElement Field(string name) =>
-        HasRegistration && _registration.TryGetProperty(name, out var value) ? value : default;
-
     public bool CanSelectLanguage => CanEdit;
     public string OnText => Text.Get("settings", "on");
     public string OffText => Text.Get("settings", "off");
@@ -494,6 +384,9 @@ public sealed partial class Editor : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? TextChanged;
 
+    /// <summary>Raised after a snapshot or a save changed a saved value.</summary>
+    internal event EventHandler? Saved;
+
     internal Editor(MainViewModel owner, PipeClient client)
     {
         _owner = owner;
@@ -505,13 +398,10 @@ public sealed partial class Editor : INotifyPropertyChanged
             // Other failures can lose the reply to a save the engine applied.
             error => error is CommandException
         );
+        Registration = new(this, owner, client);
         Overview = new(this, owner);
         Proxy = new(this, owner, client);
-        Proxy.PropertyChanged += (_, _) =>
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPending)));
         Schedule = new(this);
-        Schedule.PropertyChanged += (_, _) =>
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPending)));
         // Settings register in the order search lists them.
         var library = new SettingStore(
             () => _owner.Library.IsAvailable,
@@ -559,6 +449,7 @@ public sealed partial class Editor : INotifyPropertyChanged
             }
         );
         Layout = Add(new(Engine, Text, "layout", SettingKind.Text, SettingsCategory.Transfers));
+        Layout.PropertyChanged += (_, _) => Changed(nameof(LayoutHint));
         Duplicates = Add(
             new(Engine, Text, "duplicates", SettingKind.Text, SettingsCategory.Transfers)
         );
@@ -961,18 +852,36 @@ public sealed partial class Editor : INotifyPropertyChanged
                 Maximum = 10000,
             }
         );
-        FixHandlers = new RelayCommand(() => RegisterHandlers(), () => CanRegister);
         Connection = new(this, owner, client);
-        UseStartup = new RelayCommand(() => Register("enable_startup"), () => CanRegister);
     }
 
     // Snapshots confirm, departure saves and search lists only registered settings.
     private Setting Add(Setting setting)
     {
-        setting.Changed += (_, _) => Changed();
+        setting.Changed += (_, _) => Follow(setting);
         setting.Failed += (_, error) => Report(setting, error);
         _all.Add(setting);
         return setting;
+    }
+
+    // Refreshes what reads the setting before it saves: conditions and their
+    // hints read an on/off choice, and the seeding summary shows a duration in
+    // its chosen unit.
+    private void Follow(Setting setting)
+    {
+        Changed(nameof(IsPending));
+        if (setting.Kind == SettingKind.Boolean)
+        {
+            RefreshDependents();
+            Changed(
+                nameof(RaiseAddHint),
+                nameof(SeedingSleepHint),
+                nameof(IncompleteFolderHint),
+                nameof(WatchDestinationHint)
+            );
+        }
+        if (setting.IsDuration)
+            Changed(nameof(SeedingSummary));
     }
 
     public Task RefreshAdapters() =>
@@ -1032,9 +941,9 @@ public sealed partial class Editor : INotifyPropertyChanged
             if (settings.TryGetProperty(setting.Name, out var value))
                 changed |= setting.Confirm(value);
         if (settings.TryGetProperty("schedule", out var schedule))
-            Schedule.Apply(schedule);
+            changed |= Schedule.Apply(schedule);
         if (changed)
-            Changed();
+            RefreshSaved();
     }
 
     internal Setting AddPreference(string source) =>
@@ -1051,7 +960,7 @@ public sealed partial class Editor : INotifyPropertyChanged
             if (confirmation.TryGetProperty(setting.Name, out var value))
                 changed |= setting.Confirm(value);
         if (changed)
-            Changed();
+            RefreshSaved();
         return reply.GetProperty("snapshot_sequence").GetInt64();
     }
 
@@ -1069,93 +978,12 @@ public sealed partial class Editor : INotifyPropertyChanged
             throw error;
     }
 
-    public Task ObserveRegistration() => Register("observe");
-
-    public Task SetStartup(bool enabled) =>
-        Register(enabled ? "enable_startup" : "disable_startup");
-
-    public Task SetHandlers(bool enabled) =>
-        Register(enabled ? "register_handlers" : "unregister_handlers");
-
-    // The engine removes the person's broken handlers itself. All-users ones
-    // need an administrator, so the engine runs once more with Windows'
-    // administrator prompt; declining it leaves them as they are. Only the
-    // link, which shows the shield, asks for an administrator; the switch
-    // never does.
-    private async Task RegisterHandlers()
-    {
-        if (!await Register("register_handlers"))
-            return;
-        var classes = Broken()
-            .Where(entry => entry.Machine)
-            .Select(entry => entry.Class)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (classes.Count == 0)
-            return;
-        _registering = true;
-        Changed(nameof(CanRegister), nameof(IsPending));
-        try
-        {
-            await EngineProcess.RepairMachine(classes);
-        }
-        catch (Exception error)
-        {
-            _owner.Notifications.Report(error, "failed_registration", null, null);
-        }
-        finally
-        {
-            _registering = false;
-            Changed();
-        }
-        await Register("observe");
-    }
-
     public string ChosenLanguage => _owner.ChosenLanguage;
 
     public void SelectLanguage(string language)
     {
         if (CanSelectLanguage)
             _owner.SelectLanguage(language);
-    }
-
-    private async Task<bool> Register(string action)
-    {
-        if (!CanRegister)
-            return false;
-        _registering = true;
-        // Every property would also refresh the switches, which would show the
-        // state before this change until the engine answers.
-        Changed(nameof(CanRegister), nameof(IsPending));
-        try
-        {
-            _registration = await _client.Send(
-                "registration",
-                new { action },
-                action == "observe" ? Requester.Window : Requester.Person
-            );
-            return true;
-        }
-        catch (Exception error)
-        {
-            _owner.Notifications.Report(error, "failed_registration", null, null);
-            if (error is CommandException && action != "observe")
-                try
-                {
-                    _registration = await _client.Send(
-                        "registration",
-                        new { action = "observe" },
-                        Requester.Window
-                    );
-                }
-                catch (Exception) { }
-            return false;
-        }
-        finally
-        {
-            _registering = false;
-            Changed();
-        }
     }
 
     public async Task PrepareLeave()
@@ -1179,10 +1007,7 @@ public sealed partial class Editor : INotifyPropertyChanged
                 "unavailable_adapter",
                 unavailable.AdapterId
             );
-        Changed();
-        foreach (var setting in All)
-            setting.Refresh();
-        Proxy.Refresh();
+        Refresh();
         Schedule.RefreshText();
         TextChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1192,22 +1017,34 @@ public sealed partial class Editor : INotifyPropertyChanged
         Changed();
         foreach (var setting in All)
             setting.Refresh();
+        Registration.Refresh();
         Proxy.Refresh();
+        Schedule.Refresh();
+    }
+
+    // Refreshes everything that reads a saved value: conditions, the
+    // schedule's periods, which show the alternative limits, and the summaries.
+    internal void RefreshSaved()
+    {
+        RefreshDependents();
+        Schedule.Refresh();
+        Changed();
+        Saved?.Invoke(this, EventArgs.Empty);
+    }
+
+    // A condition reads other state, so a row bound to its setting needs the
+    // setting's own notice to enable or disable its control.
+    private void RefreshDependents()
+    {
+        foreach (var setting in All.Where(setting => setting.Condition is not null))
+            setting.Refresh();
     }
 
     // Without names, every property changed.
     internal void Changed(params string[] names)
     {
-        Schedule?.Refresh();
-        // A condition reads other state, so a row bound to its setting needs
-        // the setting's own notice to enable or disable its control.
-        if (names.Length == 0)
-            foreach (var setting in All.Where(setting => setting.Condition is not null))
-                setting.Refresh();
         foreach (var name in names.Length == 0 ? new[] { string.Empty } : names)
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        foreach (RelayCommand command in new[] { FixHandlers, UseStartup })
-            command.Refresh();
     }
 }
 
