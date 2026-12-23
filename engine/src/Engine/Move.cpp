@@ -35,7 +35,7 @@ void Engine::State::CheckDestination(std::string const& destination, std::functi
     }
     destinationChecks.push_back({destination, std::move(completion)});
     ContinueDestinationChecks();
-    ContinueLookups();
+    locations.ContinueLookups();
 }
 
 void Engine::State::ContinueDestinationChecks()
@@ -49,7 +49,7 @@ void Engine::State::ContinueDestinationChecks()
             completion({*refusal});
             continue;
         }
-        if (!Locate(pending->destination))
+        if (!locations.Locate(pending->destination))
         {
             ++pending;
             continue;
@@ -57,7 +57,7 @@ void Engine::State::ContinueDestinationChecks()
         auto request = std::move(*pending);
         pending = destinationChecks.erase(pending);
         auto destination = request.destination;
-        VolumeWorker(destination).Run([destination] { return CheckDestination(destination); },
+        locations.VolumeWorker(destination).Run([destination] { return CheckDestination(destination); },
             [this, request = std::move(request)](std::expected<Outcome, StorageOutcome> checked)
         {
             if (auto refusal = Refusal())
@@ -392,9 +392,12 @@ void Engine::State::PrepareMove(Move& moving)
     {
         ReleaseFiles(handles);
         // Libtorrent can leave an empty placeholder before any bytes arrive.
-        auto occupied = [](auto const& path)
+        auto occupied = [](std::filesystem::path const& path)
         {
-            return Present(path) && (!std::filesystem::is_regular_file(path) || std::filesystem::file_size(path) != 0);
+            if (!Present(path))
+                return false;
+            auto extended = Payload::Extended(path);
+            return !std::filesystem::is_regular_file(extended) || std::filesystem::file_size(extended) != 0;
         };
         Destination destination;
         std::map<std::string, bool, PathLess> answered;
@@ -435,9 +438,12 @@ void Engine::State::PrepareMove(Move& moving)
             }
             // A link can give one file two paths. Moving it would delete the
             // only copy as its source, so the move stops and says why.
-            std::error_code ignored;
-            if (std::filesystem::equivalent(file.source, file.destination, ignored) ||
-                std::filesystem::equivalent(file.logicalSource, file.logicalDestination, ignored))
+            auto same = [](std::filesystem::path const& source, std::filesystem::path const& destination)
+            {
+                std::error_code ignored;
+                return std::filesystem::equivalent(Payload::Extended(source), Payload::Extended(destination), ignored);
+            };
+            if (same(file.source, file.destination) || same(file.logicalSource, file.logicalDestination))
             {
                 destination.problems.emplace(file.torrentId,
                     Problem{ProblemKind::SameLocation, Utf8(file.destination.wstring())});
@@ -452,7 +458,8 @@ void Engine::State::PrepareMove(Move& moving)
                 continue;
             }
             auto const& target = Present(file.logicalDestination) ? file.logicalDestination : file.destination;
-            if (!std::filesystem::is_regular_file(target) || std::filesystem::file_size(target) != file.size)
+            auto extended = Payload::Extended(target);
+            if (!std::filesystem::is_regular_file(extended) || std::filesystem::file_size(extended) != file.size)
             {
                 destination.problems.emplace(file.torrentId,
                     Problem{ProblemKind::DestinationExists, Utf8(target.wstring())});
@@ -661,14 +668,16 @@ void Engine::State::ContinueMove(Move& moving)
         Payload::Reconciled result;
         if (reconciles)
         {
+            auto exists = [](std::filesystem::path const& path)
+                { return std::filesystem::exists(Payload::Extended(path)); };
             for (std::size_t index = 0; index < contents.size(); ++index)
             {
                 auto& file = contents[index];
                 auto source = FullPath(std::filesystem::path(Wide(origin)) / logical[index]);
                 auto target = FullPath(std::filesystem::path(Wide(destination)) / logical[index]);
-                if (!std::filesystem::exists(file.source) && std::filesystem::exists(source))
+                if (!exists(file.source) && exists(source))
                     file.source = std::move(source);
-                if (std::filesystem::exists(target))
+                if (exists(target))
                     file.destination = std::move(target);
             }
             auto handle = handles.front();
@@ -734,7 +743,7 @@ void Engine::State::ContinueMove(Move& moving)
         // the new folder, without checking the files there, and moves its
         // part file for skipped files, which only libtorrent can find.
         auto& member = Working(moving.ids.at(moving.current));
-        member.storageRoot = StorageRootOf(moving.destination, RootOf(moving.destination));
+        member.storageRoot = StorageRootOf(moving.destination, locations.RootOf(moving.destination));
         member.handle.move_storage(moving.destination, lt::move_flags_t::reset_save_path_with_partfile,
             member.storageRoot.key);
     });

@@ -8,8 +8,6 @@ namespace
 {
 // How often the engine checks whether the cause of a stopped torrent is gone.
 constexpr auto stoppedCheck = std::chrono::minutes(1);
-// How often a probe opens each root that a running torrent or file work uses.
-constexpr auto rootProbe = std::chrono::minutes(1);
 // The most folders one pass probes; the next pass starts after the last
 // torrent this one probed.
 constexpr std::size_t probesPerPass = 64;
@@ -104,77 +102,6 @@ std::vector<lt::file_index_t> Engine::State::LostData(lt::torrent_status const& 
             lost.push_back(index);
     }
     return lost;
-}
-
-bool Engine::State::Usable(std::filesystem::path const& folder, std::filesystem::path const& file, bool write,
-    std::uint64_t needed)
-{
-    // libtorrent creates the folders it lacks, so the nearest existing one
-    // takes the file. Opening a folder follows a link or junction to its
-    // target, which reading its attributes does not. It asks for no access,
-    // so a folder that refuses access still answers.
-    auto existing = folder;
-    auto root = ShareRoot(folder);
-    while (true)
-    {
-        auto opened = CreateFileW(Payload::Extended(FullPath(existing)).c_str(), 0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
-            nullptr);
-        if (opened != INVALID_HANDLE_VALUE)
-        {
-            CloseHandle(opened);
-            break;
-        }
-        auto error = GetLastError();
-        if (error == ERROR_ACCESS_DENIED)
-            break;
-        auto parent = existing.parent_path();
-        if ((error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) || existing == root || parent == existing)
-            return false;
-        existing = std::move(parent);
-    }
-    // Free space asks for a folder; the trailing separator makes a share's
-    // root a folder too.
-    auto folderPath = Payload::Extended(FullPath(existing));
-    if (!folderPath.ends_with(L'\\'))
-        folderPath += L'\\';
-    ULARGE_INTEGER available{};
-    if (needed > 0 && (!GetDiskFreeSpaceExW(folderPath.c_str(), &available, nullptr, nullptr) ||
-        available.QuadPart < needed))
-        return false;
-    auto extended = file.empty() ? std::wstring() : Payload::Extended(FullPath(file));
-    if (!file.empty() && GetFileAttributesW(extended.c_str()) != INVALID_FILE_ATTRIBUTES)
-    {
-        auto opened = CreateFileW(extended.c_str(), write ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
-            nullptr);
-        if (opened == INVALID_HANDLE_VALUE)
-            return false;
-        CloseHandle(opened);
-        return true;
-    }
-    if (!write)
-        return true;
-    // Only creating a file shows that the folder accepts new files; the empty
-    // file goes at once. Creating needs no right to delete, so a folder that
-    // accepts new files but refuses deletions still counts, and keeps the
-    // file. A name another file already has is tried with the next number.
-    for (unsigned attempt = 0; attempt < 16; ++attempt)
-    {
-        auto probe = folderPath + L"tt" + std::to_wstring(GetCurrentProcessId()) + L"-" +
-            std::to_wstring(GetTickCount64() + attempt) + L".tmp";
-        auto created = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY,
-            nullptr);
-        if (created != INVALID_HANDLE_VALUE)
-        {
-            CloseHandle(created);
-            DeleteFileW(probe.c_str());
-            return true;
-        }
-        if (GetLastError() != ERROR_FILE_EXISTS)
-            return false;
-    }
-    return false;
 }
 
 Control::Effects Engine::State::Steer(Torrent& torrent, Control::Event const& event)
@@ -390,7 +317,8 @@ void Engine::State::Probe(std::string const& folder, std::vector<Attempt> attemp
     }
     // Once the folder answers, which files each torrent lost; nothing while
     // it does not answer.
-    VolumeWorker(folder).Run([folder, handles, folders, kept]() -> std::optional<std::vector<std::optional<LostFiles>>>
+    locations.VolumeWorker(folder).Run(
+        [folder, handles, folders, kept]() -> std::optional<std::vector<std::optional<LostFiles>>>
     {
         std::vector<std::optional<LostFiles>> found(handles.size());
         auto unanswered = Reach({folder}, [&]
@@ -416,10 +344,7 @@ void Engine::State::Probe(std::string const& folder, std::vector<Attempt> attemp
             Control::Probed probed{attempts[item].job};
             if (answered && (**lost)[item])
             {
-                // A lookup made while this folder did not answer could name
-                // no drive, so the next job looks it up again.
-                if (auto found = drives.find(RealPath(folders[item])); found != drives.end() && found->second)
-                    drives.erase(found);
+                locations.ForgetDrives(folders[item]);
                 probed.finding = Control::Usable{std::move(*(**lost)[item])};
             }
             else if (lost)
@@ -455,9 +380,12 @@ void Engine::State::ContinueLooks()
         {
             continue;
         }
-        torrent.look = LookPhase::Running;
         auto const& folder = torrent.facts.savePath;
-        VolumeWorker(folder).Run([handle = torrent.handle, kept = torrent.kept, folder]() -> std::optional<LostFiles>
+        auto& worker = locations.VolumeWorker(folder);
+        if (!worker.HasRoom())
+            continue;
+        torrent.look = LookPhase::Running;
+        worker.Run([handle = torrent.handle, kept = torrent.kept, folder]() -> std::optional<LostFiles>
         {
             LostFiles lost;
             if (Reach({folder}, [&] { lost = LostData(handle, kept); }))
@@ -465,6 +393,8 @@ void Engine::State::ContinueLooks()
             return lost;
         }, [this, id, handle = torrent.handle, folder](std::expected<std::optional<LostFiles>, StorageOutcome> lost)
         {
+            if (!lost)
+                log.Write("look", id, lost.error().detail);
             EndLook(id, handle, folder, lost ? std::move(*lost) : std::nullopt);
         });
     }
@@ -491,13 +421,18 @@ void Engine::State::EndLook(std::string const& id, lt::torrent_handle const& han
         torrent.look = LookPhase::Wanted;
         return;
     }
-    // A held add waits for a look whose folder answered, so a folder that
-    // does not answer is looked at again a minute later, as its root's probe
-    // is; the check and the answer that waited go on either way.
-    if (!lost && torrent.kept)
+    // A held add, a check and an answer wait for a look whose folder
+    // answered, because a check, which an answer can start too, discards the
+    // pieces that show which files held data. The folder is looked at again a
+    // minute later, as its root's probe is.
+    if (!lost && (torrent.kept || torrent.needsRecheck || torrent.answering))
     {
         torrent.look = LookPhase::Wanted;
-        torrent.lookAt = std::chrono::steady_clock::now() + rootProbe;
+        torrent.lookAt = std::chrono::steady_clock::now() + Locations::probeInterval;
+        // The row shows why the check or the answer waits. A stop that no
+        // answer ends keeps its own cause.
+        if (torrent.answering || (torrent.needsRecheck && !torrent.control.Cause()))
+            Steer(torrent, Control::Failed{Problem::From(Unreachable())});
     }
     else
     {
@@ -514,9 +449,10 @@ void Engine::State::EndLook(std::string const& id, lt::torrent_handle const& han
     {
         torrent.kept.reset();
     }
-    if (auto answer = std::exchange(torrent.answering, std::nullopt))
+    if (lost)
     {
-        Steer(torrent, Control::Answered{*answer});
+        if (auto answer = std::exchange(torrent.answering, std::nullopt))
+            Steer(torrent, Control::Answered{*answer});
     }
     torrent.ApplyIntent();
     ApplyWaiting(torrent);
@@ -588,7 +524,7 @@ void Engine::State::CheckStopped(std::string const& folder, std::vector<Attempt>
         requests.push_back(std::move(request));
     }
     stoppedChecks.insert(folder);
-    VolumeWorker(folder).Run([folder, requests]
+    locations.VolumeWorker(folder).Run([folder, requests]
     {
         std::vector<Control::Finding> found;
         auto unanswered = Reach({folder}, [&]
@@ -629,7 +565,7 @@ void Engine::State::CheckFinalFolder(Attempt const& attempt)
 {
     auto const& torrent = Working(attempt.torrentId);
     auto destination = torrent.facts.finalFolder;
-    VolumeWorker(torrent.facts.savePath).Run([files = Relocated(destination, torrent)]
+    locations.VolumeWorker(torrent.facts.savePath).Run([files = Relocated(destination, torrent)]
     {
         return Payload::Sources(files);
     }, [this, attempt, destination](std::expected<std::vector<Payload::Source>, StorageOutcome> sources)
@@ -646,7 +582,7 @@ void Engine::State::CheckFinalFolder(Attempt const& attempt)
             {
                 return;
             }
-            VolumeWorker(destination).Run([destination, sources = std::move(*sources)]
+            locations.VolumeWorker(destination).Run([destination, sources = std::move(*sources)]
             {
                 if (!Reachable(Wide(destination)))
                 {
@@ -670,124 +606,12 @@ void Engine::State::CheckFinalFolder(Attempt const& attempt)
     });
 }
 
-void Engine::State::EachUnlistedWork(
-    std::function<void(std::string const& folder, std::string const& torrentId)> const& visit) const
-{
-    for (auto const& [id, removal] : removed)
-    {
-        visit(removal.torrent.facts.savePath, id);
-    }
-    for (auto const& [root, rename] : renames)
-    {
-        auto const* current = FindWorking(rename.owners.at(rename.current).torrentId);
-        if (!current)
-        {
-            continue;
-        }
-        for (auto const& owner : rename.owners)
-        {
-            visit(current->facts.savePath, owner.torrentId);
-        }
-    }
-}
-
-void Engine::State::ProbeRoots()
-{
-    auto now = std::chrono::steady_clock::now();
-    std::set<std::string> wanted;
-    // The roots that torrents wait to leave, and since when. Their probe
-    // runs at once when it started before then.
-    std::map<std::string, std::chrono::steady_clock::time_point> left;
-    for (auto const& [id, torrent] : torrents)
-    {
-        if (auto const& since = torrent.storageRoot.left; since && !torrent.waiting)
-        {
-            auto key = RootKey(Wide(torrent.storageRoot.notice));
-            wanted.insert(key);
-            left[key] = std::max(left[key], *since);
-        }
-        if (torrent.facts.intent == Intent::Paused || torrent.control.StorageWaits())
-        {
-            continue;
-        }
-        wanted.insert(RootKey(Wide(NoticeRootOf(torrent))));
-    }
-    EachUnlistedWork([this, &wanted](std::string const& folder, std::string const&)
-    {
-        wanted.insert(NoticeKey(folder));
-    });
-    // Watching waits while the watched folder's root does not answer.
-    if (settings.watches && !settings.watchPath.empty())
-        wanted.insert(NoticeKey(settings.watchPath));
-    // File work whose root did not answer waits for that root's probe. The
-    // roots of other file work are probed too, because a job that hangs
-    // there never returns to say so, also when no listed torrent uses the
-    // root. Work that waits for the person waits for no root.
-    fileWork.Each([this, &wanted](FileWork::Job const& job)
-    {
-        if (job.Phase() == JobPhase::Unanswered)
-            wanted.insert(NoticeKey(job.Unanswered()));
-        else if (job.Phase() != JobPhase::Failed)
-        {
-            for (auto const& use : job.uses)
-                wanted.insert(NoticeKey(use.folder));
-        }
-    });
-    // A root whose probe has not returned stays, so its notice remains after
-    // its torrents are held. A root probed within the last minute stays too,
-    // so work that waits for it again soon after waits for the next probe.
-    std::erase_if(rootProbes, [&wanted, now](auto const& entry)
-    {
-        auto const& probe = entry.second;
-        return !probe.pending && !wanted.contains(entry.first) && (!probe.at || now - *probe.at >= rootProbe);
-    });
-    for (auto const& key : wanted)
-    {
-        auto& probe = rootProbes[key];
-        if (!probe.worker)
-        {
-            probe.worker = std::make_unique<Store>(wake);
-        }
-        auto since = left.find(key);
-        if (probe.pending ||
-            (probe.at && now - *probe.at < rootProbe && (since == left.end() || *probe.at >= since->second)))
-        {
-            continue;
-        }
-        probe.pending = true;
-        probe.at = now;
-        probe.worker->Run([root = Wide(key)]
-        {
-            // The root answers once Windows returns, whatever it returns. It
-            // is there when it opens.
-            auto opened = CreateFileW(root.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-            if (opened == INVALID_HANDLE_VALUE)
-                return false;
-            CloseHandle(opened);
-            return true;
-        }, [this, key](std::expected<bool, StorageOutcome> opened)
-        {
-            if (auto probe = rootProbes.find(key); probe != rootProbes.end())
-            {
-                probe->second.pending = false;
-            }
-            // The root opened, so the file work that waited for it runs again
-            // from the next maintenance pass. An absent drive keeps it
-            // waiting.
-            if (!opened || !*opened)
-                return;
-            fileWork.Opened([this, &key](auto const& folder) { return NoticeKey(folder) == key; });
-        });
-    }
-}
-
 void Engine::State::ReloadStorage(lt::torrent_handle const& handle, Replacement& replacement)
 {
     session->remove_torrent(handle);
     // Native resume data omits the subscription to status updates.
     replacement.params.flags |= lt::torrent_flags::update_subscribe;
-    replacement.params.root_key = RootOf(replacement.params.save_path);
+    replacement.params.root_key = locations.RootOf(replacement.params.save_path);
     replacement.handle = session->add_torrent(replacement.params, replacement.error);
     if (replacement.error)
     {
@@ -1005,8 +829,8 @@ void Engine::State::Rebuild(Torrent& torrent, std::shared_ptr<Control::Job const
     // After a rejected add the handle has no pieces, so the reload builds
     // from those the engine kept. The add uses the saved priorities, so the
     // torrent requests nothing for a lost file.
-    VolumeWorker(torrent.facts.savePath).Run([this, handle, params, lost = torrent.control.Lost(), kept = torrent.kept,
-        priorities = torrent.ChosenPriorities(torrent.Metadata()), returned = torrent.returned,
+    locations.VolumeWorker(torrent.facts.savePath).Run([this, handle, params, lost = torrent.control.Lost(),
+        kept = torrent.kept, priorities = torrent.ChosenPriorities(torrent.Metadata()), returned = torrent.returned,
         records = torrent.records, stop = exitStop.get_token()]
     {
         *params = PrepareReload(handle, stop);
@@ -1056,10 +880,7 @@ void Engine::State::Rebuild(Torrent& torrent, std::shared_ptr<Control::Job const
             return;
         if (outcome.failure)
         {
-            if (outcome.failure == StorageFailure::Overloaded)
-                log.Write("busy", id, "reload");
-            else
-                log.Write("storage", id, outcome.detail);
+            log.Write("storage", id, outcome.detail);
             Steer(*torrent, Control::Reloaded{job, Problem::From(outcome, ProblemKind::StorageFailed)});
             return;
         }

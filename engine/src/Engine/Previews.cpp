@@ -28,38 +28,19 @@ std::vector<std::string> Engine::State::SharedFiles(std::shared_ptr<lt::torrent_
     {
         return names;
     }
-    // Two torrents share a file only where a top folder or file of one holds
-    // or is one of the other's, so only those compare every path, which takes
-    // seconds for a torrent of many files.
-    auto join = [](std::string const& folder, std::string const& part)
-    {
-        return Utf8((std::filesystem::path(Wide(folder)) / Wide(part)).wstring());
-    };
-    std::vector<std::string> tops;
     auto const& layout = metadata->layout();
     auto visitPaths = [this, &layout](auto const& visit)
     {
         VisitContent(layout, settings.layout,
             [&visit](lt::file_index_t, std::string path) { visit(std::move(path)); });
     };
-    for (auto const& part : Tops(visitPaths))
-        tops.push_back(join(destination, part));
-    auto overlaps = [&tops, &join](Torrent const& torrent)
-    {
-        auto roots = torrent.Folders();
-        for (bool logical : {true, false})
-            for (auto const& part : torrent.Tops(logical))
-                for (auto const& root : roots)
-                    for (auto const& top : tops)
-                        if (FoldersOverlap(top, join(root, part)))
-                            return true;
-        return false;
-    };
+    Extent extent;
+    extent.Add({destination}, Tops(visitPaths));
     std::optional<std::vector<std::filesystem::path>> wanted;
-    auto visit = [this, &metadata, &destination, &overlaps, &wanted, &names](Torrent const& torrent)
+    auto visit = [this, &metadata, &destination, &extent, &wanted, &names](Torrent const& torrent)
     {
         auto other = torrent.Metadata();
-        if (!other || !overlaps(torrent))
+        if (!other || !extent.Overlaps(Extent::Of(torrent)))
         {
             return;
         }

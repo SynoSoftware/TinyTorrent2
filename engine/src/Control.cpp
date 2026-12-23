@@ -1,6 +1,7 @@
-#include "Torrent.h"
+#include "Control.h"
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace tt
 {
@@ -12,6 +13,12 @@ bool Further(std::optional<FileProgress> const& now, std::optional<FileProgress>
 {
     return now && then && now->Beyond(*then);
 }
+}
+
+FileProgress FileProgress::Of(lt::torrent_status const& status)
+{
+    return {status.total_wanted_done, status.is_finished ? status.all_time_upload : 0,
+        status.state == lt::torrent_status::checking_files ? status.progress_ppm : 0};
 }
 
 bool FileProgress::Beyond(FileProgress const& earlier) const

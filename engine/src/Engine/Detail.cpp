@@ -5,15 +5,9 @@ namespace tt
 {
 namespace
 {
-std::vector<DetailKind> Kinds(std::optional<TorrentView> view, bool metadata)
+std::vector<DetailKind> Kinds(TorrentView view, bool metadata)
 {
-    // A request without a view, from Open torrent or Open folder, describes
-    // the torrent with its General detail; those actions read no file.
-    if (!view)
-    {
-        return Kinds(TorrentView::General, metadata);
-    }
-    switch (*view)
+    switch (view)
     {
     case TorrentView::General:
     case TorrentView::Trackers:
@@ -130,7 +124,7 @@ void Engine::State::ReadDetail(Reader read)
             auto const& detail = collection != collections.end() ? collection->second.detail : empty;
             auto recent = std::chrono::steady_clock::now() - answerAge;
             auto kinds = Kinds(read.view, bool(metadata));
-            auto data = torrent.Describe(*read.view, detail, metadata);
+            auto data = tt::Describe(torrent, read.view, detail, metadata);
             data["ready"] = std::all_of(kinds.begin(), kinds.end(),
                 [&](DetailKind kind) { return detail.Has(kind, recent); });
             Respond(torrent, read, detail, std::move(data));
@@ -216,7 +210,7 @@ void Engine::State::Respond(Torrent const& torrent, Reader const& read, Detail c
     for (auto key : {"wanted_count", "wanted_size", "folders", "files"})
         data[key] = nullptr;
     auto metadata = torrent.handle.torrent_file();
-    auto priorities = torrent.ShownPriorities(detail);
+    auto priorities = ShownPriorities(torrent, detail);
     // Every such reply goes through the worker, so they reach the browser
     // in the order they were sent.
     std::optional<Listing> listing;
@@ -302,7 +296,7 @@ void Engine::State::NameFiles(Torrent const& torrent, Json& folder) const
     if (folder["files"].is_array())
     {
         for (auto& file : folder["files"])
-            file["disk_path"] = torrent.DiskPath(lt::file_index_t(file["index"].get<int>()));
+            file["disk_path"] = DiskPath(torrent, lt::file_index_t(file["index"].get<int>()));
     }
     if (folder["folders"].is_array())
     {
@@ -429,11 +423,10 @@ void Engine::State::ContinueCollection(std::string const& torrentId, bool change
         bool complete = read.Complete(detail, bool(metadata));
         if (read.context ? changed : complete)
         {
-            auto data = read.view ? torrent.Describe(*read.view, detail, metadata)
-                                  : torrent.Describe(detail, metadata);
+            auto data = tt::Describe(torrent, read.view, detail, metadata);
             if (read.context)
                 data["ready"] = complete;
-            else if (read.view)
+            else
                 data["session_id"] = sessionId;
             Respond(torrent, read, detail, std::move(data));
         }

@@ -151,10 +151,10 @@ void Engine::State::Split(Deletion& deletion, std::vector<std::filesystem::path>
 {
     std::map<std::string, std::vector<FileWork::Use>> used;
     for (auto& use : uses)
-        used[RootOf(use.folder)].push_back(std::move(use));
+        used[locations.RootOf(use.folder)].push_back(std::move(use));
     std::map<std::string, std::vector<std::filesystem::path>> held;
     for (auto& file : files)
-        held[RootOf(Utf8(file.wstring()))].push_back(std::move(file));
+        held[locations.RootOf(Utf8(file.wstring()))].push_back(std::move(file));
     for (auto const& [root, part] : held)
     {
         // Every torrent's files lie in its own folder. Files elsewhere, which
@@ -265,7 +265,7 @@ bool Engine::State::CanRemove(Torrent const& torrent, std::optional<DeletionMode
 {
     auto folders = torrent.Folders();
     bool adding = std::any_of(folders.begin(), folders.end(),
-        [this](auto const& folder) { return Adding(RootOf(folder)); });
+        [this](auto const& folder) { return Adding(locations.RootOf(folder)); });
     return !torrent.FilesBusy() && torrent.checkReads == CheckReads::None && (!mode || !adding);
 }
 
@@ -387,7 +387,7 @@ bool Engine::State::Held(Deletion const& deletion, std::string const& root) cons
     {
         std::set<std::string> roots;
         for (auto const& use : of.job->uses)
-            roots.insert(RootOf(use.folder));
+            roots.insert(locations.RootOf(use.folder));
         return roots;
     };
     auto mine = rootsOf(part);
@@ -713,10 +713,8 @@ void Engine::State::Delete(std::list<Deletion>::iterator deletion, std::string c
 void Engine::State::ReportDeletion(StorageOutcome const& outcome, std::string names,
     std::filesystem::path const& folder)
 {
-    // A busy store refused the deletion before it began, so it has no detail.
-    std::string code = outcome.failure == StorageFailure::Overloaded ? ToString(ErrorCode::Overloaded) : "";
-    log.Write("delete", "", code.empty() ? outcome.detail : code);
-    Notify(ToastKind::DeleteFailed, std::move(names), outcome.detail, {}, code, Utf8(folder.wstring()));
+    log.Write("delete", "", outcome.detail);
+    Notify(ToastKind::DeleteFailed, std::move(names), outcome.detail, {}, {}, Utf8(folder.wstring()));
 }
 
 // Each torrent's files count by their sizes in its metadata and by the
@@ -744,8 +742,7 @@ Json Engine::State::PreviewDeletion(std::vector<std::string> const& ids) const
         auto const& folder = torrent.facts.savePath;
         // Null while the root's Recycle Bin is not known: its lookup has not
         // returned, or the root does not answer.
-        auto known = recycleBins.find(RootOf(folder));
-        auto bin = known == recycleBins.end() || RootHangs(folder, now) ? nullptr : &known->second;
+        auto bin = locations.RootHangs(folder, now) ? nullptr : locations.RecycleBinOf(folder);
         if (!bin || !*bin)
             withoutBin.push_back(id);
         std::filesystem::path root = Wide(folder);

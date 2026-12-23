@@ -156,7 +156,7 @@ public sealed class MissingDraft : FileDraft
     {
         base.RefreshItems();
         Folders = Locations
-            .GroupBy(torrent => torrent.SavePath, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(torrent => torrent.SavePath, FolderComparer.Instance)
             .Select(folder => new QuestionFolder(
                 folder.Key,
                 folder.Select(torrent => _questions[torrent.TorrentId]).ToArray()

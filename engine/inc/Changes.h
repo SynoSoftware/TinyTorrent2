@@ -16,7 +16,9 @@ class Changes
 {
 public:
     Changes(Store& store, std::filesystem::path file, Log& log);
-    // Returns false, and queues nothing, when the queue is full.
+    // Returns false, and queues nothing, when the queue is full. A change that
+    // waits for no other runs at once, and the caller gets its exception, so a
+    // command can still answer with it.
     bool Queue(std::function<void()> change);
     // Commits `document`, which the storage worker encodes, so the engine
     // thread never serializes it. A change calls this at most once.
@@ -30,6 +32,9 @@ public:
 private:
     void Write(std::function<Json()> encode, std::function<void(Outcome)> completion);
     void Next();
+    // Runs a change that waited, or the completion of a commit, and logs its
+    // exception, so the changes after it still run.
+    void Isolate(std::function<void()> const& step);
     Store& store_;
     std::filesystem::path file_;
     Log& log_;

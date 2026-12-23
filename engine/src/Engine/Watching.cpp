@@ -20,7 +20,7 @@ void Engine::State::WatchFolder()
     auto now = std::chrono::steady_clock::now();
     // The person hears once that watching waits for a share that does not
     // answer; the next scan that succeeds ends the episode.
-    if (settings.watches && !watchFailed && RootHangs(settings.watchPath, now))
+    if (settings.watches && !watchFailed && locations.RootHangs(settings.watchPath, now))
     {
         Notify(ToastKind::AddFailed, settings.watchPath, {}, {},
             Problem{ProblemKind::DownloadPathUnavailable}.Code());
@@ -31,7 +31,7 @@ void Engine::State::WatchFolder()
         return;
     // A share that has not answered its probe would only hold the scan, so
     // watching waits until it answers again.
-    if (ProbePending(settings.watchPath))
+    if (locations.ProbePending(settings.watchPath))
         return;
     watchAt = now;
     watchPhase = WatchPhase::Scanning;
@@ -130,7 +130,7 @@ void Engine::State::ContinueWatching()
     // An addition that ends before AddWatched returns leaves the phase Idle,
     // and the loop then takes the next file. A share that has not answered its
     // probe would only hold the addition's read.
-    while (watchPhase == WatchPhase::Idle && !watchScan.files.empty() && !ProbePending(watchScan.folder))
+    while (watchPhase == WatchPhase::Idle && !watchScan.files.empty() && !locations.ProbePending(watchScan.folder))
     {
         if (!Watches(watchScan.folder) || std::chrono::steady_clock::now() - watchAt >= scanInterval)
         {

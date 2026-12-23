@@ -803,6 +803,16 @@ enum class ErrorCode
     RegistrationFailed
 };
 
+// What a Store does with work that arrives while its queue is full.
+enum class StoreQueue
+{
+    // It refuses the work, so a burst of requests cannot grow memory without
+    // limit.
+    Limited,
+    // It takes the work, which its callers bound.
+    Unlimited
+};
+
 enum class StorageFailure
 {
     Failed,

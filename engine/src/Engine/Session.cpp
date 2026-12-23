@@ -256,7 +256,7 @@ void Engine::State::Start(Document const& saved, Resumes& resumes, std::map<std:
             torrent.search = PassPhase::Wanted;
     }
     // Sends the lookups of the folders that Restore asked for, once for all.
-    ContinueLookups();
+    locations.ContinueLookups();
     waitingMarks = saved.unmarked;
     for (auto& [id, torrent] : torrents)
     {
@@ -293,7 +293,7 @@ void Engine::State::Restore(std::string const& id, Facts facts, lt::add_torrent_
     torrent.unsaved = false;
     torrent.WaitForAdd(std::move(params));
     // Asks for the folder's lookup, which Start sends with the others.
-    Locate(torrent.facts.savePath);
+    locations.Locate(torrent.facts.savePath);
 }
 
 void Engine::State::RestorePending()
@@ -301,7 +301,7 @@ void Engine::State::RestorePending()
     for (auto& [id, torrent] : torrents)
     {
         if (!torrent.waiting || torrent.waiting->refusal || Removing(torrent.status.info_hashes) ||
-            !Locate(torrent.facts.savePath))
+            !locations.Locate(torrent.facts.savePath))
         {
             continue;
         }
@@ -316,7 +316,7 @@ void Engine::State::RestorePending()
         bool givingBack = std::any_of(returning.begin(), returning.end(), [&id](Returning const& running)
             { return running.TorrentId() == id && running.job->Phase() == JobPhase::Running; });
         // File work and additions hold the restores on their own roots.
-        auto root = RootOf(torrent.facts.savePath);
+        auto root = locations.RootOf(torrent.facts.savePath);
         if (givingBack || FilesBusy(root) || Adding(root))
         {
             continue;
@@ -331,7 +331,7 @@ void Engine::State::RestorePending()
 void Engine::State::AddRestored(std::string const& id, Torrent& torrent)
 {
     auto& params = torrent.waiting->params;
-    params.root_key = RootOf(torrent.facts.savePath);
+    params.root_key = locations.RootOf(torrent.facts.savePath);
     lt::error_code error;
     auto handle = session->add_torrent(params, error);
     if (error == lt::errors::duplicate_torrent)
@@ -919,10 +919,7 @@ void Engine::State::RecordHashes(Torrent& torrent)
 Engine::State::~State()
 {
     sources.Abandon();
-    for (auto const& [root, worker] : volumes)
-        worker->Abandon();
-    for (auto const& [root, probe] : rootProbes)
-        probe.worker->Abandon();
+    locations.Abandon();
     {
         std::lock_guard lock(checkGate);
         checkStop.request_stop();
@@ -951,10 +948,7 @@ void Engine::State::Tick()
     });
     for (auto const& worker : workers)
         worker->Drain(failed);
-    for (auto const& [root, worker] : volumes)
-        worker->Drain(failed);
-    for (auto const& [root, probe] : rootProbes)
-        probe.worker->Drain(failed);
+    locations.Drain(failed);
     sources.Drain(failed);
     checks.Drain(failed);
     trees.Drain(failed);

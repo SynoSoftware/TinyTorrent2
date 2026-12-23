@@ -8,6 +8,7 @@ namespace tt
 {
 namespace
 {
+// The jobs that fill a queue.
 constexpr std::size_t jobLimit = 64;
 
 // Runs `attempt`, which returns ERROR_SUCCESS or a Windows error, again while
@@ -42,7 +43,7 @@ Outcome StorageOutcome::ToOutcome(ErrorCode code) const
     return {code, detail};
 }
 
-Store::Store(std::function<void()> wake) : wake_(std::move(wake)), worker_([this]
+Store::Store(std::function<void()> wake, StoreQueue queue) : queue_(queue), wake_(std::move(wake)), worker_([this]
 {
     for (;;)
     {
@@ -107,7 +108,7 @@ void Store::Run(std::function<void()> work, std::function<void(StorageOutcome)> 
     bool rejected;
     {
         std::lock_guard lock(mutex_);
-        rejected = jobs_.size() >= jobLimit;
+        rejected = queue_ == StoreQueue::Limited && jobs_.size() >= jobLimit;
         if (rejected)
         {
             completed_.push_back({std::move(completion), {StorageFailure::Overloaded}});
@@ -204,6 +205,12 @@ bool Store::IsIdle() const
 {
     std::lock_guard lock(mutex_);
     return jobs_.empty() && completed_.empty() && !working_;
+}
+
+bool Store::HasRoom() const
+{
+    std::lock_guard lock(mutex_);
+    return jobs_.size() < jobLimit;
 }
 
 // Drops queued work and ends the running job's blocking file I/O, so a slow

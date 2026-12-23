@@ -3,9 +3,10 @@
 #include "Changes.h"
 #include "Drives.h"
 #include "Engine.h"
+#include "Engine/Locations.h"
 #include "Log.h"
+#include "Paths.h"
 #include "Payload.h"
-#include "RecycleBin.h"
 #include "SpeedHistory.h"
 #include "Store.h"
 #include "Torrent.h"
@@ -298,17 +299,6 @@ public:
         // settings command share, with its key and the values it accepts.
         template <typename Self, typename Visit>
         static void Fields(Self& settings, Visit&& visit);
-    };
-
-    struct PathLess
-    {
-        bool operator()(std::string const& left, std::string const& right) const;
-    };
-    // PathLess for paths that are full already, so no comparison makes them
-    // full again.
-    struct FullPathLess
-    {
-        bool operator()(std::filesystem::path const& left, std::filesystem::path const& right) const;
     };
 
     struct TransferTotals
@@ -743,10 +733,9 @@ public:
     // Stops file work between files once Exit starts; the saved tasks and
     // markers keep what it did not do.
     std::stop_source exitStop;
-    // The finished files whose mark of the web the last end cut off, of
-    // torrents that cannot take the mark yet: one that waits to be restored,
-    // or one whose metadata has not arrived. During Exit, also the files
-    // whose mark Exit stopped or that finished after Exit began.
+    // The finished files whose mark of the web waits, by torrent: for the
+    // mark job that runs, for a torrent that waits to be restored or for its
+    // metadata, and from Exit on for the next start.
     std::map<std::string, std::set<lt::file_index_t>> waitingMarks;
     // The work that the last end left unfinished, while it waits for the
     // person's answer.
@@ -951,66 +940,10 @@ public:
     // Moves share no drive, so they share no file. A list, so a move's
     // asynchronous steps can hold on to it.
     std::list<Move> moves;
-    // The drives of the real path of each folder a job used, so a folder
-    // that a lookup finds elsewhere reads the drives of where it is now.
-    // Kept until the engine exits, storage recovery finds the folder
-    // answering again, or their lookup fails; nothing while it runs.
-    std::map<std::string, std::optional<Drives>, PathLess> drives;
-    // The Recycle Bin of each root, a RootOf key, as the root's lookup worker
-    // last read it with each lookup there; nothing for a root without one. A
-    // root that is not in it is not known yet. Only deletion_preview reads it:
-    // a deletion reads the Recycle Bin again where it deletes.
-    std::map<std::string, std::optional<RecycleBin>> recycleBins;
-    // Where a folder really is, as FollowLinks finds it on workers. RootOf,
-    // NoticeRoot and FindDrives read it, so libtorrent's disk threads, the
-    // volume workers, the gates of file work, the stalled checks, the root
-    // probes, the location notices and the drive turns all key a folder by
-    // the drive or server it really is on.
-    struct Location
-    {
-        // A lookup under way: the path it has reached, which the lookup
-        // worker of that path's root follows further.
-        struct Walk
-        {
-            std::filesystem::path path;
-            // The links followed so far.
-            int links = 0;
-            // Whether that worker has it now; otherwise it waits for the
-            // worker's current batch to return.
-            bool sent = false;
-        };
-        // The folder as first written, which the lookup follows.
-        std::string folder;
-        // Nothing until the first lookup returns.
-        std::optional<std::string> real;
-        // When the last lookup started.
-        std::chrono::steady_clock::time_point at{};
-        std::optional<Walk> walk;
-    };
-    // Keyed by the folder's full path.
-    std::map<std::filesystem::path, Location, FullPathLess> locations;
-    // The workers for all work that waits on a root's drive or share: finding
-    // drives, following links, reading names, storage probes and checks,
-    // reloads and renames. Each can block on a share that does not answer, so
-    // each root, such as a drive letter or a server, has its own.
-    std::map<std::pair<WorkerKind, std::string>, std::unique_ptr<Store>> volumes;
-    // A probe that opens a drive root or share once a minute on a thread of
-    // its own, so a long job on the root's volume worker never delays it. A
-    // probe that has not returned after noticeDelay shows that the root does
-    // not answer.
-    struct RootProbe
-    {
-        std::unique_ptr<Store> worker;
-        // When the last probe started; nothing before the first.
-        std::optional<std::chrono::steady_clock::time_point> at;
-        bool pending = false;
-
-        // Whether the root does not answer: its probe has not returned
-        // after noticeDelay.
-        bool Hangs(std::chrono::steady_clock::time_point now) const;
-    };
-    // Keyed by the RootKey of the NoticeRoot.
-    std::map<std::string, RootProbe> rootProbes;
+    // libtorrent's disk threads, the volume workers, the gates of file work,
+    // the stalled checks, the root probes, the location notices and the drive
+    // turns all key a folder by the root it names.
+    Locations locations{wake};
     // The last turn number that a job got when it started to wait.
     std::uint64_t turns = 0;
     // Nothing while no torrent's files are being checked.
@@ -1060,13 +993,12 @@ public:
     // A read of one torrent's detail. A display read, with a context, belongs
     // to its connection's subscription: it receives every observation of its
     // torrent until the subscription ends. A complete read, without one, is
-    // answered once, when its facts are complete; without a view it asks for
-    // the torrent itself.
+    // answered once, when its facts are complete.
     struct Reader
     {
         std::string connectionId;
         std::string torrentId;
-        std::optional<TorrentView> view;
+        TorrentView view;
         Reply reply;
         std::chrono::steady_clock::time_point started{};
         std::optional<std::int64_t> context;
@@ -1346,19 +1278,6 @@ public:
     // until RemoveHandles gives its handle to libtorrent.
     void Extract(std::string const& id, std::optional<DeletionMode> mode);
     void RemoveDeferred();
-    static std::filesystem::path FullPath(std::filesystem::path const& path);
-    static bool PathBefore(std::filesystem::path const& left, std::filesystem::path const& right);
-    static bool SamePath(std::filesystem::path const& left, std::filesystem::path const& right);
-    // Sorts the paths by PathBefore and keeps one of each path that SamePath
-    // finds equal.
-    static void SortUnique(std::vector<std::filesystem::path>& paths);
-    // Whether anything has the path's name, also a link whose target is gone,
-    // which std::filesystem::exists reports as missing. Throws when Windows
-    // cannot tell.
-    static bool Present(std::filesystem::path const& path);
-    static bool SameFolder(std::string const& left, std::string const& right);
-    // Whether one folder is the other or lies inside it.
-    static bool FoldersOverlap(std::string const& left, std::string const& right);
     // A move, a part of a deletion or a rename uses the root, a RootOf key,
     // which holds the renames and restores there.
     bool FilesBusy(std::string const& root) const;
@@ -1380,6 +1299,25 @@ public:
     // Every path the torrent's files can have, logical and physical, at its
     // save folder and at its recovery marker's destination, sorted, each once.
     std::vector<std::filesystem::path> Footprint(Torrent const& torrent) const;
+    // The top folders and files that hold all of some content's paths. Two
+    // contents share a file only where a top of one is or holds a top of the
+    // other, so only those compare every path, which takes seconds for many
+    // files.
+    class Extent
+    {
+    public:
+        // The tops of the torrent's Footprint.
+        static Extent Of(Torrent const& torrent);
+        // Adds each of `tops`, as Tops gives them, in each of `folders`.
+        void Add(std::vector<std::string> const& folders, std::vector<std::string> const& tops);
+        void Add(Extent const& other);
+        bool Overlaps(Extent const& other) const;
+
+    private:
+        // The full path of each top, which is true, and of each folder above
+        // one, which is false.
+        std::map<std::filesystem::path, bool, FullPathLess> places_;
+    };
     Scope FileScope(std::vector<std::string> const& ids) const;
     Json Describe(std::vector<std::string> const& ids, Scope const& scope) const;
     // Whether every torrent whose files can lie under `folder` knows its file
@@ -1413,10 +1351,9 @@ public:
     std::optional<double> MoveProgress(Torrent const& torrent) const;
     // Samples each move's copy rate over the time since the last sample.
     void SampleMoves(std::chrono::steady_clock::duration elapsed);
-    // Starts each waiting check and move, in its order, whose drives no
-    // running job uses, and holds the checks that libtorrent runs on a busy
-    // drive. A give-back's turn keeps its drives from later jobs, and
-    // ContinueReturns starts it. Part of the maintenance pass.
+    // Starts each waiting check, move and listed torrent's give-back, in its
+    // order, whose drives no running job uses, and holds the checks that
+    // libtorrent runs on a busy drive. Part of the maintenance pass.
     void AssignDrives();
     // Stops the running checks, move copies and give-backs that made no
     // progress for too long. A copy or give-back whose root's probe has not
@@ -1425,22 +1362,16 @@ public:
     void StopStalledJobs();
     // The drives that running jobs use, and that stopped checks still read.
     Claims DrivesInUse();
-    // Whether the give-back gets its drives in its turn among the waiting
-    // jobs.
-    bool GetsDrives(FileWork::Job const& job);
     // Whether a listed torrent's give-back can start once it has its drives:
-    // the torrent's storage and names are idle, and the torrents whose files
-    // can lie at the destination know their names. A give-back that cannot
-    // start reserves no drive.
+    // the torrent has its metadata, which names the files, its storage and
+    // names are idle, and the torrents whose files can lie at the destination
+    // know their names. A give-back that cannot start reserves no drive.
     bool GiveBackReady(Torrent const& torrent) const;
     // Gives drives to `jobs` in their order: a job starts when its drives are
     // known, no claim in `claims` has them and, for a move, its files are
     // ready. A job that starts adds its claims. Returns for each job nothing
     // when it starts, and otherwise why it waits.
     std::vector<Outcome> ShareDrives(std::vector<Job> const& jobs, Claims& claims);
-    // The drives of the folders together, or nothing while a lookup runs.
-    // Starts the lookup of a folder it has not seen.
-    std::optional<Drives> FindDrives(std::vector<std::string> const& folders);
     // Download claims only its destination, so an unavailable source cannot
     // hold recovery behind its drive lookup.
     std::vector<std::string> Folders(std::vector<std::string> const& ids,
@@ -1531,7 +1462,7 @@ public:
     void CheckFinalFolder(Attempt const& attempt);
     // Opens once a minute each root that holds a running torrent, each root
     // of the folders of file work that runs, and each root that file work
-    // waits for, and keeps the roots whose probe has not returned.
+    // waits for. File work whose root opened waits for its turn again.
     void ProbeRoots();
     // Visits the folder and torrent of each piece of file work that FileWork
     // does not list but that can hang on its root: a removed torrent's
@@ -1553,12 +1484,13 @@ public:
     // none, so there is nothing to judge.
     static std::optional<lt::typed_bitfield<lt::piece_index_t>> Claimed(lt::add_torrent_params const& params);
     // Starts each wanted look once the torrent's storage control has no job,
-    // no reload is wanted and no file work uses the files. Part of the
-    // maintenance pass.
+    // no reload is wanted, no file work uses the files and the drive's worker
+    // has room. Part of the maintenance pass.
     void ContinueLooks();
     // Gives what a look of `folder` found to the storage control, and to the
     // check, the answer and the hold that waited for it. Nothing when its
-    // folder did not answer or its worker failed.
+    // folder did not answer or its worker failed: what waited then waits for
+    // the next look.
     void EndLook(std::string const& id, lt::torrent_handle const& handle, std::string const& folder,
         std::optional<std::vector<lt::file_index_t>> lost);
     // libtorrent judged the pieces that a held add claimed: it kept every
@@ -1587,7 +1519,8 @@ public:
     static std::set<lt::file_index_t> Prove(lt::add_torrent_params const& params,
         std::set<lt::file_index_t> const& files, Records const& records, bool follows);
     // Starts each wanted search for the files of a torrent's question once
-    // its files are free; see Search. Part of the maintenance pass.
+    // its files are free and the drive's worker has room; see Search. Part of
+    // the maintenance pass.
     void ContinueSearches();
     // What a search found: files of the question back in their place and
     // proven, or else the one other folder that holds every file that held
@@ -1605,7 +1538,9 @@ public:
     // Ends the drive's part of a search: it asks gozler next, or settles.
     void EndSearch(std::string const& id, lt::torrent_handle const& handle, std::optional<Searched> searched);
     // Gives what a search found to the reload or to the follow, applies the
-    // person's answer that waited for it, and ends the look commands.
+    // person's answer that waited for it, and ends the look commands. The
+    // answer waits for another search when the drive did not answer this one,
+    // or the full queue of changes refused it.
     void Settle(Torrent& torrent, std::optional<Searched> const& searched);
     // Asks gozler for the moved files, and checks each folder it names on
     // that folder's drive worker.
@@ -1660,82 +1595,21 @@ public:
     // it from, and only then ends the jobs on the old handle. Keeps
     // `replacement.params` when the add succeeded.
     void SwapHandle(Torrent& torrent, Replacement& replacement);
-    // The worker of `kind` on `root`, a RootOf key.
-    Store& Worker(WorkerKind kind, std::string const& root);
-    Store& VolumeWorker(std::string const& folder);
-    // The worker that chooses an addition's names on the folder's root, so
-    // an addition never waits behind another torrent's work there, and a
-    // root that does not answer holds only its own additions.
-    Store& AdditionWorker(std::string const& folder);
-    // The key of the drive or server that `folder` really is on, in
-    // libtorrent's form (lt::storage_root_key of its RealPath). The volume
-    // workers and the gates of file work use one per key, because a server
-    // that hangs usually hangs all its shares, and libtorrent gets the key,
-    // so a key here is the root whose disk threads serve the folder's
-    // torrents.
-    std::string RootOf(std::string const& folder) const;
-    // The drive root or UNC share that holds `folder`, such as D:\ or
-    // \\nas\media; empty for a relative path.
-    static std::filesystem::path ShareRoot(std::filesystem::path const& folder);
-    // The drive root or UNC share that `location` really is on, which a
-    // notice about it names.
-    std::optional<std::string> NoticeRoot(std::string const& location) const;
     // The storage root that libtorrent gets as `key` for `folder`.
     Torrent::StorageRoot StorageRootOf(std::string const& folder, std::string key) const;
     // The root that the torrent's location notice and root probe name: the
     // one its storage runs on, or, while it waits to be added, its folder's.
     std::string NoticeRootOf(Torrent const& torrent) const;
     std::string ProbeFolder(Torrent const& torrent) const;
-    // A NoticeRoot in upper case, so one root has one key however it is
-    // written.
-    static std::string RootKey(std::filesystem::path const& root);
-    // The key of the root probe and the location notice for `location`.
-    std::string NoticeKey(std::string const& location) const;
-    // The probe of the location's root has not returned, so whether the
-    // root answers is not known yet.
-    bool ProbePending(std::string const& location) const;
-    // The probe of the location's root has not returned after noticeDelay,
-    // so the root does not answer and its location notice shows.
-    bool RootHangs(std::string const& location, std::chrono::steady_clock::time_point now) const;
-    // `path` with the real path of the deepest folder in it that
-    // `locations` knows, or `path` itself while none is known, so a folder
-    // that is not looked up yet keeps the root its path names.
-    std::string RealPath(std::string const& path) const;
-    // Whether `locations` knows where `folder` really is. Queues its lookup
-    // when it has none; ContinueLookups, which the maintenance pass runs,
-    // sends it.
-    bool Locate(std::string const& folder);
-    // Looks up where each folder that the engine uses really is: the
-    // torrents' folders, their moves' destinations, the folders of file work
-    // and additions, and the settings' download folders. Each is looked up
-    // again once a minute, so a link that now points elsewhere moves its
-    // work. Part of the maintenance pass.
+    // Gives `locations` each folder that the engine uses: the torrents'
+    // folders, their moves' destinations, the folders of file work and
+    // additions, and the settings' download folders. Part of the maintenance
+    // pass.
     void LocateFolders();
     // Gives libtorrent the RootOf key of each listed torrent's folder when it
     // differs from the storageRoot it last got, once the old root has
     // answered a probe since the change. Part of the maintenance pass.
     void Rekey();
-    // Follows `walk` on the root of its path: each symbolic link, junction
-    // and volume mount point on the way is replaced by its target, and a
-    // subst or mapped drive letter by its folder or share. It reads each link
-    // from the volume that holds it and never opens a link's target. It
-    // returns when the path reaches another root, which that root's worker
-    // follows further, so a volume that hangs holds only the lookups that
-    // need it. A walk that returns on its own root has ended: at a network
-    // path, at an entry it cannot read, or after the last link.
-    static Location::Walk FollowLinks(Location::Walk walk);
-    // Whether a folder's location answers, by libtorrent's rule, as file work
-    // tests it on the folder's worker. The root probes judge a root by how
-    // long its probe takes instead.
-    static bool Reachable(std::filesystem::path const& folder);
-    // The one rule for whether file work in `folders` waits for a root: runs
-    // `work` unless a folder does not answer, and asks every folder again
-    // after it, failed or not, because Windows reports the files of a root
-    // that went away as files that are not there. Returns the folder that did
-    // not answer, before or after the work, and otherwise rethrows the work's
-    // failure. Blocks on the drives.
-    static std::optional<std::string> Reach(std::vector<std::string> const& folders,
-        std::function<void()> const& work);
     // The files that held downloaded data but are gone or shorter than that
     // data, as when they were deleted while their share was away, judged by
     // the handle's pieces or the `kept` ones. Blocks on the drive and on
@@ -1746,18 +1620,6 @@ public:
     // pieces. Blocks on the drive.
     static std::vector<lt::file_index_t> LostData(lt::torrent_status const& status,
         std::vector<lt::download_priority_t> const& priorities);
-    // Whether storage work in `folder`, whose location answers, can succeed
-    // now, tested without writing data: `file`, when it exists, opens with
-    // the access the work needs, the folder otherwise accepts a new file, and
-    // its drive has `needed` bytes free. Blocks on the drive.
-    static bool Usable(std::filesystem::path const& folder, std::filesystem::path const& file, bool write,
-        std::uint64_t needed);
-    // The cause of work that failed because its folder's drive or share does
-    // not answer: ERROR_DEV_NOT_EXIST, as TinyTorrent's libtorrent fork
-    // reports it too.
-    static lt::error_code Unreachable();
-    // Throws Unreachable() when the folder's drive or share does not answer.
-    static void CheckReachable(std::filesystem::path const& folder);
     std::future<void> ReleaseStorage(lt::torrent_handle const& handle);
     void ReleaseFiles(std::vector<lt::torrent_handle> const& handles);
     std::optional<std::vector<std::byte>> ReadPiece(lt::torrent_handle handle, lt::piece_index_t piece);
@@ -1808,11 +1670,9 @@ public:
     static std::optional<std::set<lt::file_index_t>> Completed(FileNames const& names,
         std::vector<std::int64_t> const& progress, Layout layout);
     void FinishFiles(Torrent& torrent, std::optional<lt::file_index_t> after = {});
-    // Marks the torrent's finished file as downloaded from the internet, on
-    // its drive's worker.
-    void Mark(Torrent& torrent, lt::file_index_t index);
-    // Marks the files in `waitingMarks` once the torrent can take the marks.
-    // A file the torrent does not have is dropped.
+    // Marks the torrent's files in `waitingMarks` as downloaded from the
+    // internet, on its drive's worker, one job at a time, once the torrent
+    // can take the marks. A file the torrent does not have is dropped.
     void MarkWaiting(Torrent& torrent);
     // The finished files of each listed torrent whose mark is not written
     // yet.
@@ -2020,8 +1880,11 @@ public:
     void AbandonMove(Torrent& torrent);
     bool Abandoning(std::string const& id) const;
     std::optional<PathWork> PathWorkOf(std::string const& id) const;
-    // Admits a queued return only once; Running spans its prerequisite save,
-    // disk work and terminal marker save.
+    // Starts the queued give-backs of removed torrents, and ends those of
+    // listed torrents that have nothing they can give back; AssignDrives
+    // starts the others of listed torrents. Running spans a give-back's
+    // prerequisite save, disk work and terminal marker save, so each starts
+    // only once.
     void ContinueReturns();
     // Gives back what an interrupted move placed, and then clears its
     // marker. A give-back past Staged first saves that the torrent checks its
@@ -2094,13 +1957,6 @@ public:
     void On(lt::alerts_dropped_alert const&);
 
 private:
-    // Starts the lookup of the location `key` from its folder;
-    // ContinueLookups sends it to a worker.
-    void LookUp(std::filesystem::path const& key);
-    // Sends each lookup that waits to the lookup worker of its path's root,
-    // as one batch per worker, and only to a worker without a batch, so no
-    // worker's queue fills however many folders there are.
-    void ContinueLookups();
     void PrepareMove(Move& moving);
     // The torrent's physical files whose path changes at `destination`.
     static std::vector<Payload::File> Relocated(std::string const& destination, Torrent const& torrent);

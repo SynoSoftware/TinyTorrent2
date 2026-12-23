@@ -36,7 +36,7 @@ public:
     // read back.
     static constexpr std::size_t fileLimit = 16 * 1024 * 1024;
 
-    explicit Store(std::function<void()> wake);
+    explicit Store(std::function<void()> wake, StoreQueue queue = StoreQueue::Limited);
     ~Store();
     void Run(std::function<void()> work, std::function<void(StorageOutcome)> completion);
     // Hands the value `work` returns to `completion`, or the failure when the
@@ -63,6 +63,10 @@ public:
     // `failed`, and the others still run.
     void Drain(std::function<void(std::exception const&)> const& failed);
     bool IsIdle() const;
+    // Whether the queue is not full. Work that can start later waits for
+    // room, also where the queue takes all work, so what the person asks for
+    // never waits behind all of it.
+    bool HasRoom() const;
     void Abandon();
     // Cancels the Windows call that the job in progress waits in, so a job
     // stuck on a drive that stopped responding fails and its completion runs.
@@ -91,6 +95,7 @@ private:
     std::deque<Completed> completed_;
     bool stopping_ = false;
     bool working_ = false;
+    StoreQueue queue_;
     std::function<void()> wake_;
     std::thread worker_;
 };

@@ -2367,10 +2367,10 @@ try {
             Stop-Engine
             $snapshot = Start-Engine
             $torrent = $snapshot.torrents[0]
-            $detail = Get-Detail @{ torrent_id = $torrentId }
+            $detail = Get-Detail @{ torrent_id = $torrentId; view = 'trackers' }
             $chosen = (Send-Command @{ command = 'files'; torrent_id = $torrentId }).data.files.priority -join ','
             Assert ($snapshot.torrents.Count -eq 1 -and $torrent.torrent_id -eq $torrentId -and $torrent.save_path -eq $payload -and $torrent.paused -and $chosen -eq '0,7') 'Tracker merge changed durable existing membership choices'
-            Assert ('http://127.0.0.1:1/announce' -in $detail.trackers) 'Merged tracker did not survive restart'
+            Assert ('http://127.0.0.1:1/announce' -in $detail.trackers.url) 'Merged tracker did not survive restart'
             Assert ((Payload-Hash $wanted) -eq $wantedHash) 'Tracker merge or preview cancellation changed existing payload'
             $reply = Send-Command @{ command = 'force'; torrent_ids = @($torrentId) }
             Assert $reply.ok 'Force start failed'

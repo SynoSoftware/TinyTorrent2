@@ -8,32 +8,10 @@ namespace tt
 {
 namespace
 {
-// Background storage conditions show only once they last this long, because
-// most absent shares, such as a NAS waking up or Wi-Fi reconnecting, return
-// sooner and the engine continues their torrents by itself.
-constexpr auto noticeDelay = std::chrono::minutes(2);
-
 std::string Code(lt::error_code const& error)
 {
     return std::string(error.category().name()) + ":" + std::to_string(error.value());
 }
-}
-
-bool Engine::State::RootProbe::Hangs(std::chrono::steady_clock::time_point now) const
-{
-    return pending && at && now - *at >= noticeDelay;
-}
-
-bool Engine::State::ProbePending(std::string const& location) const
-{
-    auto probe = rootProbes.find(NoticeKey(location));
-    return probe != rootProbes.end() && probe->second.pending;
-}
-
-bool Engine::State::RootHangs(std::string const& location, std::chrono::steady_clock::time_point now) const
-{
-    auto probe = rootProbes.find(NoticeKey(location));
-    return probe != rootProbes.end() && probe->second.Hangs(now);
 }
 
 void Engine::State::Handle(lt::alert* alert)
@@ -426,12 +404,7 @@ void Engine::State::UpdateProblems()
     };
     // The torrents under a root that does not answer wait for it, whatever
     // their own work waits in.
-    std::set<std::string> hung;
-    for (auto const& [key, probe] : rootProbes)
-    {
-        if (probe.Hangs(now))
-            hung.insert(key);
-    }
+    auto hung = locations.Hung(now);
     for (auto& [id, torrent] : torrents)
     {
         // A started torrent's question waits for the person once a search
@@ -479,7 +452,7 @@ void Engine::State::UpdateProblems()
         if (!absent && hung.empty())
             continue;
         auto root = NoticeRootOf(torrent);
-        auto key = RootKey(Wide(root));
+        auto key = RootKey(root);
         bool waits = hung.contains(key) && torrent.facts.intent != Intent::Paused;
         if (!absent && !waits)
             continue;
@@ -494,20 +467,20 @@ void Engine::State::UpdateProblems()
     {
         if (job.Phase() == JobPhase::Failed)
             return;
-        auto awaited = job.Phase() == JobPhase::Unanswered ? std::optional(NoticeKey(job.Unanswered())) :
-            std::nullopt;
+        auto awaited = job.Phase() == JobPhase::Unanswered ?
+            std::optional(locations.NoticeKey(job.Unanswered())) : std::nullopt;
         for (auto const& use : job.uses)
         {
-            auto key = NoticeKey(use.folder);
+            auto key = locations.NoticeKey(use.folder);
             if (awaited ? key == *awaited : hung.contains(key))
-                locate(key, NoticeRoot(use.folder).value_or(use.folder), Problem{ProblemKind::DownloadPathUnavailable},
+                locate(key, locations.NoticeRoot(use.folder), Problem{ProblemKind::DownloadPathUnavailable},
                     use.torrentId);
         }
     });
     EachUnlistedWork([this, &locate, &hung](std::string const& folder, std::string const& id)
     {
-        if (auto key = NoticeKey(folder); hung.contains(key))
-            locate(key, NoticeRoot(folder).value_or(folder), Problem{ProblemKind::DownloadPathUnavailable}, id);
+        if (auto key = locations.NoticeKey(folder); hung.contains(key))
+            locate(key, locations.NoticeRoot(folder), Problem{ProblemKind::DownloadPathUnavailable}, id);
     });
     // A removed torrent's give-back has no row, so its failure waits for the
     // Retry of the stopped notice.
@@ -527,17 +500,19 @@ void Engine::State::UpdateProblems()
     if (missing)
         current.emplace(Toast::Condition::missing, std::move(*missing));
     std::erase_if(lasting, [&current, now](auto const& entry)
-        { return !current.contains(entry.first) && now - entry.second.seen >= noticeDelay; });
+        { return !current.contains(entry.first) && now - entry.second.seen >= Locations::noticeDelay; });
     // A hung root already waited noticeDelay for its probe.
-    for (auto const& key : hung)
+    for (auto const& [key, since] : hung)
     {
         if (current.contains("location:" + key))
-            lasting.try_emplace("location:" + key, Lasting{*rootProbes.at(key).at, now});
+            lasting.try_emplace("location:" + key, Lasting{since, now});
     }
     for (auto const& [key, toast] : current)
         lasting.try_emplace(key, Lasting{now, now}).first->second.seen = now;
     std::erase_if(current, [this, now](auto const& entry)
-        { return !problems.contains(entry.first) && now - lasting.at(entry.first).since < noticeDelay; });
+    {
+        return !problems.contains(entry.first) && now - lasting.at(entry.first).since < Locations::noticeDelay;
+    });
     for (auto const& [key, toast] : current)
     {
         auto previous = problems.find(key);

@@ -515,9 +515,9 @@ isolation guarantee; an extra token would not create a stronger boundary.
 
 ## Wire representation
 
-Protocol version 41 uses a four-byte little-endian UTF-8 JSON frame length,
+Protocol version 42 uses a four-byte little-endian UTF-8 JSON frame length,
 bounded to 16 MiB. The endpoint is `TinyTorrent.<logon SID>`; each connecting
-client first receives `{type:"hello",version:41,session_id:"...",data_directory:"..."}`. The absolute data directory
+client first receives `{type:"hello",version:42,session_id:"...",data_directory:"..."}`. The absolute data directory
 keeps the same store for explicit Restart, which starts the engine beside the
 window rather than a path a pipe peer reports. Requests are
 `{request_id:signed-64-bit-integer,command:string,...}`. Replies repeat `request_id` and have
@@ -592,8 +592,8 @@ field. The reply is an empty success. Each torrent's observation is
 `{type:"observation",session_id,context,torrent_id,section,ok,data}`, where
 `data` holds the section's view values and `ready`; a torrent that cannot be
 read has `ok:false` and `error` instead. A removed torrent answers
-`torrent_removed` once and leaves the subscription. `torrent` with a `view`
-answers one complete read and subscribes to nothing.
+`torrent_removed` once and leaves the subscription. `torrent` takes one of the
+same sections as its `view`, answers one complete read and subscribes to nothing.
 
 Snapshots include `transfers: {session: {downloaded, uploaded}, all_time:
 {downloaded, uploaded}}`, with nonnegative signed 64-bit payload byte counts.
@@ -607,7 +607,7 @@ sequential, first_last and queue_top booleans that default to false; the files
 download with the preview's choices, which `edit` sets; an edit counts once
 it has replied),
 `cancel_preview` (preview_id), `merge_trackers` (preview_id,
-torrent_id), `torrent` (torrent_id), `subscribe` (context, section and
+torrent_id), `torrent` (torrent_id and view), `subscribe` (context, section and
 torrent_ids, as above), `files` (torrent_id and offset, as
 [file pages](#file-pages) describes), `tree` and `edit` (as the
 [file browser](#file-browser) describes), `pause`, `resume`, `force`, `verify`, and
@@ -757,12 +757,14 @@ hashes, and missing_files, missing_size and question: the count and the bytes
 of the files in its [question](engine.md#lost-files), and the question's
 number, which rises at each change, so an answer names the question the person
 saw. Protocol version 6 adds `completed`, so content totals and remaining time
-do not mistake verification progress for downloaded bytes. `torrent` without
-a view returns the torrent's saved facts with its General view: torrent_id,
-metadata_ready, name, folder (the current content folder), hashes, comment,
-creator, created, piece_size, piece_count, private and magnet. It reads no
-file detail and carries no per-file priorities, because Open torrent and Open
-folder use only `save_path` and `folder`; file pages carry each file's choice.
+do not mistake verification progress for downloaded bytes. The General
+view (`view:"general"`) carries torrent_id, metadata_ready, name, folder (the
+current content folder), save_path, hashes, comment, creator, created,
+piece_size, piece_count, private and magnet. It reads no file detail, because
+Open torrent and Open folder use only `save_path` and `folder`; file pages carry
+each file's choice. A `torrent` request without a known view fails with
+`invalid_request`, so a reply never carries the engine's saved record, whose
+fields are not part of this contract.
 
 <a id="files-view"></a>The Files view (`view:"files"`) carries file_count, the
 number of files including padding. Its values are those of the rows the

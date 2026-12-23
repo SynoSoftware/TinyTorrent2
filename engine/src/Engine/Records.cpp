@@ -12,9 +12,12 @@ namespace
 constexpr auto recordInterval = std::chrono::seconds(30);
 // The most records passes that run at once on a drive, and the most records
 // files that one save writes while the engine runs. Every torrent can need both
-// after a start, and a full queue refuses the other work of its drive or the
-// saves.
+// after a start. A pass is long, and what the person asks for on the drive waits
+// behind it; a full queue refuses the saves.
 constexpr std::size_t recordLimit = 8;
+// How long a search waits before it runs again when the drive did not answer,
+// or while gozler builds an index.
+constexpr auto searchRetry = std::chrono::minutes(1);
 
 // The folder that holds `located` as `relative`, or nothing when the path
 // does not end with those parts.
@@ -48,7 +51,7 @@ void Engine::State::ContinueRecords()
     for (auto const& [id, torrent] : torrents)
     {
         if (torrent.recording == PassPhase::Running || torrent.recording == PassPhase::Again)
-            ++running[RootOf(torrent.facts.savePath)];
+            ++running[locations.RootOf(torrent.facts.savePath)];
     }
     for (auto& [id, torrent] : torrents)
     {
@@ -60,7 +63,7 @@ void Engine::State::ContinueRecords()
         {
             continue;
         }
-        auto& passes = running[RootOf(torrent.facts.savePath)];
+        auto& passes = running[locations.RootOf(torrent.facts.savePath)];
         if (passes >= recordLimit)
             continue;
         ++passes;
@@ -68,7 +71,8 @@ void Engine::State::ContinueRecords()
         std::set<lt::file_index_t> known;
         for (auto const& [file, record] : torrent.records)
             known.insert(file);
-        VolumeWorker(torrent.facts.savePath).Run([handle = torrent.handle, known, layout = torrent.facts.layout]
+        locations.VolumeWorker(torrent.facts.savePath).Run(
+            [handle = torrent.handle, known, layout = torrent.facts.layout]
         {
             Records taken;
             auto status = handle.status(lt::torrent_handle::query_save_path | lt::torrent_handle::query_torrent_file |
@@ -100,11 +104,6 @@ void Engine::State::ContinueRecords()
             torrent.recording = torrent.recording == PassPhase::Again ? PassPhase::Wanted : PassPhase::Idle;
             if (!taken)
             {
-                if (taken.error().failure == StorageFailure::Overloaded)
-                {
-                    torrent.recording = PassPhase::Wanted;
-                    return;
-                }
                 log.Write("record", id, taken.error().detail);
                 return;
             }
@@ -227,9 +226,14 @@ void Engine::State::FindMoved(Torrent const& torrent)
 {
     if (torrent.waiting || torrent.records.empty())
         return;
+    // Behind a full queue it would name the folder no sooner than the look and
+    // the search do.
+    auto& worker = locations.VolumeWorker(torrent.facts.savePath);
+    if (!worker.HasRoom())
+        return;
     // The files that a look finds lost join the question only at the reload,
     // so the search here looks for them beside the question's own.
-    VolumeWorker(torrent.facts.savePath).Run(
+    worker.Run(
         [handle = torrent.handle, kept = torrent.kept, asked = torrent.facts.Asked(), records = torrent.records,
         folder = torrent.facts.savePath]() mutable -> std::optional<std::string>
     {
@@ -301,8 +305,11 @@ void Engine::State::ContinueSearches()
             EndLookouts(id, std::nullopt);
             continue;
         }
+        auto& worker = locations.VolumeWorker(torrent.facts.savePath);
+        if (!worker.HasRoom())
+            continue;
         torrent.search = PassPhase::Running;
-        VolumeWorker(torrent.facts.savePath).Run(
+        worker.Run(
             [handle = torrent.handle, kept = torrent.kept, asked = torrent.facts.Asked(), records = torrent.records,
             folder = torrent.facts.savePath]() -> std::optional<Searched>
         {
@@ -350,7 +357,7 @@ Engine::State::Searched Engine::State::SearchDrive(lt::torrent_handle const& han
     for (auto file : Holding(*metadata, kept ? *kept : status.pieces, handle.get_file_priorities(), asked))
     {
         std::error_code error;
-        if (std::filesystem::exists(at(file, status.save_path), error) || !records.contains(file))
+        if (std::filesystem::exists(Payload::Extended(at(file, status.save_path)), error) || !records.contains(file))
             return searched;
         moved.emplace(file, Wide(status.renamed_files.file_path(layout, file)));
     }
@@ -358,9 +365,10 @@ Engine::State::Searched Engine::State::SearchDrive(lt::torrent_handle const& han
     // other folder holds every file at the path the torrent gives it.
     // Otherwise gozler may find the payload on another drive.
     std::optional<std::filesystem::path> holder;
+    auto origin = FullPath(Wide(status.save_path));
     for (auto const& [file, relative] : moved)
     {
-        auto located = records.at(file).Locate(Wide(status.save_path));
+        auto located = records.at(file).Locate(origin);
         auto folder = located ? Holder(*located, relative) : std::nullopt;
         if (!folder || (holder && !SamePath(*holder, *folder)))
         {
@@ -369,7 +377,7 @@ Engine::State::Searched Engine::State::SearchDrive(lt::torrent_handle const& han
         }
         holder = std::move(folder);
     }
-    if (holder && !SamePath(*holder, FullPath(Wide(status.save_path))))
+    if (holder && !SamePath(*holder, origin))
         searched.folder = Utf8(holder->wstring());
     else
         searched.moved = std::move(moved);
@@ -403,6 +411,15 @@ void Engine::State::EndSearch(std::string const& id, lt::torrent_handle const& h
 void Engine::State::Settle(Torrent& torrent, std::optional<Searched> const& searched)
 {
     auto const& id = torrent.torrentId;
+    // Only a search that the drive answers can tell which files are back, so
+    // the person's answer waits for one.
+    if (!searched && torrent.answer)
+    {
+        torrent.search = PassPhase::Wanted;
+        torrent.searchAt = std::chrono::steady_clock::now() + searchRetry;
+        EndLookouts(id, std::nullopt);
+        return;
+    }
     torrent.search = PassPhase::Idle;
     torrent.searched = torrent.facts.Asked().joins;
     auto answer = std::exchange(torrent.answer, std::nullopt);
@@ -412,8 +429,7 @@ void Engine::State::Settle(Torrent& torrent, std::optional<Searched> const& sear
     log.Write("search", id, !searched ? std::string("unanswered") :
         "back " + std::to_string(searched->back.size()) + " follow " + std::to_string(searched->folder.has_value()) +
         " recorded " + std::to_string(recorded) + "/" + std::to_string(torrent.facts.Asked().files.size()));
-    // A torrent whose drive did not answer keeps its question, and the
-    // answer that waited for the search does not apply.
+    // A torrent whose drive did not answer keeps its question.
     if (!searched)
     {
         EndLookouts(id, std::nullopt);
@@ -464,7 +480,9 @@ void Engine::State::Settle(Torrent& torrent, std::optional<Searched> const& sear
             }
         }))
         {
-            log.Write("answer", id, ToString(ErrorCode::Overloaded));
+            log.Write("busy", id, "answer");
+            torrent.answer = std::move(answer);
+            torrent.search = PassPhase::Wanted;
         }
     }
     Invalidate(id);
@@ -543,7 +561,7 @@ void Engine::State::Seek(Torrent& torrent, std::map<lt::file_index_t, std::files
         for (auto const& folder : folders)
         {
             auto text = Utf8(folder.wstring());
-            VolumeWorker(text).Run([folder, moved, records, sizes]
+            locations.VolumeWorker(text).Run([folder, moved, records, sizes]
             {
                 return std::all_of(moved.begin(), moved.end(), [&](auto const& entry)
                 {
@@ -579,7 +597,7 @@ void Engine::State::EndSeek(std::string const& id, Sought const& sought)
     if (sought.passed.empty() && sought.building)
     {
         torrent.search = PassPhase::Wanted;
-        torrent.searchAt = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+        torrent.searchAt = std::chrono::steady_clock::now() + searchRetry;
         EndLookouts(id, std::nullopt);
         return;
     }

@@ -108,12 +108,12 @@ void Engine::State::Add(Preview& preview, Addition::Choices choices, std::functi
     // Its disk work starts on the root where its folder really is, so an
     // addition whose folder has no lookup answer yet waits, and
     // ContinueAdditions starts it once the answer comes.
-    if (Locate(pending.facts.savePath))
+    if (locations.Locate(pending.facts.savePath))
         StartAddition(pending);
     else
     {
         pending.phase = AdditionPhase::Locating;
-        ContinueLookups();
+        locations.ContinueLookups();
     }
     previews.erase(previews.find(preview.previewId));
 }
@@ -122,14 +122,14 @@ void Engine::State::ContinueAdditions()
 {
     for (auto& [id, addition] : additions)
     {
-        if (addition.phase == AdditionPhase::Locating && Locate(addition.facts.savePath))
+        if (addition.phase == AdditionPhase::Locating && locations.Locate(addition.facts.savePath))
             StartAddition(addition);
     }
 }
 
 void Engine::State::StartAddition(Addition& pending)
 {
-    pending.params.root_key = RootOf(pending.facts.savePath);
+    pending.params.root_key = locations.RootOf(pending.facts.savePath);
     if (pending.handle.is_valid())
     {
         pending.phase = AdditionPhase::Moving;
@@ -146,8 +146,8 @@ void Engine::State::StartAddition(Addition& pending)
     }
     else
     {
-        AdditionWorker(pending.facts.savePath).Run([params = pending.params, appendsSuffix = pending.facts.appendsSuffix,
-            layout = pending.facts.layout]() mutable
+        locations.AdditionWorker(pending.facts.savePath).Run([params = pending.params,
+            appendsSuffix = pending.facts.appendsSuffix, layout = pending.facts.layout]() mutable
         {
             PrepareNames(params, appendsSuffix, layout);
             return std::move(params);
@@ -187,7 +187,7 @@ void Engine::State::PrepareAddition(std::string const& id, lt::torrent_handle ha
     // Names chosen before the add reached libtorrent with the torrent.
     // Choosing them again would wait for the torrent's file check, which
     // queues behind every other torrent's disk work on that drive.
-    if (addition.named && !DeletingOrRenaming(RootOf(addition.facts.savePath)))
+    if (addition.named && !DeletingOrRenaming(locations.RootOf(addition.facts.savePath)))
     {
         SaveAddition(id, handle);
         return;
@@ -202,12 +202,12 @@ void Engine::State::PrepareAddition(std::string const& id, lt::torrent_handle ha
     // the drive's worker that chooses them, so during Exit the torrent joins
     // without them too, and the next start chooses them. It stays paused until
     // then, so it writes nothing under a wrong name.
-    if (!params.ti || DeletingOrRenaming(RootOf(addition.facts.savePath)) || IsShuttingDown())
+    if (!params.ti || DeletingOrRenaming(locations.RootOf(addition.facts.savePath)) || IsShuttingDown())
     {
         SaveAddition(id, handle);
         return;
     }
-    AdditionWorker(addition.facts.savePath).Run([this, params = std::move(params), handle,
+    locations.AdditionWorker(addition.facts.savePath).Run([this, params = std::move(params), handle,
         appendsSuffix = addition.facts.appendsSuffix, layout = addition.facts.layout]() mutable
     {
         return ChooseNames(handle, std::move(params), appendsSuffix, layout);

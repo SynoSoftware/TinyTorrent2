@@ -108,10 +108,12 @@ Use window messages rather than [`PostThreadMessage`](https://learn.microsoft.co
 whose messages can be lost in native modal loops. Bound each dispatch batch, and
 finish a state transition before opening a menu or dialog that pumps messages.
 Headless execution uses the same owner without showing tray or splash surfaces.
-A worker completion, an alert, or one torrent's turn in the second's
-maintenance that throws is written to diagnostics and ends only its own step;
-the rest of the batch still runs, because one failed item never hides the
-others. A loop that waits for the person's answer to a popup posts the
+A worker completion, an alert, a queued change of the saved document, or one
+torrent's turn in the second's maintenance that throws is written to diagnostics
+and ends only its own step; the rest of the batch still runs, because one failed
+item never hides the others. A change that throws leaves the later saves
+running, because otherwise nothing the person does would be saved until the
+engine restarts. A loop that waits for the person's answer to a popup posts the
 `WM_QUIT` it takes again, so the thread's own loop ends too.
 
 Keep blocking storage and serialization off the tray message loop and libtorrent
@@ -400,8 +402,15 @@ Membership and explicit choices commit immediately through the same ordered
 writer. The writer flushes temporary metadata before atomic replacement with
 `MoveFileEx`; this does not claim payload power-loss durability. Periodic
 checkpoints cover libtorrent's dirty state and retained failed saves, so idle
-torrents do not require a disk flush every 30 seconds. Queue overload completes
-as a failed storage outcome rather than escaping the state owner's dispatch.
+torrents do not require a disk flush every 30 seconds. Overload of the writer's
+queue completes as a failed storage outcome rather than escaping the state
+owner's dispatch. `Locations` makes the worker of each drive or server, and that
+worker refuses no job, so a busy or silent drive
+never fails what the person asked for, a reload or a check. The torrents bound
+its queue, because each has at most one job of a kind there. The looks, the
+searches and the name choices, which start by themselves for many torrents at
+once, wait until that drive's queue has room, so what the person asks for on the
+drive never waits behind all of them.
 Payload disk errors retain their own reason; checkpoint failures do not replace
 the actual transfer status. Resume clears libtorrent's disk error and upload
 mode before applying the saved running intent.
@@ -579,9 +588,12 @@ every file can start, because the check discards the pieces that show which
 files held data. Recheck waits for a look and for the reload of what it found.
 An answer that ends a storage failure waits for one look, unless a reload is
 wanted before that look starts, because clearing the error lets the fork check
-every file of a seed whose write failed. A look that a reload, a move or other
-path work overtakes runs again after it. A move of files looks at its sources and saves the
-question before it places files. An add whose resume data claims pieces holds
+every file of a seed whose write failed. When the folder does not answer the
+look, the check and the answer keep waiting, the row shows that the download
+folder is unavailable, and the look runs again a minute later, because a check
+without its result would lose the question about the missing files. A look that a
+reload, a move or other path work overtakes runs again after it. A move of files
+looks at its sources and saves the question before it places files. An add whose resume data claims pieces holds
 the torrent, keeping those pieces, until libtorrent has judged them: once
 libtorrent has every one the hold ends; otherwise the engine looks, judged by
 the kept pieces, once a minute while the folder does not answer, and the reload adds the torrent again from them without the
@@ -596,9 +608,10 @@ followed. The person's answer, Redownload or Skip, carries for each torrent
 the question's number that the dialog showed, which rises at each change, so
 it acts only on the question the person saw: a count is no identity. The
 engine accepts it at once and applies it after a search: a file that is back
-is used, a follow answers the question itself, a torrent whose drive does not
-answer keeps its question, and the files still in it get the answer through
-the person's edit of the priorities. Redownload gives each the priority the
+is used, a follow answers the question itself, and the files still in it get the
+answer through the person's edit of the priorities. While the torrent's drive
+does not answer, the answer waits and the search runs again once a minute, so
+the person never has to answer twice. Redownload gives each the priority the
 person gave it and the unfinished name; Skip makes it an ordinary skipped
 file. Checking such a file in Files is Redownload for that file. The started
 torrents whose question waits for the person once a search settled it form one
@@ -631,8 +644,11 @@ until it is needed, and a person who trusts a file unblocks it in its
 Properties, as for any download. Marking is best effort. A volume, network
 share, or permission that refuses the stream is written to diagnostics and
 never fails the download, because the finished file matters more than the mark.
-Each mark runs on its drive's worker, so a share that stops answering holds up
+The marks run on their drive's worker, so a share that stops answering holds up
 only its own folders' work, not the checkpoints and names of torrents on other
-drives. libtorrent's own disk threads stay held until Windows gives up on such
-a share, because Windows cannot reliably cancel a synchronous read on another
-thread.
+drives. A torrent has one mark job at a time, for at most 64 files, and files
+that complete meanwhile wait for the next one, so many small files never hold up
+what the person asks for on the drive. Files whose job a reload cut off are
+marked through the new handle. libtorrent's own disk threads stay held until
+Windows gives up on such a share, because Windows cannot reliably cancel a
+synchronous read on another thread.

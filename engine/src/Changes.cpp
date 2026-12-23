@@ -14,6 +14,11 @@ Changes::Changes(Store& store, std::filesystem::path file, Log& log) :
 
 bool Changes::Queue(std::function<void()> change)
 {
+    if (IsIdle())
+    {
+        change();
+        return true;
+    }
     if (queue_.size() >= queueLimit)
     {
         return false;
@@ -29,7 +34,19 @@ void Changes::Next()
     {
         auto change = std::move(queue_.front());
         queue_.pop_front();
-        change();
+        Isolate(change);
+    }
+}
+
+void Changes::Isolate(std::function<void()> const& step)
+{
+    try
+    {
+        step();
+    }
+    catch (std::exception const& error)
+    {
+        log_.Write("commit", "", error.what());
     }
 }
 
@@ -44,7 +61,7 @@ void Changes::Write(std::function<Json()> encode, std::function<void(Outcome)> c
         {
             log_.Write("commit", "", ToString(*outcome.error));
         }
-        completion(std::move(outcome));
+        Isolate([&] { completion(std::move(outcome)); });
         committing_ = false;
         Next();
     });

@@ -93,31 +93,4 @@ void Engine::State::FileWork::Opened(std::function<bool(std::string const& folde
             job.Queue();
     });
 }
-
-std::optional<std::string> Engine::State::Reach(std::vector<std::string> const& folders,
-    std::function<void()> const& work)
-{
-    auto unanswered = [&folders]() -> std::optional<std::string>
-    {
-        for (auto const& folder : folders)
-        {
-            if (!Reachable(Wide(folder)))
-                return folder;
-        }
-        return std::nullopt;
-    };
-    if (auto folder = unanswered())
-        return folder;
-    try
-    {
-        work();
-    }
-    catch (...)
-    {
-        if (auto folder = unanswered())
-            return folder;
-        throw;
-    }
-    return unanswered();
-}
 }

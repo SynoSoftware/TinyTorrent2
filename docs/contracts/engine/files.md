@@ -736,6 +736,13 @@ time, so a drive that hangs holds only the lookups that need it. The engine
 looks each folder up again once a minute, so a link that now points elsewhere
 moves its work.
 
+`Locations` (`engine/inc/Engine/Locations.h`) owns the answers: where each
+folder really is, its drives and Recycle Bin, the workers of its root, and
+whether that root answers its probe. All engine code that keys a folder by its
+root asks it, so two parts of the engine never place one folder on different
+roots. It knows no torrents: the maintenance pass gives it the folders to look
+up and the roots to probe, and only the engine's own thread calls it.
+
 At startup, each torrent waits to be added to libtorrent until its folder's
 lookup answers, and is then added on the root where its folder really is, so
 a share that hangs holds only its own torrents. The window opens at once and
@@ -776,9 +783,11 @@ after a file finishes, after a check or a move, and at each start of a torrent
 that has no records. At most eight passes run at once on a drive, so passes
 that hang on one share hold up no other drive. One save writes at most eight
 records files, those saved longest ago first, so every torrent's file gets its
-turn. Both limits exist because every torrent can need both after a start, and
-a full queue would refuse the other work of the drive or the saves. The file is written at most every 30 seconds per torrent and at Exit, after the
-resume files; a lost write costs a check later, not data. A record stays
+turn. Both limits exist because every torrent can need both after a start: a
+pass is long, and what the person asks for on the drive would wait behind all of
+them, and a full queue would refuse the saves. The file is written at most every
+30 seconds per torrent and at Exit, after the resume files; a lost write costs a
+check later, not data. A record stays
 while its file is in the question, because it is then the only description of the file
 that left, and while the file's pieces stop counting only because a file that
 shares them is gone. It goes when a check fails a piece of the file and every
@@ -847,9 +856,10 @@ An accepted torrent whose name preparation fails retains the typed filesystem
 cause and uses storage recovery. Preparation fails when the folder's drive or
 share does not answer before or after it reads the files, because Windows then
 reports every file as missing and each would get the unfinished suffix.
-A listed torrent's preparation runs on its drive's worker, and an addition's
-on a worker of its own for that drive, so an absent share holds only the jobs
-of that share and an addition never waits behind another torrent's work.
+A listed torrent's preparation runs on its drive's worker once that worker has
+room, and an addition's on a worker of its own for that drive, so an absent
+share holds only the jobs of that share and an addition never waits behind
+another torrent's work.
 An addition chooses its names once, before libtorrent adds it, because
 choosing them after would wait for its file check, which runs behind the other
 torrents' disk work on that drive. A magnet chooses its names when its

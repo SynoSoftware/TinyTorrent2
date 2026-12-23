@@ -312,7 +312,7 @@ inline bool SameName(std::wstring_view first, std::wstring_view second)
 // one key.
 std::wstring NameKey(std::wstring_view name);
 // Whether two paths name one folder: the same text, or one folder on disk
-// however each is spelled. Engine::State::SameFolder compares only the text.
+// however each is spelled. SameFolder compares only the text.
 bool Equivalent(std::filesystem::path const& first, std::filesystem::path const& second);
 // The path Windows gives the open file or folder `handle`, after every link,
 // in the form `flags` asks for, such as VOLUME_NAME_DOS; nothing when Windows

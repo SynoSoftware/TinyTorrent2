@@ -468,8 +468,13 @@ public sealed partial class MainViewModel
         }
     }
 
-    private async Task<JsonElement> Detail(Torrent torrent) =>
-        await _client.Send("torrent", new { torrent_id = torrent.TorrentId }, Requester.Window);
+    // The engine's General view holds the torrent's folders and magnet link.
+    private Task<JsonElement> ReadGeneral(Torrent torrent) =>
+        _client.Send(
+            "torrent",
+            new { torrent_id = torrent.TorrentId, view = "general" },
+            Requester.Window
+        );
 
     private Task OpenTorrent(bool folder) =>
         _selected.Length == 1 ? OpenTorrent(_selected[0], folder) : Task.CompletedTask;
@@ -478,7 +483,7 @@ public sealed partial class MainViewModel
     {
         try
         {
-            var detail = await Detail(torrent);
+            var detail = await ReadGeneral(torrent);
             var destination = detail.GetProperty("save_path").GetString()!;
             var path = detail.GetProperty("folder").GetString()!;
             string? extension = null;
@@ -541,18 +546,13 @@ public sealed partial class MainViewModel
         return single;
     }
 
-    // The engine's General view holds the magnet link; a torrent row has none.
     private async Task CopyLink()
     {
         if (_selected.Length != 1)
             return;
         try
         {
-            var detail = await _client.Send(
-                "torrent",
-                new { torrent_id = _selected[0].TorrentId, view = "general" },
-                Requester.Window
-            );
+            var detail = await ReadGeneral(_selected[0]);
             await Copy(detail.GetProperty("magnet").GetString()!);
         }
         catch (Exception error)

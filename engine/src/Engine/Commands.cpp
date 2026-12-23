@@ -430,17 +430,13 @@ void Engine::State::Execute(Json const& request, std::string const& connectionId
     }
     case Command::Torrent:
     {
-        std::optional<TorrentView> view;
-        if (request.contains("view"))
+        auto view = Parse(views, request.at("view").get<std::string>());
+        if (!view)
         {
-            view = Parse(views, request.at("view").get<std::string>());
-            if (!view)
-            {
-                reply(Failure(ErrorCode::InvalidRequest));
-                return;
-            }
+            reply(Failure(ErrorCode::InvalidRequest));
+            return;
         }
-        Reader read{connectionId, request.at("torrent_id").get<std::string>(), view, reply};
+        Reader read{connectionId, request.at("torrent_id").get<std::string>(), *view, reply};
         if (request.contains("folders") || request.contains("files"))
         {
             auto files = request.value("files", std::vector<int>());
@@ -506,7 +502,7 @@ void Engine::State::Execute(Json const& request, std::string const& connectionId
             reply(Failure(ErrorCode::AliasConflict, torrent.conflict));
             return;
         }
-        if (auto page = torrent.DescribeFilePage(torrent.Metadata(), offset, paths))
+        if (auto page = DescribeFilePage(torrent, offset, paths))
         {
             reply(Success(std::move(*page)));
             break;
@@ -529,7 +525,7 @@ void Engine::State::Execute(Json const& request, std::string const& connectionId
                 return;
             }
             auto const& torrent = found->second;
-            reply(Success(*torrent.DescribeFilePage(torrent.Metadata(), offset, paths, *pieces)));
+            reply(Success(*DescribeFilePage(torrent, offset, paths, *pieces)));
         });
         break;
     }

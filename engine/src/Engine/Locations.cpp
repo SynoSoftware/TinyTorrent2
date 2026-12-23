@@ -1,20 +1,17 @@
-#include "Engine/State.h"
+#include "Engine/Locations.h"
+#include "Engine.h"
 #include "Owned.h"
+#include "Payload.h"
 #include <Windows.h>
 #include <winioctl.h>
 #include <libtorrent/aux_/path.hpp>
+#include <algorithm>
 #include <cstring>
 #include <cwchar>
 #include <iterator>
 #include <set>
 #include <variant>
-#include <vector>
 
-// Work in a folder belongs to the drive or server the folder really is on, not
-// to the letter in its path: C:\Media that links to \\nas\media belongs to the
-// server nas. Each folder the engine uses is looked up on workers and kept in
-// `locations`, and RootOf and NoticeRoot read it, so a share that hangs holds
-// up only its own work and its location notice names it.
 namespace tt
 {
 namespace
@@ -122,7 +119,11 @@ Entry Read(std::filesystem::path const& path)
 }
 }
 
-Engine::State::Location::Walk Engine::State::FollowLinks(Location::Walk walk)
+Locations::Locations(std::function<void()> wake) : wake_(std::move(wake))
+{
+}
+
+Locations::Location::Walk Locations::FollowLinks(Location::Walk walk)
 {
     auto root = lt::storage_root_key(Utf8(walk.path.wstring()));
     while (walk.links < linkLimit)
@@ -162,15 +163,15 @@ Engine::State::Location::Walk Engine::State::FollowLinks(Location::Walk walk)
     return walk;
 }
 
-std::string Engine::State::RealPath(std::string const& path) const
+std::string Locations::RealPath(std::string const& path) const
 {
-    if (locations.empty())
+    if (locations_.empty())
         return path;
     auto full = FullPath(Wide(path));
     for (auto folder = full;; folder = folder.parent_path())
     {
-        auto found = locations.find(folder);
-        if (found != locations.end() && found->second.real)
+        auto found = locations_.find(folder);
+        if (found != locations_.end() && found->second.real)
         {
             auto rest = full.wstring().substr(folder.wstring().size());
             rest.erase(0, rest.find_first_not_of(L'\\'));
@@ -182,110 +183,59 @@ std::string Engine::State::RealPath(std::string const& path) const
     }
 }
 
-std::string Engine::State::RootOf(std::string const& folder) const
+std::string Locations::RootOf(std::string const& folder) const
 {
     return lt::storage_root_key(RealPath(folder));
 }
 
-Torrent::StorageRoot Engine::State::StorageRootOf(std::string const& folder, std::string key) const
-{
-    return {std::move(key), NoticeRoot(folder).value_or(folder)};
-}
-
-std::string Engine::State::NoticeRootOf(Torrent const& torrent) const
-{
-    auto const& folder = torrent.facts.savePath;
-    return torrent.waiting ? NoticeRoot(folder).value_or(folder) : torrent.storageRoot.notice;
-}
-
-std::optional<std::string> Engine::State::NoticeRoot(std::string const& location) const
+std::string Locations::NoticeRoot(std::string const& location) const
 {
     auto folder = Wide(RealPath(location));
     auto path = Win32Path(folder).value_or(folder);
     path.make_preferred();
     auto root = ShareRoot(path);
-    if (root.empty())
-        return std::nullopt;
-    return Utf8(root.wstring());
+    return root.empty() ? location : Utf8(root.wstring());
 }
 
-std::string Engine::State::ProbeFolder(Torrent const& torrent) const
+std::string Locations::NoticeKey(std::string const& location) const
 {
-    auto root = NoticeRootOf(torrent);
-    return root.starts_with("\\\\") ? root : torrent.facts.savePath;
+    return RootKey(NoticeRoot(location));
 }
 
-std::string Engine::State::NoticeKey(std::string const& location) const
-{
-    return RootKey(Wide(NoticeRoot(location).value_or(location)));
-}
-
-bool Engine::State::Locate(std::string const& folder)
+bool Locations::Locate(std::string const& folder)
 {
     auto key = FullPath(Wide(folder));
-    auto [entry, added] = locations.try_emplace(key, Location{folder});
-    if (added)
-        LookUp(key);
-    return entry->second.real.has_value();
+    auto found = locations_.find(key);
+    if (found != locations_.end())
+        return found->second.real.has_value();
+    LookUp(locations_.emplace(std::move(key), Location{folder}).first->second);
+    return false;
 }
 
-void Engine::State::LocateFolders()
+void Locations::Refresh(Folders const& used)
 {
-    std::map<std::filesystem::path, std::string, FullPathLess> wanted;
-    auto want = [&wanted](std::string const& folder)
-    {
-        if (!folder.empty())
-            wanted.try_emplace(FullPath(Wide(folder)), folder);
-    };
-    EachWorking([&want](Torrent const& torrent)
-    {
-        want(torrent.facts.savePath);
-        want(torrent.facts.finalFolder);
-        if (torrent.facts.marker)
-            want(torrent.facts.marker->destination);
-        if (torrent.waitingMove)
-            want(torrent.waitingMove->destination);
-    });
-    for (auto const& [id, addition] : additions)
-    {
-        want(addition.facts.savePath);
-        want(addition.facts.finalFolder);
-    }
-    for (auto const& moving : moves)
-        want(moving.destination);
-    for (auto const& check : destinationChecks)
-        want(check.destination);
-    fileWork.Each([&want](FileWork::Job const& job)
-    {
-        for (auto const& use : job.uses)
-            want(use.folder);
-    });
-    // A new torrent usually saves in one of these, so its folder is known
-    // before it is added.
-    want(settings.AdditionFolder());
-    want(settings.incompleteFolder);
-    want(settings.watchDestination);
-    std::erase_if(locations, [&wanted](auto const& entry)
-        { return !entry.second.walk && !wanted.contains(entry.first); });
+    std::erase_if(locations_, [&used](auto const& entry)
+        { return !entry.second.walk && !used.contains(entry.first); });
     auto now = std::chrono::steady_clock::now();
-    for (auto const& [key, folder] : wanted)
+    for (auto const& [key, folder] : used)
     {
-        auto [entry, added] = locations.try_emplace(key, Location{folder});
-        if (added || (!entry->second.walk && now - entry->second.at >= lookupInterval))
-            LookUp(key);
+        auto found = locations_.find(key);
+        if (found == locations_.end())
+            LookUp(locations_.emplace(key, Location{folder}).first->second);
+        else if (!found->second.walk && now - found->second.at >= lookupInterval)
+            LookUp(found->second);
     }
     ContinueLookups();
 }
 
-void Engine::State::LookUp(std::filesystem::path const& key)
+void Locations::LookUp(Location& location)
 {
-    auto& location = locations.at(key);
     location.at = std::chrono::steady_clock::now();
     auto folder = Wide(location.folder);
     location.walk = Location::Walk{FullPath(Win32Path(folder).value_or(folder))};
 }
 
-void Engine::State::ContinueLookups()
+void Locations::ContinueLookups()
 {
     using Batch = std::vector<std::pair<std::filesystem::path, Location::Walk>>;
     // A batch's walks and the Recycle Bin of the batch's root.
@@ -296,13 +246,13 @@ void Engine::State::ContinueLookups()
     };
     auto rootOf = [](Location::Walk const& walk) { return lt::storage_root_key(Utf8(walk.path.wstring())); };
     std::set<std::string> busy;
-    for (auto const& [key, location] : locations)
+    for (auto const& [key, location] : locations_)
     {
         if (location.walk && location.walk->sent)
             busy.insert(rootOf(*location.walk));
     }
     std::map<std::string, Batch> batches;
-    for (auto& [key, location] : locations)
+    for (auto& [key, location] : locations_)
     {
         if (!location.walk || location.walk->sent)
             continue;
@@ -336,15 +286,15 @@ void Engine::State::ContinueLookups()
         }, [this, root, rootOf, batch](std::expected<Looked, StorageOutcome> looked)
         {
             if (looked)
-                recycleBins[root] = looked->recycleBin;
+                recycleBins_[root] = looked->recycleBin;
             for (std::size_t index = 0; index < batch.size(); ++index)
             {
-                auto entry = locations.find(batch[index].first);
-                if (entry == locations.end() || !entry->second.walk)
+                auto entry = locations_.find(batch[index].first);
+                if (entry == locations_.end() || !entry->second.walk)
                     continue;
                 auto& location = entry->second;
-                // A batch that the worker did not run is sent again by the
-                // next maintenance pass.
+                // A batch that failed is sent again by the next maintenance
+                // pass.
                 if (!looked)
                 {
                     location.walk->sent = false;
@@ -366,36 +316,184 @@ void Engine::State::ContinueLookups()
     }
 }
 
-void Engine::State::Rekey()
+Store& Locations::Worker(WorkerKind kind, std::string const& root)
+{
+    auto& worker = workers_[{kind, root}];
+    if (!worker)
+        worker = std::make_unique<Store>(wake_, StoreQueue::Unlimited);
+    return *worker;
+}
+
+Store& Locations::VolumeWorker(std::string const& folder)
+{
+    return Worker(WorkerKind::Volume, RootOf(folder));
+}
+
+Store& Locations::AdditionWorker(std::string const& folder)
+{
+    return Worker(WorkerKind::Addition, RootOf(folder));
+}
+
+std::optional<Drives> Locations::FindDrives(std::vector<std::string> const& folders)
+{
+    Drives found;
+    bool known = true;
+    for (auto const& folder : folders)
+    {
+        // The drives are those of where the folder really is, so their
+        // lookup waits for that.
+        if (!Locate(folder))
+        {
+            known = false;
+            continue;
+        }
+        auto real = RealPath(folder);
+        auto [entry, added] = drives_.try_emplace(real);
+        if (added)
+        {
+            // Each root has its own worker, so a lookup that hangs on a share
+            // that does not answer delays only the folders of that share.
+            VolumeWorker(folder).Run([real] { return Drives::Of(Wide(real)); },
+                [this, real](std::expected<Drives, StorageOutcome> result)
+            {
+                // A failed lookup runs again when a job next asks.
+                if (result)
+                    drives_[real] = std::move(*result);
+                else
+                    drives_.erase(real);
+            });
+        }
+        if (!entry->second)
+        {
+            known = false;
+            continue;
+        }
+        found.names.insert(entry->second->names.begin(), entry->second->names.end());
+    }
+    if (!known)
+        return std::nullopt;
+    return found;
+}
+
+Drives const* Locations::KnownDrives(std::string const& folder) const
+{
+    auto found = drives_.find(RealPath(folder));
+    return found != drives_.end() && found->second ? &*found->second : nullptr;
+}
+
+void Locations::ForgetDrives(std::string const& folder)
+{
+    // An entry without its drives is a lookup that still runs.
+    if (auto found = drives_.find(RealPath(folder)); found != drives_.end() && found->second)
+        drives_.erase(found);
+}
+
+std::optional<RecycleBin> const* Locations::RecycleBinOf(std::string const& folder) const
+{
+    auto found = recycleBins_.find(RootOf(folder));
+    return found != recycleBins_.end() ? &found->second : nullptr;
+}
+
+void Locations::Probe(Roots const& wanted, std::function<void(std::string const& root)> const& opened)
 {
     auto now = std::chrono::steady_clock::now();
-    for (auto& [id, torrent] : torrents)
+    // A root whose probe has not returned stays, so its notice remains after
+    // its torrents are held. A root probed within the last minute stays too,
+    // so work that waits for it again soon after waits for the next probe.
+    std::erase_if(probes_, [&wanted, now](auto const& entry)
     {
-        // A move gives libtorrent the root of its destination itself, and the
-        // folder changes only when the move ends.
-        if (torrent.waiting || torrent.PathWork() == PathWork::Move)
+        auto const& probe = entry.second;
+        return !probe.pending && !wanted.contains(entry.first) && (!probe.at || now - *probe.at >= probeInterval);
+    });
+    for (auto const& [key, since] : wanted)
+    {
+        auto& probe = probes_[key];
+        if (!probe.worker)
+            probe.worker = std::make_unique<Store>(wake_);
+        if (probe.pending || (probe.at && now - *probe.at < probeInterval && *probe.at >= since))
             continue;
-        Isolate(id, [this, &torrent, now]
+        probe.pending = true;
+        probe.at = now;
+        probe.worker->Run([root = Wide(key)]
         {
-            auto& given = torrent.storageRoot;
-            auto root = StorageRootOf(torrent.facts.savePath, RootOf(torrent.facts.savePath));
-            if (root.key == given.key)
-            {
-                given = std::move(root);
-                return;
-            }
-            if (!given.left)
-            {
-                given.left = now;
-                return;
-            }
-            auto probe = rootProbes.find(RootKey(Wide(given.notice)));
-            if (probe == rootProbes.end() || probe->second.pending || !probe->second.at ||
-                *probe->second.at < *given.left)
-                return;
-            given = std::move(root);
-            torrent.handle.set_root_key(given.key);
+            // The root answers once Windows returns, whatever it returns. It
+            // is there when it opens.
+            auto handle = CreateFileW(root.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+            if (handle == INVALID_HANDLE_VALUE)
+                return false;
+            CloseHandle(handle);
+            return true;
+        }, [this, key, opened](std::expected<bool, StorageOutcome> opens)
+        {
+            if (auto found = probes_.find(key); found != probes_.end())
+                found->second.pending = false;
+            if (opens && *opens)
+                opened(key);
         });
     }
+}
+
+bool Locations::RootProbe::Hangs(std::chrono::steady_clock::time_point now) const
+{
+    return pending && at && now - *at >= noticeDelay;
+}
+
+Locations::RootProbe const* Locations::ProbeOf(std::string const& key) const
+{
+    auto found = probes_.find(key);
+    return found != probes_.end() ? &found->second : nullptr;
+}
+
+bool Locations::ProbePending(std::string const& location) const
+{
+    auto probe = ProbeOf(NoticeKey(location));
+    return probe && probe->pending;
+}
+
+bool Locations::RootHangs(std::string const& location, std::chrono::steady_clock::time_point now) const
+{
+    auto probe = ProbeOf(NoticeKey(location));
+    return probe && probe->Hangs(now);
+}
+
+std::map<std::string, std::chrono::steady_clock::time_point> Locations::Hung(
+    std::chrono::steady_clock::time_point now) const
+{
+    std::map<std::string, std::chrono::steady_clock::time_point> hung;
+    for (auto const& [key, probe] : probes_)
+    {
+        if (probe.Hangs(now))
+            hung.emplace(key, *probe.at);
+    }
+    return hung;
+}
+
+bool Locations::Answered(std::string const& root, std::chrono::steady_clock::time_point since) const
+{
+    auto probe = ProbeOf(RootKey(root));
+    return probe && !probe->pending && probe->at && *probe->at >= since;
+}
+
+void Locations::Drain(std::function<void(std::exception const&)> const& failed)
+{
+    for (auto const& [root, worker] : workers_)
+        worker->Drain(failed);
+    for (auto const& [root, probe] : probes_)
+        probe.worker->Drain(failed);
+}
+
+bool Locations::IsIdle() const
+{
+    return std::all_of(workers_.begin(), workers_.end(), [](auto const& entry) { return entry.second->IsIdle(); }) &&
+        std::all_of(probes_.begin(), probes_.end(), [](auto const& entry) { return entry.second.worker->IsIdle(); });
+}
+
+void Locations::Abandon()
+{
+    for (auto const& [root, worker] : workers_)
+        worker->Abandon();
+    for (auto const& [root, probe] : probes_)
+        probe.worker->Abandon();
 }
 }

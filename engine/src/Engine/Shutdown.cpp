@@ -40,7 +40,7 @@ void Engine::State::Shutdown(std::function<void(ShutdownEnd end)> report)
         // and with it it is saved below, as one that moves is.
         if (addition.phase == AdditionPhase::Locating && !addition.handle.is_valid())
         {
-            addition.params.root_key = RootOf(addition.facts.savePath);
+            addition.params.root_key = locations.RootOf(addition.facts.savePath);
             addition.phase = AdditionPhase::Adding;
         }
         if (addition.phase == AdditionPhase::Adding)
@@ -321,10 +321,7 @@ void Engine::State::ContinueShutdown()
         // teardown also waits for a stalled check's reads. The file work
         // stops between files, so Exit gives it a moment, and otherwise ends
         // without the teardown: the saved tasks and markers hold that work.
-        bool runs = working() || !sources.IsIdle() ||
-            std::any_of(volumes.begin(), volumes.end(), [](auto const& entry) { return !entry.second->IsIdle(); }) ||
-            std::any_of(rootProbes.begin(), rootProbes.end(),
-                [](auto const& entry) { return !entry.second.worker->IsIdle(); });
+        bool runs = working() || !sources.IsIdle() || !trees.IsIdle() || !locations.IsIdle();
         if (runs && waited < endingTimeout)
         {
             return;

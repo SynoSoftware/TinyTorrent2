@@ -665,7 +665,9 @@ drift apart.
 | An automatic pass over the Library entries on screen | `Library.Pass` |
 | Rules inside the table | TableView: `Body/Row`, `ItemIdentity` |
 | Tokens, styles and shared controls | `App.xaml` and `Controls` |
-| Engine paths, text, errors and Windows resources | `engine/inc/Engine.h`, `Owned.h`, `Drives` |
+| Engine text, errors and Windows resources | `engine/inc/Engine.h`, `Owned.h` |
+| Engine path rules and whether a folder answers | `engine/inc/Paths.h` |
+| Where a folder really is, its drives, its root's workers and probe | `Locations`, with `Drives` |
 | Engine command, save and storage shells | `Commands.cpp`, `Changes`, `Files.cpp`, `Storage.cpp`, `Policy.cpp` |
 | Handler registration | One table in `Registration.cpp` |
 | Engine windows | `Acrylic`, `Popup`, `Toasts`, as the [engine instructions](../../engine/AGENTS.md) say |

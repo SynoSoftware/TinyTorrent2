@@ -1,5 +1,6 @@
 #include "Record.h"
 #include "Owned.h"
+#include "Payload.h"
 #include <Windows.h>
 #include <algorithm>
 #include <cstring>
@@ -23,8 +24,9 @@ struct Seen
 // program writes or holds open still answers.
 HANDLE Open(std::filesystem::path const& path)
 {
-    return CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    return CreateFileW(Payload::Extended(path).c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
+        nullptr);
 }
 
 std::optional<Seen> See(HANDLE file)
@@ -92,28 +94,6 @@ bool InRecycleBin(std::filesystem::path const& path)
         return CompareStringOrdinal(part.c_str(), -1, L"$Recycle.Bin", -1, TRUE) == CSTR_EQUAL;
     });
 }
-
-// The path Windows gives an open file, without the `\\?\` prefix.
-std::optional<std::filesystem::path> FinalPath(HANDLE file)
-{
-    std::wstring path(MAX_PATH, L'\0');
-    auto length = GetFinalPathNameByHandleW(file, path.data(), static_cast<DWORD>(path.size()),
-        FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-    if (length >= path.size())
-    {
-        path.resize(length);
-        length = GetFinalPathNameByHandleW(file, path.data(), static_cast<DWORD>(path.size()),
-            FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-    }
-    if (length == 0 || length >= path.size())
-        return std::nullopt;
-    path.resize(length);
-    if (path.starts_with(LR"(\\?\UNC\)"))
-        return LR"(\\)" + path.substr(8);
-    if (path.starts_with(LR"(\\?\)"))
-        return path.substr(4);
-    return path;
-}
 }
 
 std::optional<Record> Record::Take(std::filesystem::path const& path)
@@ -175,10 +155,10 @@ std::optional<std::filesystem::path> Record::Locate(std::filesystem::path const&
     if (file == INVALID_HANDLE_VALUE)
         return std::nullopt;
     OwnedHandle found(file);
-    auto path = FinalPath(file);
+    auto path = FinalPath(file, VOLUME_NAME_DOS);
     if (!path || InRecycleBin(*path))
         return std::nullopt;
-    return path;
+    return Win32Path(path->native()).value_or(*path);
 }
 
 Json ToJson(SavedRecords const& saved)

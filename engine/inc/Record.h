@@ -13,7 +13,8 @@ namespace tt
 // What the engine remembers of a finished file of a torrent, so it knows the
 // file again without reading it: its identity on its volume and its last
 // write. A program that changes a file in place keeps its ID, so the time
-// shows the change.
+// shows the change. Every path it takes is full and normalized, as
+// Payload::Extended needs it.
 struct Record
 {
     // The volume's serial number, as Windows gives it with the file ID; 0 when

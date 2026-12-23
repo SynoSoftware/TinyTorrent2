@@ -67,7 +67,7 @@ void Engine::State::StopStalledJobs()
     {
         auto touched = job.Touched();
         return std::any_of(touched.begin(), touched.end(),
-            [this](auto const& folder) { return ProbePending(folder); });
+            [this](auto const& folder) { return locations.ProbePending(folder); });
     };
     // Only a placement is timed, not the wait for libtorrent to release the
     // files. A move's copy that stalls is cancelled, and the move fails as
@@ -202,7 +202,7 @@ void Engine::State::AssignDrives()
         {
             if (!torrent.checkTurn || !torrent.checkTurn->running)
                 continue;
-            auto used = FindDrives({torrent.facts.savePath});
+            auto used = locations.FindDrives({torrent.facts.savePath});
             if (stalled.contains(torrent.storageRoot.key) ||
                 (used && std::any_of(used->names.begin(), used->names.end(), [&claims](auto const& name)
                 {
@@ -228,9 +228,13 @@ void Engine::State::AssignDrives()
     {
         auto const& job = jobs[index];
         auto const& outcome = outcomes[index];
-        // Its drives are kept from the later jobs of this pass.
         if (job.giveBack)
+        {
+            if (!outcome.error)
+                StartReturn(std::find_if(returning.begin(), returning.end(),
+                    [&job](Returning const& running) { return running.job.get() == job.giveBack; }));
             continue;
+        }
         if (job.destination)
         {
             if (!outcome.error)
@@ -284,8 +288,8 @@ Engine::State::Claims Engine::State::DrivesInUse()
         auto touched = job.Touched();
         std::vector<std::string> hung;
         std::copy_if(touched.begin(), touched.end(), std::back_inserter(hung),
-            [this, now](auto const& folder) { return RootHangs(folder, now); });
-        if (auto used = FindDrives(hung.empty() ? job.Folders() : hung))
+            [this, now](auto const& folder) { return locations.RootHangs(folder, now); });
+        if (auto used = locations.FindDrives(hung.empty() ? job.Folders() : hung))
             Reserve(claims, *used, {job.uses.front().torrentId});
     });
     // Pause all stops every check, so their drives are free while it lasts,
@@ -310,7 +314,7 @@ Engine::State::Claims Engine::State::DrivesInUse()
             bool uses = running ? runs : !runs && reads;
             if (!uses)
                 continue;
-            if (auto used = FindDrives({torrent.facts.savePath}))
+            if (auto used = locations.FindDrives({torrent.facts.savePath}))
             {
                 AddRoots(*used, {id});
                 Reserve(claims, *used, {id, true});
@@ -328,7 +332,7 @@ std::vector<Outcome> Engine::State::ShareDrives(std::vector<Job> const& jobs, Cl
     {
         bool check = !job.destination && !job.giveBack;
         auto folders = job.giveBack ? job.giveBack->Folders() : Folders(job.ids, job.destination, job.mode);
-        auto needed = FindDrives(folders);
+        auto needed = locations.FindDrives(folders);
         // A check does not start behind a stalled check's reads on its drive
         // letter or server.
         bool behindStalled = check && std::any_of(job.ids.begin(), job.ids.end(),
@@ -346,70 +350,6 @@ std::vector<Outcome> Engine::State::ShareDrives(std::vector<Job> const& jobs, Cl
         outcomes.push_back(std::move(ready));
     }
     return outcomes;
-}
-
-std::optional<Drives> Engine::State::FindDrives(std::vector<std::string> const& folders)
-{
-    Drives found;
-    bool known = true;
-    for (auto const& folder : folders)
-    {
-        // The drives are those of where the folder really is, so their
-        // lookup waits for that.
-        if (!Locate(folder))
-        {
-            known = false;
-            continue;
-        }
-        auto real = RealPath(folder);
-        auto [entry, added] = drives.try_emplace(real);
-        if (added)
-        {
-            // Each root has its own worker, so a lookup that hangs on a share
-            // that does not answer delays only the folders of that share.
-            VolumeWorker(folder).Run([real] { return Drives::Of(Wide(real)); },
-                [this, real](std::expected<Drives, StorageOutcome> result)
-            {
-                // A refused lookup runs again when a job next asks.
-                if (result)
-                    drives[real] = std::move(*result);
-                else
-                    drives.erase(real);
-            });
-        }
-        if (!entry->second)
-        {
-            known = false;
-            continue;
-        }
-        found.names.insert(entry->second->names.begin(), entry->second->names.end());
-    }
-    if (!known)
-        return std::nullopt;
-    return found;
-}
-
-std::string Engine::State::RootKey(std::filesystem::path const& root)
-{
-    return Utf8(NameKey(root.native()));
-}
-
-Store& Engine::State::Worker(WorkerKind kind, std::string const& root)
-{
-    auto& worker = volumes[{kind, root}];
-    if (!worker)
-        worker = std::make_unique<Store>(wake);
-    return *worker;
-}
-
-Store& Engine::State::VolumeWorker(std::string const& folder)
-{
-    return Worker(WorkerKind::Volume, RootOf(folder));
-}
-
-Store& Engine::State::AdditionWorker(std::string const& folder)
-{
-    return Worker(WorkerKind::Addition, RootOf(folder));
 }
 
 std::vector<std::string> Engine::State::Folders(std::vector<std::string> const& ids,
@@ -485,21 +425,6 @@ std::vector<Engine::State::Job> Engine::State::WaitingMoves() const
     return jobs;
 }
 
-bool Engine::State::GetsDrives(FileWork::Job const& job)
-{
-    // The give-back gets its drives only when no job with an earlier turn
-    // takes them, by the rule that shares them among all waiting jobs.
-    auto jobs = WaitingJobs();
-    auto claims = DrivesInUse();
-    auto outcomes = ShareDrives(jobs, claims);
-    for (std::size_t index = 0; index < jobs.size(); ++index)
-    {
-        if (jobs[index].giveBack == &job)
-            return !outcomes[index].error;
-    }
-    return false;
-}
-
 bool Engine::State::DrivesFree(std::vector<std::string> const& ids, std::string const& destination, bool waited, MoveMode mode)
 {
     // A new move comes after the jobs that wait, as it would at the next
@@ -521,7 +446,7 @@ DriveWait Engine::State::WaitOf(Torrent const& torrent, Status status, Claims co
     if (torrent.unfinished == (status == Status::WaitingCheck ? TaskKind::Check : TaskKind::Move))
         return DriveWait{.answer = true};
     auto rootName = [this](std::string const& folder)
-        { return Utf8(std::filesystem::path(Wide(RealPath(folder))).root_name().wstring()); };
+        { return Utf8(std::filesystem::path(Wide(locations.RealPath(folder))).root_name().wstring()); };
     std::vector<std::string> ids{torrent.torrentId};
     std::optional<std::string> destination;
     auto mode = MoveMode::Files;
@@ -549,10 +474,10 @@ DriveWait Engine::State::WaitOf(Torrent const& torrent, Status status, Claims co
     for (auto const& folder : Folders(ids, destination, mode))
     {
         // The job waits until the lookup of its folder's drives returns.
-        auto known = drives.find(RealPath(folder));
-        if (known == drives.end() || !known->second)
+        auto known = locations.KnownDrives(folder);
+        if (!known)
             return {rootName(folder), {}};
-        auto needed = *known->second;
+        auto needed = *known;
         if (status == Status::WaitingCheck)
             AddRoots(needed, ids);
         if (auto claim = Blocked(needed, inUse, ids))

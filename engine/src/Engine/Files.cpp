@@ -21,6 +21,9 @@ constexpr char unfinishedSuffix[] = ".!tt";
 // How long a failed rename, or a failed read of the names before one, waits
 // before it runs again.
 constexpr auto renameRetry = std::chrono::seconds(30);
+// The most files that one job marks, because each mark waits for its flush,
+// and what the person asks for on the drive waits behind the job.
+constexpr std::size_t markLimit = 64;
 
 // Marks a downloaded file as coming from the internet, as browsers do, so
 // Windows warns before it runs. The mark reaches the disk before this
@@ -185,87 +188,22 @@ void Engine::State::SyncCall(lt::session& session, std::function<void()> work)
     ready.get();
 }
 
-std::filesystem::path Engine::State::FullPath(std::filesystem::path const& path)
-{
-    auto full = std::filesystem::absolute(path).lexically_normal();
-    // A folder typed with a trailing separator names the same folder, and
-    // comparisons and folder pruning must find it equal. A root keeps its
-    // separator.
-    return full.has_filename() || !full.has_relative_path() ? full : full.parent_path();
-}
-
-bool Engine::State::PathBefore(std::filesystem::path const& left, std::filesystem::path const& right)
-{
-    return CompareNames(left.native(), right.native()) < 0;
-}
-
-bool Engine::State::SamePath(std::filesystem::path const& left, std::filesystem::path const& right)
-{
-    return SameName(left.native(), right.native());
-}
-
-void Engine::State::SortUnique(std::vector<std::filesystem::path>& paths)
-{
-    std::sort(paths.begin(), paths.end(), PathBefore);
-    paths.erase(std::unique(paths.begin(), paths.end(), SamePath), paths.end());
-}
-
-bool Engine::State::Present(std::filesystem::path const& path)
-{
-    return std::filesystem::symlink_status(path).type() != std::filesystem::file_type::not_found;
-}
-
-bool Engine::State::PathLess::operator()(std::string const& left, std::string const& right) const
-{
-    return PathBefore(FullPath(Wide(left)), FullPath(Wide(right)));
-}
-
-bool Engine::State::FullPathLess::operator()(std::filesystem::path const& left,
-    std::filesystem::path const& right) const
-{
-    return PathBefore(left, right);
-}
-
-// Compares two UTF-8 folders, such as save paths, as full paths.
-bool Engine::State::SameFolder(std::string const& left, std::string const& right)
-{
-    return SamePath(FullPath(Wide(left)), FullPath(Wide(right)));
-}
-
-bool Engine::State::FoldersOverlap(std::string const& left, std::string const& right)
-{
-    auto inside = [](std::filesystem::path folder, std::filesystem::path const& outer)
-    {
-        while (true)
-        {
-            if (SamePath(folder, outer))
-                return true;
-            if (!folder.has_relative_path())
-                return false;
-            folder = folder.parent_path();
-        }
-    };
-    auto first = FullPath(Wide(left));
-    auto second = FullPath(Wide(right));
-    return inside(first, second) || inside(second, first);
-}
-
 bool Engine::State::FilesBusy(std::string const& root) const
 {
-    return RenamesOn(root) || fileWork.Holds([this, &root](auto const& folder) { return RootOf(folder) == root; },
-        false);
+    return RenamesOn(root) ||
+        fileWork.Holds([this, &root](auto const& folder) { return locations.RootOf(folder) == root; }, false);
 }
 
 bool Engine::State::DeletingOrRenaming(std::string const& root) const
 {
-    return RenamesOn(root) || fileWork.Holds([this, &root](auto const& folder) { return RootOf(folder) == root; },
-        true);
+    return RenamesOn(root) ||
+        fileWork.Holds([this, &root](auto const& folder) { return locations.RootOf(folder) == root; }, true);
 }
 
 bool Engine::State::RenamesOn(std::string const& root) const
 {
     return renames.contains(root) || std::any_of(renames.begin(), renames.end(),
-        [this, &root](auto const& entry) { return RootOf(Utf8(entry.second.source.wstring())) == root; });
+        [this, &root](auto const& entry) { return locations.RootOf(Utf8(entry.second.source.wstring())) == root; });
 }
 
 bool Engine::State::Adding(std::string const& root) const
@@ -274,7 +212,8 @@ bool Engine::State::Adding(std::string const& root) const
     // path's root may not be where it saves.
     return std::any_of(additions.begin(), additions.end(), [this, &root](auto const& entry)
     {
-        return entry.second.phase != AdditionPhase::Locating && RootOf(entry.second.facts.savePath) == root;
+        return entry.second.phase != AdditionPhase::Locating &&
+            locations.RootOf(entry.second.facts.savePath) == root;
     });
 }
 
@@ -286,20 +225,13 @@ void Engine::State::ContinueNames()
     // torrent's.
     if (IsShuttingDown() || !changes.IsIdle())
         return;
-    // The limit counts the jobs on the drives' workers; a magnet whose metadata
-    // arrived chooses its names on its addition worker.
-    constexpr std::ptrdiff_t limit = 8;
-    auto pending = std::count_if(torrents.begin(), torrents.end(), [](auto const& entry)
-    {
-        return entry.second.namePhase == NamePhase::Preparing && !entry.second.metadataArrived;
-    });
     auto now = std::chrono::steady_clock::now();
     for (auto& [id, torrent] : torrents)
     {
         // A deletion or rename can change the files among which the names
         // are chosen, so it holds the names on its own root.
         if (torrent.WorkWaits() || torrent.namePhase != NamePhase::Pending || now < torrent.renameAt ||
-            DeletingOrRenaming(RootOf(torrent.facts.savePath)))
+            DeletingOrRenaming(locations.RootOf(torrent.facts.savePath)))
             continue;
         auto metadata = torrent.handle.torrent_file();
         if (!metadata)
@@ -309,7 +241,9 @@ void Engine::State::ContinueNames()
             torrent.filesPending = true;
             continue;
         }
-        if (!torrent.metadataArrived && pending >= limit)
+        // A magnet whose metadata arrived chooses its names on its addition
+        // worker.
+        if (!torrent.metadataArrived && !locations.VolumeWorker(torrent.facts.savePath).HasRoom())
             continue;
         torrent.namePhase = NamePhase::Preparing;
         torrent.needsRecheck |= torrent.facts.verifyFiles;
@@ -323,7 +257,7 @@ void Engine::State::ContinueNames()
             // Its files hold no data, so they need no look, and no release,
             // which would wait for its file check behind the drive's other
             // disk work.
-            AdditionWorker(torrent.facts.savePath).Run([params = std::move(params),
+            locations.AdditionWorker(torrent.facts.savePath).Run([params = std::move(params),
                 appendsSuffix = torrent.facts.appendsSuffix, layout = torrent.facts.layout]() mutable
             {
                 PrepareNames(params, appendsSuffix, layout);
@@ -335,13 +269,12 @@ void Engine::State::ContinueNames()
             });
             continue;
         }
-        ++pending;
         // On its drive's worker, so a share that does not answer holds up only
         // its own torrents' names.
         // Name preparation reads each file, so it is the look of the add
         // that ends in it, judged by the pieces the engine keeps or, once
         // libtorrent accepted the add, by the handle's.
-        VolumeWorker(torrent.facts.savePath).Run([this, params = std::move(params), handle = torrent.handle,
+        locations.VolumeWorker(torrent.facts.savePath).Run([this, params = std::move(params), handle = torrent.handle,
             kept = torrent.kept, appendsSuffix = torrent.facts.appendsSuffix, layout = torrent.facts.layout,
             asked = torrent.facts.Asked()]() mutable
         {
@@ -448,12 +381,12 @@ void Engine::State::PrepareNames(lt::add_torrent_params& params, bool appendsSuf
     // missing, which would give each the unfinished suffix, so preparation
     // fails unless the folder answers before and after it reads them.
     CheckReachable(root);
+    auto present = [&root](std::string const& name) { return Present(FullPath(root / Wide(name))); };
     VisitContent(files, layout, [&](lt::file_index_t index, std::string const& name)
     {
-        auto path = root / Wide(name);
         if (auto renamed = params.renamed_files.find(index); renamed != params.renamed_files.end())
         {
-            if (IsUnfinished(renamed->second, name) && !Present(root / Wide(renamed->second)) && Present(path))
+            if (IsUnfinished(renamed->second, name) && !present(renamed->second) && present(name))
             {
                 if (SamePath(FullPath(Wide(name)), FullPath(Wide(files.file_path(index)))))
                     params.renamed_files.erase(renamed);
@@ -466,7 +399,7 @@ void Engine::State::PrepareNames(lt::add_torrent_params& params, bool appendsSuf
         // knows it by, and a name change would start a check of every file.
         if (std::binary_search(kept.begin(), kept.end(), index))
             return;
-        if (appendsSuffix && !Present(path))
+        if (appendsSuffix && !present(name))
         {
             params.renamed_files[index] = name + unfinishedSuffix;
         }
@@ -572,7 +505,7 @@ void Engine::State::QueryFiles()
         if (count == 64 || !torrent.filesPending || torrent.waiting ||
             (torrent.FilesBusy() && !recovers) || now < torrent.renameAt || !torrent.handle.torrent_file())
             return;
-        auto root = RootOf(torrent.facts.savePath);
+        auto root = locations.RootOf(torrent.facts.savePath);
         if (queryingFiles.contains(root))
             return;
         auto& group = groups[root];
@@ -585,7 +518,8 @@ void Engine::State::QueryFiles()
     for (auto& [root, group] : groups)
     {
         queryingFiles.insert(root);
-        VolumeWorker(group.folder).Run([this, observations = group.observations, recovering = group.recovering]
+        locations.VolumeWorker(group.folder).Run(
+            [this, observations = group.observations, recovering = group.recovering]
         {
             ReleaseFiles(recovering);
             SyncCall(*session, [observations]
@@ -662,7 +596,7 @@ void Engine::State::FinishFiles(Torrent& torrent, std::optional<lt::file_index_t
     // Other file work and additions hold the renames only on their own roots,
     // and only the torrents whose files can lie under this folder need their
     // names, which say whether one of their files takes the final name.
-    auto root = RootOf(torrent.facts.savePath);
+    auto root = locations.RootOf(torrent.facts.savePath);
     if (IsShuttingDown() || torrent.waiting || torrent.control.Holds() || !torrents.contains(torrent.torrentId) ||
         torrent.PathWork() || torrent.filesPending ||
         torrent.namePhase != NamePhase::Ready ||
@@ -821,7 +755,7 @@ void Engine::State::ContinueRename(std::string const& root)
     if (rename.phase == RenamePhase::Recovering)
     {
         rename.phase = RenamePhase::Observing;
-        VolumeWorker(torrent.facts.savePath).Run([this, handle = torrent.handle]
+        locations.VolumeWorker(torrent.facts.savePath).Run([this, handle = torrent.handle]
         {
             ReleaseFiles({handle});
             return FileNames{handle.torrent_file(), handle.get_renamed_files()};
@@ -888,7 +822,7 @@ void Engine::State::ContinueRename(std::string const& root)
         };
         // On its drive's worker, so a share that stops answering holds up only
         // its own folders' work, not every torrent's checkpoints and names.
-        VolumeWorker(Utf8(rename.source.parent_path().wstring())).Run(
+        locations.VolumeWorker(Utf8(rename.source.parent_path().wstring())).Run(
             [this, handles, files, source = rename.source, target = rename.target]
         {
             ReleaseFiles(handles);
@@ -1033,62 +967,84 @@ void Engine::State::On(lt::file_completed_alert const& alert)
         FinishFiles(*torrent);
         return;
     }
-    Mark(*torrent, alert.index);
-}
-
-void Engine::State::Mark(Torrent& torrent, lt::file_index_t index)
-{
-    // From Exit on, a finished file waits for the next start, and Exit's
-    // second save records it.
-    if (IsShuttingDown())
-    {
-        waitingMarks[torrent.torrentId].insert(index);
-        return;
-    }
-    torrent.marking.insert(index);
-    VolumeWorker(torrent.facts.savePath).Run([handle = torrent.handle, index, stop = exitStop.get_token()]
-    {
-        // Exit stops the mark before it writes, as other file work stops
-        // before its next file.
-        if (stop.stop_requested())
-            return false;
-        auto status = handle.status(lt::torrent_handle::query_save_path |
-            lt::torrent_handle::query_torrent_file | lt::torrent_handle::query_renamed_files);
-        auto metadata = status.torrent_file.lock();
-        if (!metadata)
-            return true;
-        auto path = FullPath(Wide(status.renamed_files.file_path(metadata->layout(), index, status.save_path)));
-        if (auto error = WriteMark(path); error != ERROR_SUCCESS)
-            throw std::runtime_error(std::to_string(error));
-        return true;
-    }, [this, id = torrent.torrentId, index](std::expected<bool, StorageOutcome> written)
-    {
-        if (!written)
-            log.Write("mark_of_the_web", id, written.error().detail);
-        if (auto found = FindWorking(id))
-        {
-            found->marking.erase(index);
-            if (written && !*written)
-                waitingMarks[id].insert(index);
-            FinishFiles(*found);
-        }
-    });
+    waitingMarks[torrent->torrentId].insert(alert.index);
+    MarkWaiting(*torrent);
 }
 
 void Engine::State::MarkWaiting(Torrent& torrent)
 {
+    // From Exit on, a finished file waits for the next start, and Exit's
+    // second save records it.
     auto found = waitingMarks.find(torrent.torrentId);
-    if (found == waitingMarks.end() || torrent.waiting)
+    if (found == waitingMarks.end() || IsShuttingDown() || torrent.waiting || !torrent.marking.empty())
         return;
     auto metadata = torrent.handle.torrent_file();
     if (!metadata)
         return;
-    for (auto index : found->second)
+    auto& waiting = found->second;
+    std::erase_if(waiting, [&metadata](auto index) { return index >= metadata->layout().end_file(); });
+    while (!waiting.empty() && torrent.marking.size() < markLimit)
+        torrent.marking.insert(waiting.extract(waiting.begin()));
+    if (waiting.empty())
+        waitingMarks.erase(found);
+    if (torrent.marking.empty())
+        return;
+    // The files whose mark Exit stopped, and the Windows errors of the marks
+    // that failed.
+    struct Marked
     {
-        if (index < metadata->layout().end_file())
-            Mark(torrent, index);
-    }
-    waitingMarks.erase(found);
+        std::set<lt::file_index_t> unwritten;
+        std::set<DWORD> errors;
+    };
+    locations.VolumeWorker(torrent.facts.savePath).Run(
+        [handle = torrent.handle, files = torrent.marking, stop = exitStop.get_token()]
+    {
+        Marked marked;
+        auto status = handle.status(lt::torrent_handle::query_save_path |
+            lt::torrent_handle::query_torrent_file | lt::torrent_handle::query_renamed_files);
+        auto metadata = status.torrent_file.lock();
+        if (!metadata)
+            return marked;
+        for (auto index : files)
+        {
+            // Exit stops the marks before the next one, as other file work
+            // stops before its next file.
+            if (stop.stop_requested())
+            {
+                marked.unwritten.insert(index);
+                continue;
+            }
+            auto path = FullPath(Wide(status.renamed_files.file_path(metadata->layout(), index, status.save_path)));
+            if (auto error = WriteMark(path); error != ERROR_SUCCESS)
+                marked.errors.insert(error);
+        }
+        return marked;
+    }, [this, id = torrent.torrentId, handle = torrent.handle](std::expected<Marked, StorageOutcome> marked)
+    {
+        auto found = FindWorking(id);
+        if (!found)
+            return;
+        auto& torrent = *found;
+        auto files = std::exchange(torrent.marking, {});
+        if (marked)
+        {
+            for (auto error : marked->errors)
+                log.Write("mark_of_the_web", id, std::to_string(error));
+            files = std::move(marked->unwritten);
+        }
+        // A job that failed on the torrent's own handle would fail again, so
+        // its files stay without a mark. After a reload they wait for a job on
+        // the new handle.
+        else if (torrent.handle == handle)
+        {
+            log.Write("mark_of_the_web", id, marked.error().detail);
+            files.clear();
+        }
+        if (!files.empty())
+            waitingMarks[id].merge(files);
+        MarkWaiting(torrent);
+        FinishFiles(torrent);
+    });
 }
 
 std::map<std::string, std::set<lt::file_index_t>> Engine::State::UnwrittenMarks() const
@@ -1215,6 +1171,49 @@ std::vector<std::filesystem::path> Engine::State::Footprint(Torrent const& torre
     return paths;
 }
 
+Engine::State::Extent Engine::State::Extent::Of(Torrent const& torrent)
+{
+    Extent extent;
+    for (bool logical : {true, false})
+        extent.Add(torrent.Folders(), torrent.Tops(logical));
+    return extent;
+}
+
+void Engine::State::Extent::Add(std::vector<std::string> const& folders, std::vector<std::string> const& tops)
+{
+    for (auto const& folder : folders)
+    {
+        std::filesystem::path root = Wide(folder);
+        for (auto const& top : tops)
+        {
+            auto path = FullPath(root / Wide(top));
+            places_[path] = true;
+            // A folder that is already here has the folders above it here too.
+            do
+                path = path.parent_path();
+            while (places_.try_emplace(path, false).second);
+        }
+    }
+}
+
+void Engine::State::Extent::Add(Extent const& other)
+{
+    for (auto const& [path, top] : other.places_)
+        places_[path] |= top;
+}
+
+bool Engine::State::Extent::Overlaps(Extent const& other) const
+{
+    // A top that is or holds a top of the other is a place of both.
+    auto const& [fewer, more] = std::minmax(places_, other.places_,
+        [](auto const& left, auto const& right) { return left.size() < right.size(); });
+    return std::any_of(fewer.begin(), fewer.end(), [&more](auto const& entry)
+    {
+        auto found = more.find(entry.first);
+        return found != more.end() && (entry.second || found->second);
+    });
+}
+
 bool Engine::State::NamesReady(std::string const& folder) const
 {
     bool ready = true;
@@ -1320,9 +1319,11 @@ Engine::State::Scope Engine::State::FileScope(std::vector<std::string> const& id
 {
     Scope scope;
     std::vector<std::pair<std::filesystem::path, std::filesystem::path>> names;
+    Extent extent;
     for (auto const& id : ids)
     {
         auto const& torrent = Working(id);
+        extent.Add(Extent::Of(torrent));
         // Not at an interrupted move's destination: what the move did not
         // finish there is unknown, and it can be someone else's file.
         auto files = FilePaths(torrent, torrent.facts.savePath, false);
@@ -1345,17 +1346,24 @@ Engine::State::Scope Engine::State::FileScope(std::vector<std::string> const& id
     auto paths = scope.holds;
     std::set<std::filesystem::path, decltype(&PathBefore)> used(PathBefore);
     auto group = ids;
+    // Each other torrent's extent, which stays the same while the group grows.
+    std::map<std::string, Extent> extents;
     for (std::size_t previous = 0; previous != group.size();)
     {
         previous = group.size();
-        EachWorking([this, &ids, &group, &paths, &used, &scope](Torrent const& torrent)
+        EachWorking([this, &ids, &group, &extent, &extents, &paths, &used, &scope](Torrent const& torrent)
         {
             auto const& id = torrent.torrentId;
             if (Contains(group, id))
             {
                 return;
             }
-            auto files = Footprint(torrent);
+            auto [own, added] = extents.try_emplace(id);
+            if (added)
+                own->second = Extent::Of(torrent);
+            std::vector<std::filesystem::path> files;
+            if (own->second.Overlaps(extent))
+                files = Footprint(torrent);
             if (torrent.waiting && !torrent.waiting->params.ti)
             {
                 for (auto const& selected : ids)
@@ -1388,6 +1396,7 @@ Engine::State::Scope Engine::State::FileScope(std::vector<std::string> const& id
                 scope.shared.push_back(id);
             }
             used.insert(files.begin(), files.end());
+            extent.Add(own->second);
             paths.insert(paths.end(), files.begin(), files.end());
             std::sort(paths.begin(), paths.end(), PathBefore);
         });
