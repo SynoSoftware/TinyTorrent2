@@ -123,8 +123,11 @@ listed under another title, so a wrong title costs one request. Every page of
 one answer is listed under one title; a page under another is an answer the
 supplier cannot read. A hash search needs no title, because the hash names the
 file. The host also drops subtitles that are forced or report another
-season, episode or year. The host records each operation's outcome: success,
-and a backoff when the supplier cannot read an answer, for a search as for
+season, episode or year. Whatever a supplier throws while it reads an answer
+is an answer it cannot read, because a supplier can change an answer's shape at
+any time. The host's own failures, such as a cancellation, a held request or a
+database error, keep their meaning.
+The host records each operation's outcome: success, and a backoff when the supplier cannot read an answer, for a search as for
 Check and Download. A search also backs off once when its pages together take
 more than 60 seconds; a single request that times out holds through the shared
 HTTP path instead. An [ISupplier](../../app/src/Subtitles/ISupplier.cs) keeps only what
@@ -148,7 +151,7 @@ decisions.
 | Ordinary settings, search and text | [Settings](../../app/src/Settings/Editor.cs), [SettingsPage](../../app/src/Settings/SettingsPage.xaml.cs), [Strings](../../app/src/Shared/Strings.cs), and existing English/Spanish catalogues. Extend their inventory, navigation and save path. |
 | Commands and background completion | Direct C# asynchronous operations at the subtitle owner; existing PipeClient supplies torrent facts only. No supplier/job pipe protocol. |
 | Saved state and protected secrets | The C# SQLite owner shared with Library; one schema and transaction path, Windows user-scoped DPAPI for secrets. |
-| Subtitle records and pending work | The same C# database owner, with subtitle decisions at the subtitle module. Library enablement never gates subtitle work. |
+| Subtitle records and pending work | The same C# database owner, with subtitle decisions at the subtitle module. [Jobs](../../app/src/Subtitles/Acquisition/Jobs.cs) holds every subtitle statement that changes a job, so what can end or delay one is read in one place; only the shared database cleanup deletes a job, when no accepted source is left. [Targets](../../app/src/Subtitles/Acquisition/Targets.cs) decides which movies work concerns, and [Lookup](../../app/src/Subtitles/Acquisition/Lookup.cs) searches and judges the answers. Library enablement never gates subtitle work. |
 | Torrent facts and file operations | The shared C# torrent adapter seeds and synchronizes SQLite from existing file facts. Subtitles queries SQLite. C# owns subtitle publication and file handling; engine payload operations remain unchanged. |
 | Networking | One C# HTTP owner used by TMDB and subtitle adapters. Use platform HTTP, proxy, TLS and ZIP capabilities; add only route behavior the platform does not supply. Engine networking stays with its existing callers. |
 
@@ -205,6 +208,17 @@ more with the hash after confirmed torrent completion.
 Do not repeat a lookup already made with that evidence. Further polling would
 spend requests without new local evidence. Unresolved outcomes survive restart
 so reopening TinyTorrent does not reset those limits.
+
+Each job runs alone. A failure that nobody expected fails that job, shows as its
+subtitle error and goes to the exception log, and the worker goes on, so one
+answer cannot end the searches of the other movies. A route change or a reset of
+search protection ends a reconciliation that is running, so it requests a new
+one; otherwise a movie that finished meanwhile waits for its search until the
+next torrent change.
+
+Only an answer that the supplier just gave reports access as checked or ends a
+network failure. A saved answer says nothing about either, so the shown problem
+stays until a search, a download or a check succeeds.
 
 ## Delivery scope
 

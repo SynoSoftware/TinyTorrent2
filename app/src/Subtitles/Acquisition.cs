@@ -14,6 +14,12 @@ internal sealed partial class Acquisition(
 ) : IAsyncDisposable
 {
     internal required BackgroundWork Work { get; init; }
+
+    /// <summary>
+    /// The directory of the exception log, which receives the failures of the
+    /// background work that nobody expected.
+    /// </summary>
+    internal string? LogDirectory { get; init; }
     internal const int MaximumExtras = 3;
 
     private readonly SemaphoreSlim _operation = new(1);
@@ -75,37 +81,6 @@ internal sealed partial class Acquisition(
         : SubtitleFailure.None;
     internal bool Checked => _check == AccountCheck.Verified;
     internal DateTimeOffset? RetryAt => _allowance.RetryAt;
-
-    // Read current membership from SQLite so Library selections and counts agree.
-    internal async Task<int> Count(SubtitleScope scope, IReadOnlySet<long>? entries = null)
-    {
-        if (_disposed)
-            return 0;
-        try
-        {
-            var targets = (await Targets(_lifetime.Token, entries).ConfigureAwait(false))
-                .Where(Eligible)
-                .ToArray();
-            return await Run(
-                    connection =>
-                        Searchable(connection, targets, scope, entries)
-                            .Select(target => target.Videos[0].EntryId)
-                            .Distinct()
-                            .Count(),
-                    _lifetime.Token
-                )
-                .ConfigureAwait(false);
-        }
-        catch (SqliteException)
-        {
-            return 0;
-        }
-        catch (OperationCanceledException)
-        {
-            System.Diagnostics.Debug.WriteLine($"Subtitle candidate count cancelled ({scope}).");
-            return 0;
-        }
-    }
 
     internal int WithSubtitles { get; private set; }
     internal int? Found { get; private set; }
@@ -177,7 +152,7 @@ internal sealed partial class Acquisition(
     // Called while acquisition is suspended; admission rechecks remote waits.
     internal void ChangeRoute(SqliteConnection connection)
     {
-        RetryNow(connection);
+        MakeDue(connection, SubtitleOutcome.Pending);
         // A new route needs a new check, but a refusal belongs to the account.
         if (_check == AccountCheck.Verified)
             _check = AccountCheck.Unchecked;
@@ -202,6 +177,10 @@ internal sealed partial class Acquisition(
             _operation.Release();
             Notify();
             Wake();
+            // Invalidate ended a reconciliation that was running, so its movies
+            // get their searches from this one. The caller waits for the change
+            // alone, not for the folders a reconciliation inspects.
+            _ = Reconcile();
         }
     }
 
@@ -220,8 +199,8 @@ internal sealed partial class Acquisition(
         // A saved supplier this version does not know matches no provider.
         if (providerId is not null && providerId != Supplier?.ProviderId)
             return;
-        Unblock(connection);
-        RetryNow(connection);
+        MakeDue(connection, SubtitleOutcome.Blocked);
+        MakeDue(connection, SubtitleOutcome.Pending);
     }
 
     // Completes when every settings write queued so far has been applied or
@@ -296,7 +275,7 @@ internal sealed partial class Acquisition(
                                 ("$value", enabled)
                             );
                             if (!enabled)
-                                Cancel(connection, manual: false);
+                                CancelAutomatic(connection);
                             return true;
                         },
                         _lifetime.Token
@@ -350,21 +329,7 @@ internal sealed partial class Acquisition(
                                 "UPDATE subtitle_settings SET languages=$value WHERE singleton=1;",
                                 ("$value", System.Text.Json.JsonSerializer.Serialize(values))
                             );
-                            var wanted = values.Length == 0 ? new[] { _language } : values;
-                            using var jobs = connection.CreateCommand();
-                            jobs.CommandText = "SELECT DISTINCT language FROM subtitle_jobs;";
-                            var obsolete = new List<string>();
-                            using (var reader = jobs.ExecuteReader())
-                                while (reader.Read())
-                                    if (
-                                        !wanted.Contains(
-                                            reader.GetString(0),
-                                            StringComparer.OrdinalIgnoreCase
-                                        )
-                                    )
-                                        obsolete.Add(reader.GetString(0));
-                            foreach (var language in obsolete)
-                                Cancel(connection, language: language);
+                            CancelLanguages(connection, values.Length == 0 ? [_language] : values);
                             return true;
                         },
                         _lifetime.Token
@@ -497,39 +462,17 @@ internal sealed partial class Acquisition(
                                 ("$secret", secret)
                             );
                             if (changed)
+                            {
                                 policy.Succeed(
                                     connection,
                                     RequireSupplier(account.SupplierId).Authentication(account)
                                 );
-                            if (changed || verified)
-                                Resume(connection);
-                            if (changed)
-                                Execute(
-                                    connection,
-                                    "UPDATE subtitle_jobs SET fresh=NULL WHERE fresh IS NOT NULL;"
-                                );
-                            // References cannot cross suppliers; extra jobs only
-                            // download their reference, while the first job can search again.
-                            if (account.SupplierId != SupplierId)
-                            {
-                                using var references = connection.CreateCommand();
-                                references.CommandText = """
-                                    SELECT path,language FROM subtitle_jobs WHERE reference IS NOT NULL
-                                        AND lower(path) GLOB '*.'||lower(language)||'.[2-9]*.srt';
-                                    """;
-                                var extras = new List<(string Path, string Language)>();
-                                using (var reader = references.ExecuteReader())
-                                    while (reader.Read())
-                                        extras.Add((reader.GetString(0), reader.GetString(1)));
-                                foreach (var extra in extras)
-                                    Cancel(connection, language: extra.Language, path: extra.Path);
-                                Execute(
-                                    connection,
-                                    "UPDATE subtitle_jobs SET reference=NULL WHERE reference IS NOT NULL;"
-                                );
+                                ChangeAccount(connection, account.SupplierId);
                             }
-                            if (changed)
-                                Unblock(connection);
+                            else if (verified)
+                            {
+                                MakeDue(connection, SubtitleOutcome.Unavailable);
+                            }
                             return true;
                         },
                         _lifetime.Token
@@ -566,7 +509,7 @@ internal sealed partial class Acquisition(
                             await Run(
                                     connection =>
                                     {
-                                        Resume(connection);
+                                        MakeDue(connection, SubtitleOutcome.Unavailable);
                                         return true;
                                     },
                                     pending
@@ -837,7 +780,6 @@ internal sealed class FindInterruptedException() : Exception("Find was interrupt
 
 /// <summary>
 /// The worker's step stopped before a search request so the person's own
-/// operation runs first. Its job stays due as it was: no attempt counts and
-/// no retry delay starts.
+/// operation runs first. Its job stays due as it was: no retry delay starts.
 /// </summary>
 internal sealed class StepYieldedException() : Exception("The subtitle step gave way to the person.");

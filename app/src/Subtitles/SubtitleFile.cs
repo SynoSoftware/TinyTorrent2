@@ -242,8 +242,23 @@ internal static partial class SubtitleFile
                 "A subtitle language must be a language tag.",
                 nameof(language)
             );
+        return Path.ChangeExtension(video, Extension(language, rank));
+    }
+
+    private static string Extension(string language, int rank)
+    {
         var suffix = rank == 1 ? string.Empty : "." + rank.ToString(CultureInfo.InvariantCulture);
-        return Path.ChangeExtension(video, language.ToLowerInvariant() + suffix + ".srt");
+        return "." + language.ToLowerInvariant() + suffix + ".srt";
+    }
+
+    // The path without its extension of each video that Destination gives this
+    // subtitle path for, or null for a path that Destination never gives.
+    internal static string? Stem(string path, string language)
+    {
+        var extension = Extension(language, Rank(path, language));
+        return path.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+            ? path[..^extension.Length]
+            : null;
     }
 
     // The rank Destination gave this path; 1 for a path without a rank.

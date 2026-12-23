@@ -1,9 +1,7 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Syno.TinyTorrent.Shared;
-using Syno.TinyTorrent.Shared.Network;
 using Syno.TinyTorrent.Shared.Storage;
 
 namespace Syno.TinyTorrent.Subtitles;
@@ -15,10 +13,8 @@ internal sealed partial class Acquisition
         var settings = await Run(
                 connection =>
                 {
-                    // A completion search ends with the window that accepted it,
-                    // so reopening never starts a backlog of searches.
-                    Cancel(connection, manual: false);
-                    Resume(connection);
+                    CancelAutomatic(connection);
+                    MakeDue(connection, SubtitleOutcome.Unavailable);
                     using var command = connection.CreateCommand();
                     command.CommandText =
                         "SELECT enabled,supplier,username,secret,languages,extras FROM subtitle_settings WHERE singleton=1;";
@@ -123,81 +119,6 @@ internal sealed partial class Acquisition
             ? await supplier.Allowance(_account).ConfigureAwait(false)
             : new();
 
-    // The torrents whose completion search is not decided yet and whose files
-    // are complete, at rest and read.
-    private const string Completed = """
-        SELECT n.origin FROM new_origins n JOIN file_reads r USING(origin)
-        WHERE r.complete=1 AND r.settled=1 AND r.collected=1
-        """;
-
-    // The completed torrents that the engine downloaded.
-    private const string Finished = Completed + " AND r.downloaded=1";
-
-    // Every torrent's movies, and the disk movies of entries and of subtitle
-    // work the person started. Disk movies get no automatic work, so work over
-    // every target is not sized by every movie on the PC.
-    private Task<Target[]> Targets(
-        CancellationToken cancellation,
-        IReadOnlySet<long>? entries = null
-    ) =>
-        Run(
-            connection =>
-            {
-                var languages = new HashSet<string>(
-                    EffectiveLanguages,
-                    StringComparer.OrdinalIgnoreCase
-                );
-                lock (_deletions)
-                    foreach (var deletion in _deletions)
-                        languages.Add(deletion.Language);
-                // Explicit downloads can create more alternatives than the automatic limit.
-                var ranks = 1 + MaximumExtras;
-                var files = new List<Video>();
-                using var command = connection.CreateCommand();
-                command.CommandText =
-                    "SELECT path,language FROM subtitle_output_sources UNION SELECT path,language FROM subtitle_jobs;";
-                using (var reader = command.ExecuteReader())
-                    while (reader.Read())
-                    {
-                        languages.Add(reader.GetString(1));
-                        ranks = Math.Max(
-                            ranks,
-                            SubtitleFile.Rank(reader.GetString(0), reader.GetString(1))
-                        );
-                    }
-                command.CommandText = $"""
-                    SELECT {Video.Columns} FROM {Video.Tables}
-                    WHERE f.kind=$kind AND (o.data_source='torrent'
-                        OR f.entry_id IN (SELECT value FROM json_each($entries))
-                        OR (f.origin,f.file_index) IN (SELECT origin,file_index FROM subtitle_job_sources
-                            UNION SELECT s.origin,s.file_index FROM subtitle_output_sources s
-                            JOIN subtitle_outputs p USING(path,language) WHERE p.created=1));
-                    """;
-                command.Parameters.AddWithValue("$kind", (int)FileKind.Video);
-                command.Parameters.AddWithValue(
-                    "$entries",
-                    entries is null ? DBNull.Value : JsonSerializer.Serialize(entries)
-                );
-                using (var reader = command.ExecuteReader())
-                    while (reader.Read())
-                        files.Add(Video.Read(reader));
-                var targets = new List<Target>();
-                foreach (var language in languages)
-                    for (var rank = 1; rank <= ranks; rank++)
-                        foreach (
-                            var group in files.GroupBy(
-                                video => SubtitleFile.Destination(video.FinalPath, language, rank),
-                                StringComparer.OrdinalIgnoreCase
-                            )
-                        )
-                            targets.Add(
-                                new Target(group.Key, language, group.ToArray()) { Rank = rank }
-                            );
-                return targets.ToArray();
-            },
-            cancellation
-        );
-
     private Rerun? _reconciliation;
 
     internal Task Reconcile()
@@ -263,7 +184,7 @@ internal sealed partial class Acquisition
                         Execute(connection, Database.Cleanup);
                         // Work stopped by a folder that refused its file tries again.
                         if (_saveFailed)
-                            Resume(connection);
+                            MakeDue(connection, SubtitleOutcome.Unavailable);
                         var stale = new HashSet<string>(StringComparer.Ordinal);
                         foreach (var target in targets)
                         {
@@ -293,40 +214,7 @@ internal sealed partial class Acquisition
                                 );
                         }
                         Decide(connection, targets, stale);
-                        using var jobs = connection.CreateCommand();
-                        jobs.CommandText = """
-                            SELECT j.path,j.language,s.origin,s.file_index FROM subtitle_jobs j
-                            JOIN subtitle_job_sources s USING(path,language) WHERE NOT EXISTS (
-                                SELECT 1 FROM subtitle_job_sources s JOIN pending_origins p USING(origin)
-                                WHERE s.path=j.path AND s.language=j.language);
-                            """;
-                        var associations =
-                            new List<(string Path, string Language, string Origin, int Index)>();
-                        using (var reader = jobs.ExecuteReader())
-                            while (reader.Read())
-                                associations.Add(
-                                    (
-                                        reader.GetString(0),
-                                        reader.GetString(1),
-                                        reader.GetString(2),
-                                        reader.GetInt32(3)
-                                    )
-                                );
-                        foreach (
-                            var group in associations.GroupBy(item => (item.Path, item.Language))
-                        )
-                            if (
-                                !group.Any(source =>
-                                    eligible.Contains(
-                                        (source.Language, source.Origin, source.Index)
-                                    )
-                                )
-                            )
-                                Cancel(
-                                    connection,
-                                    language: group.Key.Language,
-                                    path: group.Key.Path
-                                );
+                        CancelUnserved(connection, eligible);
                         return true;
                     },
                     cancellation
@@ -437,125 +325,6 @@ internal sealed partial class Acquisition
         );
     }
 
-    // A job is active while it still has to search: pending, or waiting until
-    // its supplier can serve it. ActiveOutcomes is the same list in SQL, whose
-    // statements bind $pending, $unavailable and $blocked.
-    private static bool IsActive(SubtitleOutcome outcome) =>
-        outcome is SubtitleOutcome.Pending or SubtitleOutcome.Unavailable or SubtitleOutcome.Blocked;
-
-    private const string ActiveOutcomes = "($pending,$unavailable,$blocked)";
-
-    private static void Unblock(SqliteConnection connection) =>
-        Execute(
-            connection,
-            "UPDATE subtitle_jobs SET outcome=$pending,retry_at=0 WHERE outcome=$blocked;",
-            ("$pending", (int)SubtitleOutcome.Pending),
-            ("$blocked", (int)SubtitleOutcome.Blocked)
-        );
-
-    private static void Resume(SqliteConnection connection) =>
-        Execute(
-            connection,
-            "UPDATE subtitle_jobs SET outcome=$pending,retry_at=0 WHERE outcome=$unavailable;",
-            ("$pending", (int)SubtitleOutcome.Pending),
-            ("$unavailable", (int)SubtitleOutcome.Unavailable)
-        );
-
-    private static void RetryNow(SqliteConnection connection) =>
-        Execute(
-            connection,
-            "UPDATE subtitle_jobs SET retry_at=0 WHERE outcome=$pending;",
-            ("$pending", (int)SubtitleOutcome.Pending)
-        );
-
-    // Cancellation retains search history and the decision not to revive automatic
-    // work; a torrent's completion search can still take over a cancelled manual job.
-    private static void Cancel(
-        SqliteConnection connection,
-        bool? manual = null,
-        string? language = null,
-        string? path = null
-    ) =>
-        Execute(
-            connection,
-            $"""
-            UPDATE subtitle_jobs SET outcome=$cancelled,retry_at=0
-            WHERE outcome IN {ActiveOutcomes} AND ($manual IS NULL OR manual=$manual)
-                AND ($language IS NULL OR language=$language) AND ($path IS NULL OR path=$path);
-            """,
-            ("$pending", (int)SubtitleOutcome.Pending),
-            ("$unavailable", (int)SubtitleOutcome.Unavailable),
-            ("$cancelled", (int)SubtitleOutcome.Cancelled),
-            ("$blocked", (int)SubtitleOutcome.Blocked),
-            ("$manual", manual),
-            ("$language", language),
-            ("$path", path)
-        );
-
-    private bool Eligible(Target target) =>
-        !target.IsAmbiguous
-        && target.Videos.Any(video => video.Eligible)
-        && EffectiveLanguages.Contains(target.Language, StringComparer.OrdinalIgnoreCase)
-        && Supplier?.Supports(target.Language) == true;
-
-    private SubtitleStage Stage(Target target)
-    {
-        var complete =
-            Supplier?.SupportsHash == true
-                ? target.Videos.Any(video => video.CanHash)
-                : target.Complete;
-        return complete ? SubtitleStage.Complete : SubtitleStage.Release;
-    }
-
-    private void Advance(SqliteConnection connection, Target target)
-    {
-        if (Stage(target) == SubtitleStage.Release)
-            return;
-        Execute(
-            connection,
-            """
-            UPDATE subtitle_jobs SET stage=$next,outcome=$pending,retry_at=0,attempts=0
-            WHERE path=$path AND language=$language AND stage=$previous AND outcome=$nomatch
-                AND manual=1;
-            """,
-            ("$pending", (int)SubtitleOutcome.Pending),
-            ("$nomatch", (int)SubtitleOutcome.NoMatch),
-            ("$path", target.Path),
-            ("$language", target.Language),
-            ("$next", (int)SubtitleStage.Complete),
-            ("$previous", (int)SubtitleStage.Release)
-        );
-    }
-
-    private bool Accept(SqliteConnection connection, Target target, bool manual, int guesses)
-    {
-        if (!Eligible(target) || !Current(connection, target.Videos.Where(video => video.Eligible)))
-            return false;
-        // Automatic work replaces an automatic job an earlier search left and a
-        // stopped manual job; a manual job that ran keeps its result.
-        Execute(
-            connection,
-            """
-            INSERT INTO subtitle_jobs(path,language,stage,outcome,manual,guesses,fresh)
-            VALUES($path,$language,$stage,$pending,$manual,$guesses,$fresh)
-            ON CONFLICT(path,language) DO UPDATE SET stage=excluded.stage,outcome=excluded.outcome,
-                retry_at=0,attempts=0,manual=excluded.manual,guesses=excluded.guesses,fresh=excluded.fresh,
-                reference=NULL
-                WHERE $manual OR subtitle_jobs.manual=0 OR subtitle_jobs.outcome=$cancelled;
-            """,
-            ("$path", target.Path),
-            ("$language", target.Language),
-            ("$stage", (int)Stage(target)),
-            ("$pending", (int)SubtitleOutcome.Pending),
-            ("$manual", manual),
-            ("$guesses", guesses),
-            ("$fresh", target.Fresh is null ? null : JsonSerializer.Serialize(target.Fresh)),
-            ("$cancelled", (int)SubtitleOutcome.Cancelled)
-        );
-        AssociateJob(connection, target);
-        return true;
-    }
-
     private async Task<bool> Record(
         Target target,
         bool created,
@@ -563,6 +332,7 @@ internal sealed partial class Acquisition
         string? reference = null
     )
     {
+        var subtitled = WithSubtitles;
         var recorded = await Run(
                 connection =>
                 {
@@ -588,14 +358,24 @@ internal sealed partial class Acquisition
                             Associate(connection, target.Path, target.Language, video);
                     else
                         AssociateOutput(connection, target);
-                    Execute(connection, Database.Cleanup);
+                    // Only a movie that left while its subtitle downloaded
+                    // leaves a record that belongs to nothing. Cleanup reads
+                    // the whole library, so other subtitles do not pay for it.
+                    if (!target.Videos.All(video => Current(connection, [video])))
+                    {
+                        Execute(connection, Database.Cleanup);
+                    }
+                    subtitled = Subtitled(connection);
                     return true;
                 },
                 cancellation
             )
             .ConfigureAwait(false);
         if (recorded)
+        {
+            WithSubtitles = subtitled;
             LanguagesChanged?.Invoke(this, EventArgs.Empty);
+        }
         return recorded;
     }
 
@@ -624,225 +404,57 @@ internal sealed partial class Acquisition
         return false;
     }
 
-    private static bool Current(
-        SqliteConnection connection,
-        IEnumerable<Video> videos,
-        bool readable = false
-    )
+    // Reads again what depends on the files, the settings and the jobs. A job
+    // changes only its own part, which RefreshWork and Record read.
+    private async Task RefreshCounts()
     {
-        foreach (var video in videos)
+        var movies = _batch.Values.ToHashSet();
+        var targets =
+            movies.Count == 0
+                ? []
+                : await Primary(_lifetime.Token, movies).ConfigureAwait(false);
+        _batchPaths = targets
+            .Select(target => target.Path)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var subtitled = await Run(Subtitled, _lifetime.Token).ConfigureAwait(false);
+        if (WithSubtitles != subtitled)
         {
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                SELECT 1 FROM collected_files f JOIN locations l USING(entry_id)
-                WHERE f.origin=$origin AND f.file_index=$index AND l.path=$path COLLATE PATH
-                    AND f.entry_id=$entry AND f.wanted=$wanted
-                """;
-            if (readable)
-                command.CommandText += """
-                     AND f.path=l.path COLLATE PATH AND f.size=$size AND f.complete=1
-                        AND EXISTS(SELECT 1 FROM current_files c WHERE c.entry_id=f.entry_id AND c.readable=1)
-                    """;
-            command.Parameters.AddWithValue("$origin", video.Origin);
-            command.Parameters.AddWithValue("$index", video.Index);
-            command.Parameters.AddWithValue("$path", video.FinalPath);
-            command.Parameters.AddWithValue("$entry", video.EntryId);
-            command.Parameters.AddWithValue("$wanted", video.Wanted);
-            command.Parameters.AddWithValue("$size", video.Size);
-            if (command.ExecuteScalar() is not null)
-                return true;
+            WithSubtitles = subtitled;
+            LanguagesChanged?.Invoke(this, EventArgs.Empty);
         }
-        return false;
+        await RefreshWork().ConfigureAwait(false);
+        Notify();
     }
 
-    // Search evidence follows the movie even when moving its saved subtitle failed.
-    private static Dictionary<string, SubtitleMatch> History(SqliteConnection connection)
+    // The finished movies that have a subtitle. CROSS JOIN starts from the
+    // recorded subtitles and finds the movie of each by its key.
+    private static int Subtitled(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT j.path,j.language,j.match,l.path FROM subtitle_jobs j
-            JOIN subtitle_job_sources s USING(path,language)
-            JOIN collected_files f ON f.origin=s.origin AND f.file_index=s.file_index
-            JOIN locations l ON l.entry_id=f.entry_id
-            WHERE j.match IS NOT NULL ORDER BY j.path COLLATE PATH;
+            SELECT DISTINCT f.entry_id FROM subtitle_output_sources s
+            CROSS JOIN source_files f USING(origin,file_index)
+            CROSS JOIN locations l USING(entry_id)
+            WHERE l.path=s.movie_path AND EXISTS(SELECT 1 FROM collected_files c
+                WHERE c.origin=f.origin AND c.file_index=f.file_index);
             """;
-        using var reader = command.ExecuteReader();
-        var history = new Dictionary<string, SubtitleMatch>(StringComparer.OrdinalIgnoreCase);
-        while (reader.Read())
+        var entries = new List<long>();
+        using (var reader = command.ExecuteReader())
         {
-            var path = reader.GetString(0);
-            var language = reader.GetString(1);
-            if (SubtitleFile.Rank(path, language) != 1)
-                continue;
-            var current = SubtitleFile.Destination(reader.GetString(3), language);
-            if (
-                !history.ContainsKey(current)
-                || StringComparer.OrdinalIgnoreCase.Equals(path, current)
-            )
-                history[current] = (SubtitleMatch)reader.GetInt32(2);
+            while (reader.Read())
+            {
+                entries.Add(reader.GetInt64(0));
+            }
         }
-        return history;
-    }
-
-    // The finished movies Find searches, which Count also counts. Over the
-    // whole collection they are the torrents' movies: the person expects the
-    // movies TinyTorrent downloaded, not a search for every movie on the PC.
-    private IEnumerable<Target> Searchable(
-        SqliteConnection connection,
-        IEnumerable<Target> targets,
-        SubtitleScope scope,
-        IReadOnlySet<long>? entries
-    )
-    {
-        var history = History(connection);
-        return targets.Where(target =>
-            target.Rank == 1
-            && target.Complete
-            && (
-                entries is null
-                    ? target.Videos.Any(video => !video.Disk)
-                    : target.Videos.Any(video => entries.Contains(video.EntryId))
-            )
-            && Includes(history, target, scope)
-            && (scope != SubtitleScope.New || CanLookup(connection, target))
-        );
-    }
-
-    private static bool Includes(
-        IReadOnlyDictionary<string, SubtitleMatch> history,
-        Target target,
-        SubtitleScope scope
-    ) =>
-        scope == SubtitleScope.All
-        || (
-            history.TryGetValue(target.Path, out var outcome)
-                ? outcome != SubtitleMatch.Exact
-                : true
-        );
-
-    private bool CanLookup(SqliteConnection connection, Target target)
-    {
-        var lookup = LookupFor(target);
-        var counter = SearchCount(lookup.FileName, lookup.Language);
-        if (SearchProtection(connection, lookup) is null)
-            return true;
-        if (Supplier?.SupportsHash == true && lookup.Stage == SubtitleStage.Complete)
+        command.Parameters.AddWithValue("$video", (int)FileKind.Video);
+        var count = 0;
+        foreach (var list in Lists(entries))
         {
-            using var command = connection.CreateCommand();
             command.CommandText =
-                "SELECT EXISTS(SELECT 1 FROM subtitle_jobs WHERE path=$path AND language=$language AND stage=$stage AND outcome IN ($nomatch,$complete));";
-            command.Parameters.AddWithValue("$path", target.Path);
-            command.Parameters.AddWithValue("$language", target.Language);
-            command.Parameters.AddWithValue("$stage", (int)SubtitleStage.Complete);
-            command.Parameters.AddWithValue("$nomatch", (int)SubtitleOutcome.NoMatch);
-            command.Parameters.AddWithValue("$complete", (int)SubtitleOutcome.Complete);
-            if (Convert.ToInt32(command.ExecuteScalar()) == 0)
-                return policy.Read(connection, new LookupRequest(counter, counter))?.CanForce
-                    != true;
+                $"SELECT COUNT(*) FROM current_files WHERE entry_id IN ({list}) AND kind=$video AND complete=1;";
+            count += Convert.ToInt32(command.ExecuteScalar());
         }
-        return false;
-    }
-
-    private RequestBlock? SearchProtection(SqliteConnection connection, SubtitleLookup lookup)
-    {
-        var key = SearchKey(lookup);
-        var saved = SavedSearch(connection, key);
-        if (saved is null || saved.Candidates.Count == 0)
-            return policy.Read(
-                connection,
-                new LookupRequest(key, SearchCount(lookup.FileName, lookup.Language))
-            );
-        return Exact(FileName.Interpret(lookup.FileName), saved.Candidates) is null
-            ? new(RequestBlockKind.NoMatch)
-            : null;
-    }
-
-    private RequestBlock? Protection(SqliteConnection connection, SubtitleLookup lookup)
-    {
-        var supplier = RequireSupplier(SupplierId);
-        return policy.Read(
-                connection,
-                [
-                    supplier.QuotaScope(_account),
-                    supplier.Scope(_account, "search"),
-                    supplier.Authentication(_account),
-                ]
-            ) ?? SearchProtection(connection, lookup);
-    }
-
-    // What the search limit counts for a video: its title and year, with the
-    // season and episodes, so another copy or release of the same movie
-    // shares the count.
-    private static string Query(string path)
-    {
-        var release = FileName.Interpret(path);
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{FileName.TitleKey(release.Title)} {release.Year} {release.Season} {string.Join(' ', release.Episodes)}"
-        );
-    }
-
-    private async Task RefreshCounts()
-    {
-        var targets = (await Targets(_lifetime.Token).ConfigureAwait(false))
-            .Where(Eligible)
-            .ToArray();
-        var counts = await Run(
-                connection =>
-                {
-                    var history = History(connection);
-                    using var command = connection.CreateCommand();
-                    command.CommandText = "SELECT path,outcome,manual FROM subtitle_jobs;";
-                    var finding = false;
-                    var blocked = 0;
-                    var completed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    using (var reader = command.ExecuteReader())
-                        while (reader.Read())
-                        {
-                            var outcome = (SubtitleOutcome)reader.GetInt32(1);
-                            if (IsActive(outcome))
-                                finding |= reader.GetBoolean(2);
-                            else if (outcome == SubtitleOutcome.Complete)
-                                completed.Add(reader.GetString(0));
-                            if (outcome == SubtitleOutcome.Blocked && reader.GetBoolean(2))
-                                blocked++;
-                        }
-                    var found = targets
-                        .Where(target =>
-                            _batch.ContainsKey(target.Path)
-                            && history.TryGetValue(target.Path, out var outcome)
-                            && outcome is SubtitleMatch.Exact or SubtitleMatch.Likely
-                            && completed.Contains(target.Path)
-                        )
-                        .Select(target => target.Videos[0].EntryId)
-                        .Distinct()
-                        .Count();
-                    command.CommandText = """
-                        SELECT COUNT(*) FROM current_files f WHERE f.kind=$video AND f.complete=1 AND EXISTS (
-                            SELECT 1 FROM collected_files c JOIN subtitle_languages s ON s.origin=c.origin AND s.file_index=c.file_index
-                            WHERE c.entry_id=f.entry_id);
-                        """;
-                    command.Parameters.AddWithValue("$video", (int)FileKind.Video);
-                    return (
-                        Finding: finding,
-                        Blocked: blocked,
-                        Found: found,
-                        Subtitled: Convert.ToInt32(command.ExecuteScalar())
-                    );
-                },
-                _lifetime.Token
-            )
-            .ConfigureAwait(false);
-        var changed = WithSubtitles != counts.Subtitled;
-        WithSubtitles = counts.Subtitled;
-        if (changed)
-            LanguagesChanged?.Invoke(this, EventArgs.Empty);
-        Finding = counts.Finding;
-        Blocked = counts.Blocked;
-        if (_batch.Count > 0)
-            Found = counts.Found;
-        await RefreshWork().ConfigureAwait(false);
-        Notify();
+        return count;
     }
 
     private static void Execute(
@@ -860,119 +472,4 @@ internal sealed partial class Acquisition
 
     private void ReportFile(string path, SubtitleFailure reason) =>
         FileFailed?.Invoke(this, new(path, reason));
-
-    private sealed class TargetIndex
-    {
-        private readonly Dictionary<
-            (string Language, int Rank, string Origin, int Index),
-            Target
-        > _sources = [];
-        private readonly Dictionary<string, Dictionary<string, Target>> _languages = new(
-            StringComparer.Ordinal
-        );
-        private readonly HashSet<string> _paths = new(StringComparer.OrdinalIgnoreCase);
-        private readonly HashSet<string> _kept = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<Target, int> _order = [];
-
-        internal TargetIndex(Target[] targets)
-        {
-            foreach (var target in targets)
-            {
-                _order.Add(target, _order.Count);
-                _paths.Add(target.Path);
-                if (target.Videos.Any(video => !video.Disk))
-                    _kept.Add(target.Path);
-                if (!_languages.TryGetValue(target.Language, out var paths))
-                    _languages.Add(target.Language, paths = new(StringComparer.OrdinalIgnoreCase));
-                paths.TryAdd(target.Path, target);
-                foreach (var video in target.Videos)
-                    _sources.TryAdd(
-                        (target.Language, target.Rank, video.Origin, video.Index),
-                        target
-                    );
-            }
-        }
-
-        internal Target? Find(string language, int rank, string origin, int index) =>
-            _sources.GetValueOrDefault((language, rank, origin, index));
-
-        internal Target? Find(string language, string path) =>
-            _languages.TryGetValue(language, out var paths) ? paths.GetValueOrDefault(path) : null;
-
-        internal bool Contains(string path) => _paths.Contains(path);
-
-        // Whether a torrent's movie still uses a created subtitle at the path,
-        // so it stays in place. A disk movie keeps none: at the old location
-        // of a torrent that moved or deleted its files, it is that torrent's
-        // file, listed until the next refresh.
-        internal bool Keeps(string path) => _kept.Contains(path);
-
-        internal Target[] Order(IEnumerable<Target> targets) =>
-            targets.Distinct().OrderBy(target => _order[target]).ToArray();
-    }
-
-    private sealed record Video(string Origin, int Index, string FinalPath)
-    {
-        // The columns Read takes, in its order, from Tables.
-        internal const string Columns =
-            $"f.origin,f.file_index,f.path,l.path,f.size,f.complete,c.readable,f.entry_id,f.wanted,f.origin IN ({Finished}),o.data_source='disk'";
-        // o is the file's contribution. A location that a torrent lists
-        // follows the torrent, as in current_files, so the disk file there is
-        // no second movie.
-        internal const string Tables = """
-            collected_files f JOIN locations l USING(entry_id) JOIN current_files c USING(entry_id)
-            JOIN contributions o ON o.origin=f.origin AND (o.data_source='torrent' OR NOT EXISTS(
-                SELECT 1 FROM source_files t JOIN contributions u ON u.origin=t.origin
-                WHERE t.entry_id=l.entry_id AND u.data_source='torrent'))
-            """;
-
-        internal static Video Read(SqliteDataReader reader) =>
-            new(reader.GetString(0), reader.GetInt32(1), reader.GetString(3))
-            {
-                Path = reader.GetString(2),
-                Size = reader.GetInt64(4),
-                Complete = reader.GetBoolean(5),
-                Readable = reader.GetBoolean(6),
-                EntryId = reader.GetInt64(7),
-                Wanted = reader.GetBoolean(8),
-                JustFinished = reader.GetBoolean(9),
-                Disk = reader.GetBoolean(10),
-            };
-
-        private bool IsExtra { get; } = FileName.Interpret(FinalPath).IsExtra;
-        internal required string Path { get; init; }
-        internal long EntryId { get; init; }
-        internal long Size { get; init; }
-        internal bool Complete { get; init; }
-        internal bool Readable { get; init; }
-        internal bool Wanted { get; init; }
-        // Its torrent has finished, and its completion search is not decided yet.
-        internal bool JustFinished { get; init; }
-        // Disk discovery found it, at a location that no torrent lists.
-        internal bool Disk { get; init; }
-        internal bool Eligible => Wanted && !IsExtra;
-        internal bool CanHash =>
-            Eligible && Complete && Readable && Size >= SubtitleFile.HashMinimum;
-    }
-
-    // Rank 1 is the subtitle the person gets; higher ranks are the extra
-    // guesses downloaded only when no subtitle matches the exact release.
-    private sealed record Target(string Path, string Language, Video[] Videos)
-    {
-        internal SearchIntent? Fresh { get; init; }
-        internal int Rank { get; init; } = 1;
-        internal bool Manual { get; init; }
-        internal int Guesses { get; init; } = 2;
-        internal string? Reference { get; init; }
-        internal SubtitleMatch? Match { get; init; }
-        internal bool Complete => Videos.Any(video => video.Eligible && video.Complete);
-        internal bool JustFinished =>
-            Videos.Any(video => video.Eligible && video.JustFinished);
-        internal bool IsAmbiguous { get; } =
-            Videos
-                .Select(video => video.FinalPath)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Skip(1)
-                .Any();
-    }
 }

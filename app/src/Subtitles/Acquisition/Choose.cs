@@ -61,22 +61,7 @@ internal sealed partial class Acquisition
                 await Run(
                         connection =>
                         {
-                            Execute(
-                                connection,
-                                """
-                                INSERT INTO subtitle_jobs(path,language,stage,outcome,manual,match)
-                                VALUES($path,$language,$stage,$complete,1,$likely)
-                                ON CONFLICT(path,language) DO UPDATE SET outcome=excluded.outcome,reference=NULL,
-                                    match=CASE WHEN match=$exact THEN match ELSE excluded.match END;
-                                """,
-                                ("$path", target.Path),
-                                ("$language", target.Language),
-                                ("$stage", (int)Stage(target)),
-                                ("$complete", (int)SubtitleOutcome.Complete),
-                                ("$likely", (int)SubtitleMatch.Likely),
-                                ("$exact", (int)SubtitleMatch.Exact)
-                            );
-                            AssociateJob(connection, target);
+                            CompleteChoice(connection, target);
                             Execute(connection, Database.Cleanup);
                             return true;
                         },
@@ -86,22 +71,4 @@ internal sealed partial class Acquisition
                 await RefreshCounts().ConfigureAwait(false);
             }
         );
-
-    // The video's subtitle destination for the language. A video that left
-    // the torrents, or shares its subtitle name with another video, has
-    // Changed.
-    private async Task<Target> Chosen(long entryId, string language, CancellationToken cancellation)
-    {
-        if (!Ready)
-        {
-            throw new SubtitleException(SubtitleFailure.Unconfigured);
-        }
-        var targets = await Targets(cancellation, new HashSet<long> { entryId })
-            .ConfigureAwait(false);
-        return targets.FirstOrDefault(target =>
-                target.Language == language
-                && Eligible(target)
-                && target.Videos.Any(video => video.EntryId == entryId && video.Eligible)
-            ) ?? throw new SubtitleException(SubtitleFailure.Changed);
-    }
 }

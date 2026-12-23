@@ -86,10 +86,9 @@ The person's own subtitle work goes first: the Download Subtitle dialog's
 search and download, Find, Scan torrent folders, the account Check and a
 change of the subtitle settings. When
 one waits for a worker's job, that job stops before its next search request,
-and its job stays due with no attempt counted and no retry delay, so it runs
-again right after. A request already sent finishes, and a download always
-finishes, because its link request has already used the supplier's download
-allowance.
+and its job stays due without a retry delay, so it runs again right after. A
+request already sent finishes, and a download always finishes, because its link
+request has already used the supplier's download allowance.
 
 ### Choosing a subtitle
 

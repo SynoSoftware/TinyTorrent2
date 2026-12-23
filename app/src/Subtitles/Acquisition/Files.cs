@@ -412,14 +412,17 @@ internal sealed partial class Acquisition
                     .ConfigureAwait(false);
                 if (removing)
                     continue;
-                // Read targets after membership, so a withdrawn origin cannot
+                // Read the movie after membership, so a withdrawn origin cannot
                 // protect its old caption and consume the accepted deletion.
-                var targets = new TargetIndex(
-                    await Targets(cancellation).ConfigureAwait(false)
-                );
+                var kept = await Run(
+                        connection =>
+                            TargetAt(connection, path, deletion.Language)?.HasTorrent == true,
+                        cancellation
+                    )
+                    .ConfigureAwait(false);
                 if (
                     access != SubtitlePathAccess.Protected
-                    && !targets.Keeps(path)
+                    && !kept
                     && SubtitleFile.Exists(path)
                 )
                 {

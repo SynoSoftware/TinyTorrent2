@@ -13,15 +13,22 @@ internal sealed partial class Acquisition
     private ref WorkRun? Slot(bool manual) =>
         ref manual ? ref _manualWork : ref _automaticWork;
 
+    // Reads again what the jobs say: which work is unfinished, what holds it and
+    // what the batch found. The worker calls it after each job, so it reads the
+    // jobs and no movie.
     private async Task RefreshWork()
     {
-        var pending = await Run(
+        var pending = new List<PendingJob>();
+        var blocked = 0;
+        var found = new HashSet<long>();
+        await Run(
                 connection =>
                 {
                     using var command = connection.CreateCommand();
                     command.CommandText = $"""
-                        SELECT path,language,manual,retry_at FROM subtitle_jobs
-                        WHERE outcome IN {ActiveOutcomes};
+                        SELECT path,language,manual,retry_at,outcome FROM subtitle_jobs
+                        WHERE outcome IN {ActiveOutcomes}
+                            OR outcome=$complete AND match IN ($exact,$likely);
                         """;
                     command.Parameters.AddWithValue("$pending", (int)SubtitleOutcome.Pending);
                     command.Parameters.AddWithValue(
@@ -29,20 +36,43 @@ internal sealed partial class Acquisition
                         (int)SubtitleOutcome.Unavailable
                     );
                     command.Parameters.AddWithValue("$blocked", (int)SubtitleOutcome.Blocked);
+                    command.Parameters.AddWithValue("$complete", (int)SubtitleOutcome.Complete);
+                    command.Parameters.AddWithValue("$exact", (int)SubtitleMatch.Exact);
+                    command.Parameters.AddWithValue("$likely", (int)SubtitleMatch.Likely);
                     using var reader = command.ExecuteReader();
-                    var jobs = new List<PendingJob>();
                     while (reader.Read())
-                        jobs.Add(
-                            new(
-                                new(reader.GetString(0), reader.GetString(1), reader.GetBoolean(2)),
-                                reader.GetInt64(3)
+                    {
+                        var path = reader.GetString(0);
+                        var outcome = (SubtitleOutcome)reader.GetInt32(4);
+                        if (outcome == SubtitleOutcome.Complete)
+                        {
+                            if (
+                                _batchPaths.Contains(path)
+                                && _batch.TryGetValue(path, out var entryId)
                             )
-                        );
-                    return jobs;
+                            {
+                                found.Add(entryId);
+                            }
+                            continue;
+                        }
+                        var job = new Job(path, reader.GetString(1), reader.GetBoolean(2));
+                        pending.Add(new(job, reader.GetInt64(3)));
+                        if (outcome == SubtitleOutcome.Blocked && job.Manual)
+                        {
+                            blocked++;
+                        }
+                    }
+                    return true;
                 },
                 _lifetime.Token
             )
             .ConfigureAwait(false);
+        Finding = pending.Any(job => job.Job.Manual);
+        Blocked = blocked;
+        if (_batch.Count > 0)
+        {
+            Found = found.Count;
+        }
         foreach (var manual in new[] { true, false })
         {
             var run = Slot(manual);
@@ -172,8 +202,7 @@ internal sealed partial class Acquisition
             await Run(
                     connection =>
                     {
-                        foreach (var job in run.Jobs)
-                            Cancel(connection, job.Manual, job.Language, job.Path);
+                        Cancel(connection, run.Jobs);
                         return true;
                     },
                     _lifetime.Token
@@ -212,10 +241,6 @@ internal sealed partial class Acquisition
             catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         }
     }
-
-    private sealed record Job(string Path, string Language, bool Manual);
-
-    private sealed record PendingJob(Job Job, long RetryAt);
 
     private sealed class WorkRun
     {

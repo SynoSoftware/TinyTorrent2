@@ -1,8 +1,7 @@
-using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Syno.TinyTorrent.Shared;
+using Syno.TinyTorrent.Shared.Diagnostics;
 using Syno.TinyTorrent.Shared.Network;
-using SupplierType = Syno.TinyTorrent.Subtitles.Supplier;
 
 namespace Syno.TinyTorrent.Subtitles;
 
@@ -10,13 +9,13 @@ internal sealed partial class Acquisition
 {
     private readonly SemaphoreSlim _signal = new(0, 1);
     private readonly Dictionary<string, long> _batch = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<long, RetryCommand> _retryCommands = [];
+
+    // The batch's first subtitles that still belong to a movie a search can
+    // serve. Only the files and the settings change it, so RefreshCounts derives
+    // it and a finished job does not.
+    private HashSet<string> _batchPaths = [];
     private bool CanAcquire => _connected && Ready && !NeedsSetup(Failure);
     internal bool CanFind => _connected && Ready && !Finding;
-
-    // Reconcile decides which automatic jobs exist, so the worker only checks
-    // the switch before running them.
-    private const string Due = "outcome=$pending AND (manual=1 OR $automatic)";
 
     // These failures persist until the person changes the supplier setup, so
     // work waits instead of retrying.
@@ -72,109 +71,28 @@ internal sealed partial class Acquisition
                         CancellationToken cancellation;
                         lock (_requestSync)
                             cancellation = _requests.Token;
-                        var retry = await Run(
-                                connection =>
-                                {
-                                    using var command = connection.CreateCommand();
-                                    command.CommandText =
-                                        $"SELECT path,language,manual,retry_at FROM subtitle_jobs WHERE {Due};";
-                                    command.Parameters.AddWithValue("$automatic", Enabled);
-                                    command.Parameters.AddWithValue(
-                                        "$pending",
-                                        (int)SubtitleOutcome.Pending
-                                    );
-                                    using var reader = command.ExecuteReader();
-                                    long? earliest = null;
-                                    while (reader.Read())
-                                        if (
-                                            Accepted(
-                                                reader.GetString(0),
-                                                reader.GetString(1),
-                                                reader.GetBoolean(2)
-                                            )
-                                            is not null
-                                        )
-                                        {
-                                            var value = reader.GetInt64(3);
-                                            earliest = earliest is null
-                                                ? value
-                                                : Math.Min(earliest.Value, value);
-                                        }
-                                    return earliest;
-                                },
-                                cancellation
-                            )
-                            .ConfigureAwait(false);
-                        if (retry is null)
-                            break;
-                        var remaining = retry.Value - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                        if (remaining > 0)
-                        {
-                            delay = TimeSpan.FromSeconds(Math.Min(remaining, int.MaxValue / 1000));
-                            break;
-                        }
-                        var targets = new TargetIndex(
-                            (await Targets(cancellation).ConfigureAwait(false))
-                                .Where(Eligible)
-                                .ToArray()
-                        );
+                        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                        var jobs = await Run(Waiting, cancellation).ConfigureAwait(false);
                         var target = await Run(
                                 connection =>
-                                {
-                                    using var command = connection.CreateCommand();
-                                    command.CommandText = $"""
-                                        SELECT path,language,manual,guesses,reference,match,fresh FROM subtitle_jobs
-                                        WHERE {Due} AND retry_at<=$now ORDER BY retry_at,path;
-                                        """;
-                                    command.Parameters.AddWithValue(
-                                        "$pending",
-                                        (int)SubtitleOutcome.Pending
-                                    );
-                                    command.Parameters.AddWithValue("$automatic", Enabled);
-                                    command.Parameters.AddWithValue(
-                                        "$now",
-                                        DateTimeOffset.UtcNow.ToUnixTimeSeconds()
-                                    );
-                                    using var reader = command.ExecuteReader();
-                                    var due = new List<Target>();
-                                    while (reader.Read())
-                                    {
-                                        var path = reader.GetString(0);
-                                        var language = reader.GetString(1);
-                                        var found = targets.Find(language, path);
-                                        if (
-                                            found is not null
-                                            && Accepted(path, language, reader.GetBoolean(2))
-                                                is not null
-                                        )
-                                            due.Add(
-                                                found with
-                                                {
-                                                    Manual = reader.GetBoolean(2),
-                                                    Guesses = reader.GetInt32(3),
-                                                    Reference = reader.IsDBNull(4)
-                                                        ? null
-                                                        : reader.GetString(4),
-                                                    Match = reader.IsDBNull(5)
-                                                        ? null
-                                                        : (SubtitleMatch)reader.GetInt32(5),
-                                                    Fresh = reader.IsDBNull(6)
-                                                        ? null
-                                                        : JsonSerializer.Deserialize<SearchIntent>(
-                                                            reader.GetString(6)
-                                                        ),
-                                                }
-                                            );
-                                    }
-                                    // Extra guesses spend the supplier's allowance only
-                                    // after every due rank 1 subtitle.
-                                    return due.MinBy(value => value.Rank);
-                                },
+                                    jobs.Where(job => job.RetryAt <= now)
+                                        .Select(job => LoadJob(connection, job.Job))
+                                        .FirstOrDefault(job => job is not null),
                                 cancellation
                             )
                             .ConfigureAwait(false);
                         if (target is null)
+                        {
+                            var later = jobs.Where(job => job.RetryAt > now).ToArray();
+                            if (later.Length > 0)
+                            {
+                                var remaining = later.Min(job => job.RetryAt) - now;
+                                delay = TimeSpan.FromSeconds(
+                                    Math.Min(remaining, int.MaxValue / 1000)
+                                );
+                            }
                             break;
+                        }
                         if (Accepted(target.Path, target.Language, target.Manual) is not { } run)
                             continue;
                         using (
@@ -185,9 +103,9 @@ internal sealed partial class Acquisition
                         )
                         {
                             run.Report(run.Observation.Progress, new WorkExecution.Running());
-                            await Acquire(target, request.Token).ConfigureAwait(false);
+                            await AcquireAlone(target, request.Token).ConfigureAwait(false);
                         }
-                        await RefreshCounts().ConfigureAwait(false);
+                        await RefreshWork().ConfigureAwait(false);
                         delay = TimeSpan.Zero;
                         break;
                     }
@@ -208,6 +126,14 @@ internal sealed partial class Acquisition
                 {
                     _databaseFailure = error;
                 }
+                catch (Exception error)
+                {
+                    // The worker serves every later job, so it tries again
+                    // instead of ending here.
+                    Log(error);
+                    ReportWorkWaiting();
+                    delay = TimeSpan.FromMinutes(1);
+                }
                 finally
                 {
                     _operation.Release();
@@ -220,6 +146,35 @@ internal sealed partial class Acquisition
             System.Diagnostics.Debug.WriteLine(
                 "Subtitle worker wait cancelled: worker is stopping."
             );
+        }
+    }
+
+    // Runs one job so that a failure nobody expected ends that job alone and
+    // the other movies keep their searches.
+    private async Task AcquireAlone(Target target, CancellationToken cancellation)
+    {
+        try
+        {
+            await Acquire(target, cancellation).ConfigureAwait(false);
+        }
+        catch (Exception error)
+            when (error
+                    is not (OperationCanceledException or StepYieldedException or SqliteException)
+            )
+        {
+            Log(error);
+            ReportFile(target.Path, SubtitleFailure.Format);
+            await SetOutcome(target, SubtitleOutcome.Failed, null, cancellation)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private void Log(Exception error)
+    {
+        System.Diagnostics.Debug.WriteLine(error);
+        if (LogDirectory is { } directory)
+        {
+            ExceptionLog.Write(directory, error, "Subtitle work");
         }
     }
 
@@ -260,8 +215,8 @@ internal sealed partial class Acquisition
             }
             if (target.Reference is { } reference)
             {
-                // SaveAccount clears or deletes references on a supplier change,
-                // so a stored reference always belongs to the current supplier.
+                // ChangeAccount drops references on a supplier change, so a
+                // stored reference always belongs to the current supplier.
                 var prefix = SupplierId + ":";
                 var cached = new SubtitleCandidate(
                     target.Language,
@@ -276,26 +231,7 @@ internal sealed partial class Acquisition
                 await SaveMatch(target, cached, cachedLookup, cancellation).ConfigureAwait(false);
                 return;
             }
-            var stage = await Run(
-                    connection =>
-                    {
-                        if (Supplier?.SupportsHash != true)
-                            Execute(
-                                connection,
-                                "UPDATE subtitle_jobs SET stage=$stage WHERE path=$path AND language=$language;",
-                                ("$stage", (int)Stage(target)),
-                                ("$path", target.Path),
-                                ("$language", target.Language)
-                            );
-                        using var command = connection.CreateCommand();
-                        command.CommandText =
-                            "SELECT stage FROM subtitle_jobs WHERE path=$path AND language=$language;";
-                        command.Parameters.AddWithValue("$path", target.Path);
-                        command.Parameters.AddWithValue("$language", target.Language);
-                        return (SubtitleStage)Convert.ToInt32(command.ExecuteScalar());
-                    },
-                    cancellation
-                )
+            var stage = await Run(connection => RefreshStage(connection, target), cancellation)
                 .ConfigureAwait(false);
             var hashing = Supplier?.SupportsHash == true && stage == SubtitleStage.Complete;
             var video = target.Videos.FirstOrDefault(value =>
@@ -370,7 +306,6 @@ internal sealed partial class Acquisition
             };
             var matches = await Lookup(lookup, cancellation).ConfigureAwait(false);
             await ValidateLookup(cancellation).ConfigureAwait(false);
-            Answered(SubtitleFailure.None);
             if (matches.Count == 0)
             {
                 await RecordNoMatch(target, cancellation).ConfigureAwait(false);
@@ -381,7 +316,6 @@ internal sealed partial class Acquisition
                     {
                         for (var index = 0; index < matches.Count; index++)
                         {
-                            var candidate = matches[index];
                             var pending = target with
                             {
                                 Rank = index + 1,
@@ -396,20 +330,7 @@ internal sealed partial class Acquisition
                                 && !Accept(connection, pending, target.Manual, target.Guesses)
                             )
                                 continue;
-                            Execute(
-                                connection,
-                                "UPDATE subtitle_jobs SET reference=$reference,match=$match,outcome=$pending,retry_at=0 WHERE path=$path AND language=$language;",
-                                ("$reference", SupplierId + ":" + candidate.Reference),
-                                (
-                                    "$match",
-                                    (int)(
-                                        candidate.Exact ? SubtitleMatch.Exact : SubtitleMatch.Likely
-                                    )
-                                ),
-                                ("$pending", (int)SubtitleOutcome.Pending),
-                                ("$path", pending.Path),
-                                ("$language", pending.Language)
-                            );
+                            Hold(connection, pending, matches[index]);
                             if (_batch.TryGetValue(target.Path, out var entry))
                                 _batch[pending.Path] = entry;
                             lock (_requestSync)
@@ -467,6 +388,7 @@ internal sealed partial class Acquisition
             var reason = error is InvalidDataException or ArgumentException
                 ? SubtitleFailure.Format
                 : SubtitleFailure.Save;
+            Answered(reason);
             ReportFile(target.Path, reason);
             // A folder that refuses the file refuses it again, so the job waits
             // for Reconcile or Find instead of retrying on a timer.
@@ -487,227 +409,6 @@ internal sealed partial class Acquisition
             await RefreshAllowance().ConfigureAwait(false);
         }
     }
-
-    // What the supplier is asked for a target: its file's name and language at
-    // its stage. The lookup is valid while the target's videos are current.
-    private SubtitleLookup LookupFor(Target target) =>
-        new SubtitleLookup(
-            Path.GetFileName(target.Videos[0].FinalPath),
-            target.Language,
-            token => Validate(target, token)
-        )
-        {
-            Stage = Stage(target),
-            Guesses = target.Guesses,
-        };
-
-    private async Task<IReadOnlyList<SubtitleCandidate>> Lookup(
-        SubtitleLookup lookup,
-        CancellationToken cancellation,
-        bool choices = false
-    )
-    {
-        await lookup.Validate(cancellation).ConfigureAwait(false);
-        var supplier = RequireSupplier(SupplierId);
-        var counter = SearchCount(lookup.FileName, lookup.Language);
-        var downloaded = false;
-        var questions = new List<RequestKey>();
-        async Task<IReadOnlyList<SubtitleCandidate>> Read(SubtitleLookup question)
-        {
-            var key = SearchKey(question);
-            questions.Add(key);
-            var saved = await Run(
-                    connection =>
-                        SavedSearch(connection, key, question.Fresh?.Command.Accepted ?? 0),
-                    cancellation
-                )
-                .ConfigureAwait(false);
-            if (saved is not null)
-                return saved.Candidates;
-            if (question.Fresh is null)
-            {
-                if (
-                    await policy
-                        .Read(new LookupRequest(key, counter), cancellation)
-                        .ConfigureAwait(false) is
-                    { } block
-                )
-                    throw new RequestBlockedException(block);
-            }
-            var answer = await supplier
-                .Candidates(http, _account, question, cancellation)
-                .ConfigureAwait(false);
-            await Run(
-                    connection =>
-                    {
-                        Execute(
-                            connection,
-                            """
-                            INSERT INTO subtitle_searches(provider_id,question_id,answer,checked) VALUES($provider,$question,$answer,$checked)
-                            ON CONFLICT(provider_id,question_id) DO UPDATE SET answer=excluded.answer,reusable=1,rejected=0,checked=excluded.checked;
-                            """,
-                            ("$provider", key.ProviderId),
-                            ("$question", key.QuestionId),
-                            ("$checked", DateTimeOffset.UtcNow.UtcTicks),
-                            ("$answer", JsonSerializer.Serialize(answer))
-                        );
-                        RequestPolicy.Record(
-                            connection,
-                            new(key),
-                            answer.Empty ? RequestOutcome.Missing
-                                : answer.Candidates.Count == 0 ? RequestOutcome.NoMatch
-                                : RequestOutcome.Answered
-                        );
-                        return true;
-                    },
-                    CancellationToken.None
-                )
-                .ConfigureAwait(false);
-            downloaded = true;
-            return answer.Candidates;
-        }
-        var release = FileName.Interpret(lookup.FileName);
-        if (!release.IsSearchable)
-            return [];
-        var candidates = await Read(lookup).ConfigureAwait(false);
-        var exact = Exact(release, candidates);
-        if (!choices && exact is null && lookup.Hash is not null)
-        {
-            candidates = await Read(lookup with { Hash = null }).ConfigureAwait(false);
-            exact = Exact(release, candidates);
-        }
-        if (downloaded)
-            await policy
-                .Record(new(counter, counter), RequestOutcome.Answered)
-                .ConfigureAwait(false);
-        if (exact is null)
-            await Run(
-                    connection =>
-                    {
-                        foreach (var key in questions)
-                            Execute(
-                                connection,
-                                "UPDATE subtitle_searches SET rejected=1 WHERE provider_id=$provider AND question_id=$question;",
-                                ("$provider", key.ProviderId),
-                                ("$question", key.QuestionId)
-                            );
-                        return true;
-                    },
-                    CancellationToken.None
-                )
-                .ConfigureAwait(false);
-        if (choices)
-            return candidates;
-        if (exact is not null)
-            return [exact with { Exact = true }];
-        if (supplier.SupportsHash && lookup.Hash is null)
-            return [];
-        return candidates
-            .OrderByDescending(candidate => SupplierType.Likeness(release, candidate.Release))
-            .DistinctBy(candidate => candidate.Reference)
-            .DistinctBy(candidate => FileName.Normalize(candidate.Release))
-            .Take(lookup.Guesses)
-            .ToArray();
-    }
-
-    private static SubtitleCandidate? Exact(
-        Release release,
-        IEnumerable<SubtitleCandidate> candidates
-    ) =>
-        candidates.FirstOrDefault(candidate =>
-            candidate.HashMatch || SupplierType.SameRelease(release, candidate.Release)
-        );
-
-    private RequestKey SearchCount(string fileName, string language) =>
-        RequestKey.Create(
-            RequireSupplier(SupplierId).ProviderId,
-            "search-count",
-            [Query(fileName), language]
-        );
-
-    private RequestKey SearchKey(SubtitleLookup lookup) =>
-        RequestKey.Create(
-            RequireSupplier(SupplierId).ProviderId,
-            "search",
-            [
-                RequireSupplier(SupplierId).Question(lookup),
-                lookup.Language,
-                lookup.Hash ?? string.Empty,
-                lookup.Hash is null
-                    ? string.Empty
-                    : lookup.Size.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                RequireSupplier(SupplierId).Scope(_account, "search").Identity,
-                lookup.Stage.ToString(),
-            ]
-        );
-
-    private static SubtitleSearch? SavedSearch(
-        SqliteConnection connection,
-        RequestKey key,
-        long since = 0
-    )
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText =
-            "SELECT answer FROM subtitle_searches WHERE provider_id=$provider AND question_id=$question AND reusable=1 AND checked>=$since;";
-        command.Parameters.AddWithValue("$since", since);
-        command.Parameters.AddWithValue("$provider", key.ProviderId);
-        command.Parameters.AddWithValue("$question", key.QuestionId);
-        return command.ExecuteScalar() is string json
-            ? JsonSerializer.Deserialize<SubtitleSearch>(json)
-            : null;
-    }
-
-    private Task RecordNoMatch(Target target, CancellationToken cancellation) =>
-        Run(
-            connection =>
-            {
-                Execute(
-                    connection,
-                    """
-                    UPDATE subtitle_jobs SET outcome=$outcome,retry_at=0,attempts=attempts+1,
-                        fresh=NULL,match=$none WHERE path=$path AND language=$language;
-                    """,
-                    ("$outcome", (int)SubtitleOutcome.NoMatch),
-                    ("$none", (int)SubtitleMatch.None),
-                    ("$path", target.Path),
-                    ("$language", target.Language)
-                );
-                Advance(connection, target);
-                return true;
-            },
-            cancellation
-        );
-
-    private Task SetOutcome(
-        Target target,
-        SubtitleOutcome outcome,
-        DateTimeOffset? retry,
-        CancellationToken cancellation
-    ) =>
-        Run(
-            connection =>
-            {
-                if (outcome == SubtitleOutcome.Pending && retry is null)
-                    retry = DateTimeOffset.UtcNow.AddMinutes(1);
-                var intent = IsActive(outcome) ? target.Fresh : null;
-                Execute(
-                    connection,
-                    """
-                    UPDATE subtitle_jobs SET outcome=$outcome,retry_at=$retry,attempts=attempts+1,
-                        fresh=$fresh
-                    WHERE path=$path AND language=$language;
-                    """,
-                    ("$outcome", (int)outcome),
-                    ("$retry", retry?.ToUnixTimeSeconds() ?? 0),
-                    ("$fresh", intent is null ? null : JsonSerializer.Serialize(intent)),
-                    ("$path", target.Path),
-                    ("$language", target.Language)
-                );
-                return true;
-            },
-            cancellation
-        );
 
     private async Task SaveMatch(
         Target target,
@@ -799,6 +500,7 @@ internal sealed partial class Acquisition
             await policy.Record(request, RequestOutcome.Unusable).ConfigureAwait(false);
             throw;
         }
+        Answered(SubtitleFailure.None);
         await policy.Record(request, RequestOutcome.Answered).ConfigureAwait(false);
         await lookup.Validate(cancellation).ConfigureAwait(false);
         var created = await SubtitleFile
@@ -814,23 +516,6 @@ internal sealed partial class Acquisition
             .ConfigureAwait(false);
         return created;
     }
-
-    private Task Complete(Target target, SubtitleMatch? match = null) =>
-        Run(
-            connection =>
-            {
-                Execute(
-                    connection,
-                    "UPDATE subtitle_jobs SET outcome=$complete,reference=NULL,fresh=NULL,match=COALESCE($match,match) WHERE path=$path AND language=$language;",
-                    ("$complete", (int)SubtitleOutcome.Complete),
-                    ("$match", match is null ? null : (int)match),
-                    ("$path", target.Path),
-                    ("$language", target.Language)
-                );
-                return true;
-            },
-            CancellationToken.None
-        );
 
     internal async Task Find(SubtitleScope scope, int guesses, IReadOnlySet<long>? entries = null)
     {
@@ -857,15 +542,19 @@ internal sealed partial class Acquisition
                 requests = _requests.Token;
             work = CancellationTokenSource.CreateLinkedTokenSource(requests, stop.Token);
             var cancellation = work.Token;
-            var targets = (await Targets(cancellation, entries).ConfigureAwait(false))
-                .Where(Eligible)
-                .ToArray();
+            var targets = await Primary(cancellation, entries).ConfigureAwait(false);
             var command = DateTimeOffset.UtcNow.UtcTicks;
             var accepted = await Run(
                     connection =>
                     {
                         var paths = new HashSet<string>(StringComparer.Ordinal);
-                        foreach (var first in Searchable(connection, targets, scope, entries))
+                        var searchable = Searchable(
+                            connection,
+                            History(connection),
+                            targets,
+                            scope
+                        );
+                        foreach (var first in searchable)
                             if (
                                 Accept(
                                     connection,
@@ -948,24 +637,4 @@ internal sealed partial class Acquisition
             return _manualWork?.Stop() ?? Task.CompletedTask;
         }
     }
-
-    // The fresh answer the person's command asks for; none without a command.
-    private FreshRequest? Fresh(Target target, RetryCommand? command) =>
-        command is null
-            ? null
-            : new(command, SearchCount(target.Videos[0].FinalPath, target.Language));
-
-    private FreshRequest? Fresh(Target target)
-    {
-        if (
-            target.Fresh is not { } intent
-            || intent.Key != SearchCount(target.Videos[0].FinalPath, target.Language)
-        )
-            return null;
-        if (!_retryCommands.TryGetValue(intent.Accepted, out var command))
-            _retryCommands.Add(intent.Accepted, command = new(intent.Accepted));
-        return new(command, intent.Key);
-    }
-
-    private sealed record SearchIntent(RequestKey Key, long Accepted);
 }

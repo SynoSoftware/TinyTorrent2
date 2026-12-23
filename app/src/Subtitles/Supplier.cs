@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Network;
 using Syno.TinyTorrent.Subtitles.Suppliers;
@@ -58,7 +59,7 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
     internal async Task<Allowance> Allowance(Account account)
     {
         var search = await policy
-            .Read([QuotaScope(account), Scope(account, "search")], CancellationToken.None)
+            .Read(Request(account, "search"), CancellationToken.None)
             .ConfigureAwait(false);
         var download = await policy
             .Read(Scope(account, "download"), CancellationToken.None)
@@ -98,6 +99,18 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
 
     internal ProviderAccess Authentication(Account account) => Scope(account, string.Empty);
 
+    /// <summary>
+    /// A request of the operation to the supplier's API, as the request policy
+    /// judges it.
+    /// </summary>
+    internal OutboundRequest Request(Account account, string operation) =>
+        new(Scope(account, operation))
+        {
+            Windows = supplier.RateWindows,
+            Authentication = Authentication(account),
+            Allowance = QuotaScope(account),
+        };
+
     // The key a request sends: the person's own, or else the one built into
     // the release, which a password supplier always sends.
     private string ApiKey(Account account) =>
@@ -111,7 +124,12 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
             Purpose = "check",
             Fresh = new(command, RequestKey.Create(Scope(account, "check").ProviderId, "check", [])),
         };
-        await supplier.Check(Client(operation), cancellation).ConfigureAwait(false);
+        await Answer(async () =>
+            {
+                await supplier.Check(Client(operation), cancellation).ConfigureAwait(false);
+                return true;
+            })
+            .ConfigureAwait(false);
         await policy.Succeed(Scope(account, "check")).ConfigureAwait(false);
         await policy.Succeed(Authentication(account)).ConfigureAwait(false);
     }
@@ -129,8 +147,7 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
             Purpose = "download",
             Fresh = lookup.Fresh,
         };
-        var reply = await supplier
-            .Download(candidate, Client(operation), cancellation)
+        var reply = await Answer(() => supplier.Download(candidate, Client(operation), cancellation))
             .ConfigureAwait(false);
         var bytes = await Decode(reply, cancellation).ConfigureAwait(false);
         await policy.Succeed(Scope(account, "download")).ConfigureAwait(false);
@@ -206,7 +223,9 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
         CancellationToken cancellation
     )
     {
-        if (await supplier.Titles(query, client, cancellation).ConfigureAwait(false) is { } titles)
+        var catalogue = await Answer(() => supplier.Titles(query, client, cancellation))
+            .ConfigureAwait(false);
+        if (catalogue is { } titles)
         {
             if (Choose(query.Release, titles) is not { } titleId)
                 return new([], titles.Count == 0);
@@ -217,8 +236,7 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
         Listing? title = null;
         for (var page = 1; ; page++)
         {
-            var reply = await supplier
-                .Search(query, page, client, cancellation)
+            var reply = await Answer(() => supplier.Search(query, page, client, cancellation))
                 .ConfigureAwait(false);
             // A supplier that matches the file to a title answers every page for
             // that title, so a page under another title contradicts the first.
@@ -240,6 +258,32 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
             }
         }
         return new(candidates, empty);
+    }
+
+    // Runs one of the supplier's operations. An answer with a shape its reader
+    // did not expect can throw anything, so it is an answer the supplier cannot
+    // read, which fails this operation alone. The host's own failures pass the
+    // supplier on their way out of Send, so they keep their meaning.
+    private static async Task<T> Answer<T>(Func<Task<T>> operation)
+    {
+        try
+        {
+            return await operation().ConfigureAwait(false);
+        }
+        catch (Exception error)
+            when (error
+                    is not (
+                        SubtitleException
+                        or OperationCanceledException
+                        or RequestBlockedException
+                        or StepYieldedException
+                        or SqliteException
+                    )
+            )
+        {
+            System.Diagnostics.Debug.WriteLine($"Unreadable supplier answer: {error}");
+            throw new SubtitleException(SubtitleFailure.Format);
+        }
     }
 
     private static Task<byte[]> Decode(ProviderReply reply, CancellationToken cancellation)
@@ -341,19 +385,16 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
         var account = operation.Account;
         var link = kind == SupplierRequest.Link;
         var download = operation.Purpose == "download";
-        var scope = link
-            ? new ProviderAccess(ProviderId, RequestKey.Digest(message.RequestUri!.Host), "file")
-            : Scope(account, kind == SupplierRequest.SignIn ? "authentication" : operation.Purpose);
-        return new ProviderCall(
-            message,
-            policy,
-            new(scope)
-            {
-                Windows = link ? [] : supplier.RateWindows,
-                Authentication = link ? null : Authentication(account),
-                Allowance = link ? null : QuotaScope(account),
-            }
-        )
+        // A file link belongs to its host, not to the account and its limits.
+        var outbound = link
+            ? new OutboundRequest(
+                new(ProviderId, RequestKey.Digest(message.RequestUri!.Host), "file")
+            )
+            : Request(
+                account,
+                kind == SupplierRequest.SignIn ? "authentication" : operation.Purpose
+            );
+        return new ProviderCall(message, policy, outbound)
         {
             Fresh = operation.Fresh,
             CanRedirect = message.Method == HttpMethod.Get,
@@ -369,7 +410,7 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
                 return exhausted is null && reply.Status != HttpStatusCode.PaymentRequired
                     ? null
                     : new Quota(
-                        download ? Scope(account, "download") : scope,
+                        download ? Scope(account, "download") : outbound.Access,
                         exhausted?.Until ?? reply.RetryAt
                     );
             },

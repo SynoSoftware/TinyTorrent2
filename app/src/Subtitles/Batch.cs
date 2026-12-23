@@ -146,9 +146,7 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
             while (_bridge.IsVisible && _bridge.Model is { } model)
             {
                 var version = _recount;
-                var counts = new int[3];
-                for (var scope = 0; scope < counts.Length && version == _recount; scope++)
-                    counts[scope] = await model.Count((SubtitleScope)scope, _entries);
+                var counts = await model.Count(_entries);
                 if (version != _recount)
                     continue;
                 _counts = counts;

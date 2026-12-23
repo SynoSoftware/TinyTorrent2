@@ -205,6 +205,7 @@ internal sealed class Features
         var subtitles = new SubtitleAcquisition(_database, _http, policy)
         {
             Work = Work,
+            LogDirectory = App.LogDirectory,
         };
         Subtitles = subtitles;
         subtitles.SetDisplayed(Library.Displayed);

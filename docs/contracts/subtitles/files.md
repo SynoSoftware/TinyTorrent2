@@ -22,6 +22,14 @@ cannot cancel work still needed by another accepted source. Different video
 paths that produce the same subtitle name are ambiguous; leave that collision
 alone rather than acquiring or relabeling a subtitle for the wrong video.
 
+A job, a choice and a deletion read only the videos in the subtitle's folder
+whose names without extension give that subtitle its name. That includes a second
+such video, because it makes the name ambiguous. Finishing a job then reads the
+rows of subtitle work and, after a save, the subtitle records, but no other
+movie, so a large library does not slow each job.
+Reconciliation, and the count of a search over the whole collection, read every
+torrent movie: any of them can have moved or can be searched.
+
 A request refused by local search protection leaves a blocked, unfinished job,
 not a failed download or a completed search with no match. It waits without
 polling; Reset search protection reopens blocked work, including manual jobs.

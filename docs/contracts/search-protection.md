@@ -88,7 +88,7 @@ operation. `Supplier.Operation` carries the account and validity check through
 `Supplier.Send`; the allowance checks belong to the policy, and the validity
 check runs before each send, including redirects and login. Authentication
 controls which credentials are sent, not whether pacing applies to an
-unauthenticated download. Library's `SaveSearch` and `SaveResponse` commit
+unauthenticated download. Library's `SaveSearch` and `SaveRecord` commit
 related data together and finish after caller cancellation; protection extends
 those paths and adds no parallel operation or persistence layer.
 
@@ -272,6 +272,16 @@ conservative policy, not a measured optimum or a supplier rate claim. The
 bounded usage that long quota windows need persists, including SubSource's
 declared windows. In-session pacing uses monotonic elapsed time; saved deadlines
 use UTC.
+
+One judgment in RequestPolicy decides whether a request may start. The request
+itself and every view that explains a wait use it, so a search that a full rate
+window holds shows its wait and never shows as running. The judgment reads the
+request's access, authentication and allowance scopes, in this order:
+
+1. A remote wait, then a refusal, because only the provider or the person ends
+   them. The longest wait counts, because the request waits for all of them.
+2. A full rate window, until the start that fills it leaves the window.
+3. A backoff, which a fresh request may pass.
 
 Temporary failures use a 30-second exponential backoff with small jitter and a
 maximum of one hour including jitter. The streak and due time persist at access

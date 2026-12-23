@@ -237,7 +237,8 @@ internal sealed partial class OpenSubtitles : ISupplier
         foreach (var feature in Data(document.RootElement).EnumerateArray())
         {
             if (
-                !feature.TryGetProperty("attributes", out var attributes)
+                feature.ValueKind != JsonValueKind.Object
+                || !feature.TryGetProperty("attributes", out var attributes)
                 || attributes.ValueKind != JsonValueKind.Object
                 || !long.TryParse(
                     Text(feature, "id"),

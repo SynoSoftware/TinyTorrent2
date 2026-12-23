@@ -766,7 +766,7 @@ INSERT INTO identifications SELECT origin,file_index,'tmdb','movie/9',1,17000000
             New-Value 'Shared.SourceFile' @($_, $movie, $movie, [long]100) @{ Complete = $true; Wanted = $true }
         }
         Invoke-Value $sources 'Replace' @($first, (New-Values 'Shared.SourceFile' @($releaseFiles)), $cancel) | Out-Null
-        $targets = @(Invoke-Value $batch 'Targets' @($cancel, $null) | Where-Object {
+        $targets = @(Invoke-Value $batch 'Targets' @($cancel) | Where-Object {
             $_.Language -eq 'en' -and $_.GetType().GetProperty('Rank', $flags).GetValue($_) -eq 1
         } | Sort-Object Path)
         $validate = [Linq.Expressions.Expression]::Lambda([Func[Threading.CancellationToken, Threading.Tasks.Task]],
@@ -837,7 +837,7 @@ INSERT INTO identifications SELECT origin,file_index,'tmdb','movie/9',1,17000000
             New-Value 'Shared.SourceFile' @($_, $movie, $movie, [long]100) @{ Complete = $true; Wanted = $true }
         }
         Invoke-Value $sources 'Replace' @($first, (New-Values 'Shared.SourceFile' @($batchFiles)), $cancel) | Out-Null
-        $targets = Invoke-Value $batch 'Targets' @($cancel, $null)
+        $targets = Invoke-Value $batch 'Targets' @($cancel)
         $primary = @($targets | Where-Object { $_.GetType().GetProperty('Rank', $flags).GetValue($_) -eq 1 -and $_.Language -eq 'en' } | Sort-Object Path)
         Invoke-Value $batch 'Record' @($primary[0], $false, $cancel, $null) | Out-Null
         $matchType = $assembly.GetType('Syno.TinyTorrent.SubtitleMatch')
@@ -847,27 +847,27 @@ INSERT INTO identifications SELECT origin,file_index,'tmdb','movie/9',1,17000000
                 '$path' = $target.Path; '$index' = $case[0]; '$movie' = $target.Videos[0].GetType().GetProperty('FinalPath', $flags).GetValue($target.Videos[0]); '$match' = [int][Enum]::Parse($matchType, $case[1])
             } | Out-Null
         }
+        # Count gives the movies of each scope, in the scopes' order.
         $scopeType = $assembly.GetType('Syno.TinyTorrent.SubtitleScope')
         $newScope = [Enum]::Parse($scopeType, 'New')
         $noExact = [Enum]::Parse($scopeType, 'NoExactMatch')
         $allScope = [Enum]::Parse($scopeType, 'All')
-        Require ((Invoke-Value $batch 'Count' @($newScope, $null)) -eq 3 -and
-            (Invoke-Value $batch 'Count' @($noExact, $null)) -eq 3 -and
-            (Invoke-Value $batch 'Count' @($allScope, $null)) -eq 4) 'Batch scope confused new, exact, failed and likely matches.'
+        $counts = Invoke-Value $batch 'Count' @(, $null)
+        Require ($counts[[int]$newScope] -eq 3 -and $counts[[int]$noExact] -eq 3 -and $counts[[int]$allScope] -eq 4) 'Batch scope confused new, exact, failed and likely matches.'
         Invoke-Value $policy 'SaveLimit' @(2, $cancel) | Out-Null
         $counter = Invoke-Value $batch 'SearchCount' @($primary[0].Videos[0].GetType().GetProperty('FinalPath', $flags).GetValue($primary[0].Videos[0]), 'en')
         Sql 'INSERT INTO request_counts VALUES($supplier,$query,2);' @{
             '$supplier' = $counter.ProviderId; '$query' = $counter.QuestionId
         } | Out-Null
-        Require ((Invoke-Value $batch 'Count' @($newScope, $null)) -eq 2 -and
-            (Invoke-Value $batch 'Count' @($allScope, $null)) -eq 4) 'The search cap did not distinguish New from an explicit All request.'
+        $counts = Invoke-Value $batch 'Count' @(, $null)
+        Require ($counts[[int]$newScope] -eq 2 -and $counts[[int]$allScope] -eq 4) 'The search cap did not distinguish New from an explicit All request.'
         Invoke-Value $policy 'SaveLimit' @(5, $cancel) | Out-Null
         $selected = [Collections.Generic.HashSet[long]]::new()
         $selected.Add($primary[2].Videos[0].GetType().GetProperty('EntryId', $flags).GetValue($primary[2].Videos[0])) | Out-Null
-        Require ((Invoke-Value $batch 'Count' @($noExact, $selected)) -eq 1) 'Batch count escaped the Library selection.'
+        Require ((Invoke-Value $batch 'Count' @(, $selected))[[int]$noExact] -eq 1) 'Batch count escaped the Library selection.'
         $selected.Add($primary[1].Videos[0].GetType().GetProperty('EntryId', $flags).GetValue($primary[1].Videos[0])) | Out-Null
-        Require ((Invoke-Value $batch 'Count' @($newScope, $selected)) -eq 1 -and
-            (Invoke-Value $batch 'Count' @($allScope, $selected)) -eq 2) 'All movies excluded selected movies with earlier subtitle searches.'
+        $counts = Invoke-Value $batch 'Count' @(, $selected)
+        Require ($counts[[int]$newScope] -eq 1 -and $counts[[int]$allScope] -eq 2) 'All movies excluded selected movies with earlier subtitle searches.'
         Invoke-Value $batch 'SetConnected' @($true) | Out-Null
         # Find waits for the held database, so Stop and a disconnect reach it
         # before it accepts the batch: Stop ends it silently, a disconnect
@@ -1127,7 +1127,7 @@ public sealed class SubtitleSearchReply : HttpMessageHandler {
         $operation.Wait()
         try {
             Invoke-Value $search 'SetConnected' @($true) | Out-Null
-            $targets = @(Invoke-Value $search 'Targets' @($cancel, $null) | Where-Object { $_.Language -eq 'en' } | Sort-Object Path)
+            $targets = @(Invoke-Value $search 'Targets' @($cancel) | Where-Object { $_.Language -eq 'en' } | Sort-Object Path)
             $target = @($targets | Where-Object { $_.GetType().GetProperty('Rank', $flags).GetValue($_) -eq 1 })[0]
             $connection = $database.GetType().GetField('_connection', $flags).GetValue($database)
             $counter = Invoke-Value $search 'SearchCount' @('Search.Once.2024.mkv', 'en')
@@ -1513,7 +1513,7 @@ public sealed class CityFailure {
             Require ($scan.Unreadable -gt 0 -and (Sql 'SELECT COUNT(*) FROM subtitle_languages;') -eq $beforeUnreadable) 'An unreadable scan discarded existing coverage.'
         }
         finally { $locked.Dispose() }
-        $targets = Invoke-Value $inventory 'Targets' @($cancel, $null)
+        $targets = Invoke-Value $inventory 'Targets' @($cancel)
         $englishTarget = @($targets | Where-Object { $_.Language -eq 'en' -and $_.GetType().GetProperty('Rank', $flags).GetValue($_) -eq 1 })[0]
         $connection = $database.GetType().GetField('_connection', $flags).GetValue($database)
         $recorded = $inventory.GetType().GetMethod('Recorded', [Reflection.BindingFlags]'Static,NonPublic')
@@ -1686,7 +1686,7 @@ INSERT INTO subtitle_output_sources(path,language,origin,file_index,movie_path) 
         '$path' = $caption; '$language' = 'en'; '$origin' = 'first'; '$movie' = $path
     } | Out-Null
 
-    $targets = Invoke-Value $subtitles 'Targets' @($cancel, $null)
+    $targets = Invoke-Value $subtitles 'Targets' @($cancel)
     $target = $targets | Where-Object { $_.Path -eq $caption } | Select-Object -First 1
     Sql 'DELETE FROM subtitle_outputs WHERE path=$path;' @{ '$path' = $caption } | Out-Null
     Sql 'UPDATE file_reads SET collected=0;' | Out-Null

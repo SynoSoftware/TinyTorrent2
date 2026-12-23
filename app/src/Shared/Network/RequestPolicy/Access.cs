@@ -15,8 +15,7 @@ internal sealed partial class RequestPolicy
         CancellationToken cancellation
     )
     {
-        var access = request.Access;
-        var pacing = request.Allowance ?? access;
+        var pacing = request.Pacing;
         var scope = (pacing.ProviderId, pacing.Identity);
         while (true)
         {
@@ -34,38 +33,28 @@ internal sealed partial class RequestPolicy
                             connection =>
                             {
                                 var now = DateTimeOffset.UtcNow;
-                                var holds = Holds(connection, access);
-                                if (
-                                    request.Authentication is { } authentication
-                                    && authentication != access
-                                )
-                                    holds.AddRange(Holds(connection, authentication));
-                                if (request.Allowance is { } allowance && allowance != access)
-                                    holds.AddRange(Holds(connection, allowance));
-                                foreach (
-                                    var hold in holds.Where(hold =>
-                                        hold.Block.Kind != RequestBlockKind.Backoff
-                                    )
-                                )
-                                    if (
-                                        (hold.Block.RetryAt is null || hold.Block.RetryAt > now)
-                                        && !(
-                                            hold.Block.Kind == RequestBlockKind.Attention
-                                            && fresh?.Command.Recheck == true
-                                            && fresh.Admit(hold.Access, hold.Checked)
-                                        )
-                                    )
-                                        throw new RequestBlockedException(hold.Block);
+                                var full = Full(connection, request, now);
+                                if (Judge(connection, request.Scopes, full, fresh) is { } block)
+                                {
+                                    throw new RequestBlockedException(block);
+                                }
                                 using var command = AccessCommand(connection, pacing);
                                 command.CommandText = """
                                     DELETE FROM request_usage WHERE started<=$oldest;
-                                    SELECT started FROM request_usage WHERE provider_id=$provider AND identity=$identity
-                                        AND started>$since ORDER BY started;
+                                    SELECT MAX(started) FROM request_usage WHERE provider_id=$provider AND identity=$identity;
                                     """;
                                 command.Parameters.AddWithValue(
                                     "$oldest",
                                     now.AddDays(-1).UtcTicks
                                 );
+                                // Saved spacing also prevents reopening from admitting an immediate second start.
+                                if (
+                                    command.ExecuteScalar() is long last
+                                    && last > now.AddSeconds(-1).UtcTicks
+                                )
+                                {
+                                    return new DateTimeOffset(last, TimeSpan.Zero).AddSeconds(1) - now;
+                                }
                                 var retention =
                                     request.Windows.Count == 0
                                         ? TimeSpan.FromSeconds(1)
@@ -74,42 +63,6 @@ internal sealed partial class RequestPolicy
                                     "$since",
                                     (now - retention).UtcTicks
                                 );
-                                var usage = new List<DateTimeOffset>();
-                                using (var reader = command.ExecuteReader())
-                                    while (reader.Read())
-                                        usage.Add(new(reader.GetInt64(0), TimeSpan.Zero));
-                                DateTimeOffset? due = null;
-                                foreach (var window in request.Windows)
-                                {
-                                    var recent = usage
-                                        .Where(time => time > now - window.Duration)
-                                        .ToArray();
-                                    if (recent.Length >= window.Maximum)
-                                    {
-                                        var next =
-                                            recent[recent.Length - window.Maximum]
-                                            + window.Duration;
-                                        if (due is null || next > due)
-                                            due = next;
-                                    }
-                                }
-                                if (due is { } deadline)
-                                    throw new RequestBlockedException(
-                                        new(RequestBlockKind.Allowance, deadline)
-                                    );
-                                // Saved spacing also prevents reopening from admitting an immediate second start.
-                                if (usage.LastOrDefault() is var last && last > now.AddSeconds(-1))
-                                    return last.AddSeconds(1) - now;
-                                foreach (
-                                    var hold in holds.Where(hold =>
-                                        hold.Block.Kind == RequestBlockKind.Backoff
-                                    )
-                                )
-                                    if (
-                                        hold.Block.RetryAt > now
-                                        && fresh?.Admit(hold.Access, hold.Checked) != true
-                                    )
-                                        throw new RequestBlockedException(hold.Block);
                                 command.CommandText = """
                                     DELETE FROM request_usage WHERE provider_id=$provider AND identity=$identity AND started<=$since;
                                     INSERT INTO request_usage(provider_id,identity,started) VALUES($provider,$identity,$now);
@@ -144,21 +97,100 @@ internal sealed partial class RequestPolicy
         CancellationToken cancellation
     ) => database.Run(connection => Read(connection, scopes), cancellation);
 
-    internal RequestBlock? Read(SqliteConnection connection, IReadOnlyList<ProviderAccess> scopes)
+    internal RequestBlock? Read(SqliteConnection connection, IReadOnlyList<ProviderAccess> scopes) =>
+        Judge(connection, scopes, full: null, fresh: null);
+
+    /// <summary>
+    /// What stops <paramref name="request"/> now, as <see cref="Reserve"/>
+    /// judges it, or null when it may start. It reserves nothing.
+    /// </summary>
+    internal Task<RequestBlock?> Read(OutboundRequest request, CancellationToken cancellation) =>
+        database.Run(connection => Read(connection, request), cancellation);
+
+    internal RequestBlock? Read(SqliteConnection connection, OutboundRequest request) =>
+        Judge(
+            connection,
+            request.Scopes,
+            Full(connection, request, DateTimeOffset.UtcNow),
+            fresh: null
+        );
+
+    // Decides what stops a request, for the request itself and for the views
+    // that show why work waits, so a view never shows refused work as running.
+    // A wait the provider asked for and a refusal come first, because only the
+    // provider or the person ends them. A full rate window follows. A backoff
+    // is last, because a fresh request may pass it.
+    private static RequestBlock? Judge(
+        SqliteConnection connection,
+        IEnumerable<ProviderAccess> scopes,
+        RequestBlock? full,
+        FreshRequest? fresh
+    )
     {
         var now = DateTimeOffset.UtcNow;
-        RequestBlock? backoff = null;
-        foreach (var scope in scopes)
-        foreach (var hold in Holds(connection, scope))
+        // A request waits for all its holds, so the longest one of a kind says
+        // when it can start.
+        var holds = scopes
+            .SelectMany(scope => Holds(connection, scope))
+            .Where(hold => hold.Block.RetryAt is null || hold.Block.RetryAt > now)
+            .OrderBy(hold => hold.Block.Kind == RequestBlockKind.RemoteWait ? 0 : 1)
+            .ThenByDescending(hold => hold.Block.RetryAt)
+            .ToArray();
+        foreach (var hold in holds.Where(hold => hold.Block.Kind != RequestBlockKind.Backoff))
         {
-            var block = hold.Block;
-            if (block.RetryAt <= now)
-                continue;
-            if (!block.CanForce)
-                return block;
-            backoff ??= block;
+            var rechecked =
+                hold.Block.Kind == RequestBlockKind.Attention
+                && fresh?.Command.Recheck == true
+                && fresh.Admit(hold.Access, hold.Checked);
+            if (!rechecked)
+            {
+                return hold.Block;
+            }
         }
-        return backoff;
+        if (full is not null)
+        {
+            return full;
+        }
+        foreach (var hold in holds.Where(hold => hold.Block.Kind == RequestBlockKind.Backoff))
+        {
+            if (fresh?.Admit(hold.Access, hold.Checked) != true)
+            {
+                return hold.Block;
+            }
+        }
+        return null;
+    }
+
+    // The block of the request's rate windows until each has room again, or
+    // null when each has room now.
+    private static RequestBlock? Full(
+        SqliteConnection connection,
+        OutboundRequest request,
+        DateTimeOffset now
+    )
+    {
+        using var command = AccessCommand(connection, request.Pacing);
+        // A window is full when its last Maximum starts all lie within it, and
+        // has room when the oldest of them leaves it.
+        command.CommandText = """
+            SELECT started FROM request_usage
+            WHERE provider_id=$provider AND identity=$identity AND started>$since
+            ORDER BY started DESC LIMIT 1 OFFSET $newer;
+            """;
+        var since = command.Parameters.AddWithValue("$since", 0L);
+        var newer = command.Parameters.AddWithValue("$newer", 0);
+        DateTimeOffset? due = null;
+        foreach (var window in request.Windows)
+        {
+            since.Value = (now - window.Duration).UtcTicks;
+            newer.Value = window.Maximum - 1;
+            if (command.ExecuteScalar() is long started)
+            {
+                var room = new DateTimeOffset(started, TimeSpan.Zero) + window.Duration;
+                due = due > room ? due : room;
+            }
+        }
+        return due is null ? null : new(RequestBlockKind.Allowance, due);
     }
 
     internal Task<RequestBlock> Fail(ProviderAccess access, RequestBlock block) =>
@@ -233,11 +265,8 @@ internal sealed partial class RequestPolicy
         using var command = AccessCommand(connection, access);
         command.CommandText = """
             SELECT reason,retry_at,checked,operation FROM request_holds
-            WHERE provider_id=$provider AND identity=$identity AND operation IN ('',$operation)
-            ORDER BY CASE reason WHEN $remote THEN 0 WHEN $attention THEN 1 ELSE 2 END,retry_at DESC;
+            WHERE provider_id=$provider AND identity=$identity AND operation IN ('',$operation);
             """;
-        command.Parameters.AddWithValue("$remote", (int)RequestBlockKind.RemoteWait);
-        command.Parameters.AddWithValue("$attention", (int)RequestBlockKind.Attention);
         var holds = new List<AccessHold>();
         using var reader = command.ExecuteReader();
         while (reader.Read())
@@ -278,6 +307,13 @@ internal sealed record OutboundRequest(ProviderAccess Access)
     internal IReadOnlyList<RateWindow> Windows { get; init; } = [];
     internal ProviderAccess? Authentication { get; init; }
     internal ProviderAccess? Allowance { get; init; }
+
+    /// <summary>The access whose starts are spaced and counted in the windows.</summary>
+    internal ProviderAccess Pacing => Allowance ?? Access;
+
+    /// <summary>Every access whose holds stop the request.</summary>
+    internal IEnumerable<ProviderAccess> Scopes =>
+        new[] { Access, Authentication, Allowance }.OfType<ProviderAccess>().Distinct();
 }
 
 internal sealed class RetryCommand(long accepted)
