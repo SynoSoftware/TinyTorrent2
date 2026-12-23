@@ -588,9 +588,9 @@ issues own actionable work and its status.
   provider holds.
 - [Rerun](../../app/src/Shared/Rerun.cs) runs a background pass again
   when it is requested during its run. Subtitle reconciliation, the check
-  of displayed movies and the file-properties read use it. The metadata
-  sweep does not, because `VideoLookup.Refresh` decides whether a new
-  sweep may start.
+  of displayed movies, the file-properties read and the disk discovery
+  refresh use it. The metadata sweep does not, because
+  `VideoLookup.Refresh` decides whether a new sweep may start.
 
 Each `Setting` saves through a `SettingStore`. A store says whether its value
 can be edited and saved, saves it, and says whether a failed save proves the

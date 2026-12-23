@@ -88,6 +88,13 @@ internal sealed record ProviderOption(
     internal bool IsOnline => Dataset is null;
 }
 
+/// <summary>
+/// The online provider the person chose, and whether it downloads information
+/// automatically. <paramref name="Option"/> is null when no provider is chosen,
+/// and in the saved choice when this release does not have the saved provider.
+/// </summary>
+internal sealed record ProviderChoice(ProviderOption? Option, bool AutomaticDownload);
+
 public sealed record VideoChoice(string CatalogId, string VideoId, VideoKind Kind, string Title)
 {
     public int? Year { get; init; }

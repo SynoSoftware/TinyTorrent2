@@ -31,9 +31,8 @@ internal sealed class DiskSource : IAsyncDisposable
     // last choice: Disable waits for the running refresh before it saves.
     private readonly SemaphoreSlim _switching = new(1, 1);
     private readonly Timer _timer;
+    private readonly Rerun _refreshes;
     private CancellationTokenSource _generation;
-    private Task? _running;
-    private bool _queued;
     private bool _enabled;
     private bool _ready;
     private bool _shown;
@@ -56,6 +55,7 @@ internal sealed class DiskSource : IAsyncDisposable
         _work = work;
         _generation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _timer = new Timer(_ => Trigger(automatic: true));
+        _refreshes = new(RefreshPass);
     }
 
     internal event EventHandler? Changed;
@@ -171,7 +171,6 @@ internal sealed class DiskSource : IAsyncDisposable
         await _switching.WaitAsync(_lifetime.Token).ConfigureAwait(false);
         try
         {
-            Task? running;
             lock (_gate)
             {
                 _enabled = false;
@@ -180,13 +179,9 @@ internal sealed class DiskSource : IAsyncDisposable
                 State = new(DiskStatus.Off);
                 Schedule();
                 Restart();
-                running = _running;
             }
             Changed?.Invoke(this, EventArgs.Empty);
-            if (running is not null)
-            {
-                await running.ConfigureAwait(false);
-            }
+            await _refreshes.Completion.ConfigureAwait(false);
             if (await _sources.DisableDiscovery(_lifetime.Token).ConfigureAwait(false))
             {
                 Published?.Invoke(this, EventArgs.Empty);
@@ -236,15 +231,18 @@ internal sealed class DiskSource : IAsyncDisposable
     internal Task<FolderChoices> ReadFolders() => _sources.ReadFolders(_lifetime.Token);
 
     // Ends the running refresh, whose answer was asked with the old folder
-    // choices or option, so it saves nothing; a new one follows it when the
-    // caller triggers. The caller holds _gate.
+    // choices or option, so it saves nothing more. While the option is on, a
+    // new one follows it. The caller holds _gate.
     private void Restart()
     {
-        _queued = _running is not null;
         _accepted = null;
         _generation.Cancel();
         _generation.Dispose();
         _generation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        if (!_refreshes.Completion.IsCompleted)
+        {
+            _refreshes.Request();
+        }
     }
 
     // An automatic trigger does not retry a failure: after one, only the
@@ -269,35 +267,25 @@ internal sealed class DiskSource : IAsyncDisposable
             _waiting = false;
             // The running answer may be older than the change that caused
             // this trigger, so one more refresh follows it.
-            if (_running is not null)
-            {
-                _queued = true;
-                return;
-            }
-            _running = Task.Run(Run);
+            _refreshes.Request();
         }
     }
 
-    private async Task Run()
+    private async Task RefreshPass()
     {
-        while (true)
+        CancellationToken cancellation;
+        lock (_gate)
         {
-            CancellationToken cancellation;
-            lock (_gate)
+            if (!_enabled || _lifetime.IsCancellationRequested)
             {
-                _queued = false;
-                cancellation = _generation.Token;
+                return;
             }
-            await RefreshOnce(cancellation).ConfigureAwait(false);
-            lock (_gate)
-            {
-                Schedule();
-                if (!_queued || !_enabled || _lifetime.IsCancellationRequested)
-                {
-                    _running = null;
-                    return;
-                }
-            }
+            cancellation = _generation.Token;
+        }
+        await RefreshOnce(cancellation).ConfigureAwait(false);
+        lock (_gate)
+        {
+            Schedule();
         }
     }
 
@@ -335,7 +323,7 @@ internal sealed class DiskSource : IAsyncDisposable
                 run.Operation.Error = failure;
                 return;
             }
-            var changed = await Accept(answer.Json, volumes, run.Token).ConfigureAwait(false);
+            await Accept(answer.Json, volumes, run.Token).ConfigureAwait(false);
             var unready = volumes.Where(volume => volume.Readiness != VolumeReadiness.Ready).ToArray();
             Report(
                 new DiskState(
@@ -352,10 +340,6 @@ internal sealed class DiskSource : IAsyncDisposable
                 }
             );
             run.Operation.Outcome = WorkOutcome.Completed;
-            if (changed)
-            {
-                Published?.Invoke(this, EventArgs.Empty);
-            }
         }
         catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
         {
@@ -377,7 +361,8 @@ internal sealed class DiskSource : IAsyncDisposable
     }
 
     /// <summary>
-    /// Saves what an answer changed and reports whether the catalogue changed.
+    /// Saves what an answer changed, raises <see cref="Published"/> after each
+    /// job that changed the catalogue, and returns whether any job did.
     /// An answer whose files are the same bytes as the last accepted one's
     /// writes nothing. A saved file on a volume that
     /// <paramref name="volumes"/> names as not ready is left alone.
@@ -456,9 +441,17 @@ internal sealed class DiskSource : IAsyncDisposable
         var jobs = Jobs(added, updated, removed.Select(file => file.Index).ToList());
         for (var job = 0; job < jobs.Count; job++)
         {
-            changed |= await _sources
-                .AcceptDisk(jobs[job] with { Confirms = job == jobs.Count - 1 }, cancellation)
-                .ConfigureAwait(false);
+            if (
+                await _sources
+                    .AcceptDisk(jobs[job] with { Confirms = job == jobs.Count - 1 }, cancellation)
+                    .ConfigureAwait(false)
+            )
+            {
+                changed = true;
+                // A refresh that ends before its last job keeps the jobs it
+                // saved, so each job shows its own files.
+                Published?.Invoke(this, EventArgs.Empty);
+            }
         }
         lock (_gate)
         {
@@ -731,17 +724,12 @@ internal sealed class DiskSource : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        Task? running;
         lock (_gate)
         {
             _lifetime.Cancel();
-            running = _running;
         }
         await _timer.DisposeAsync().ConfigureAwait(false);
-        if (running is not null)
-        {
-            await running.ConfigureAwait(false);
-        }
+        await _refreshes.Completion.ConfigureAwait(false);
         _generation.Dispose();
         _lifetime.Dispose();
     }

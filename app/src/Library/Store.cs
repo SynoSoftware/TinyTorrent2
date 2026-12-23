@@ -98,14 +98,16 @@ internal sealed partial class Store(Database database, Imdb.Dataset imdb)
     // because the data is newer than the provider's saved rating. A video
     // without an IMDb ID is found in the data by its file name, so every
     // video the data can name has a rating, matched or not. Search returns
-    // before this lookup; Browser applies it to the rows it has shown.
-    internal async Task<IReadOnlyList<Entry>> Rate(
+    // before this lookup; Browser applies it to the rows it has shown. The
+    // result depends only on the entry and the data, so Browser keeps it
+    // while neither changes.
+    internal async Task<RatedEntries> Rate(
         IReadOnlyList<Entry> entries,
         CancellationToken cancellation
     )
     {
         if (!imdb.IsInstalled)
-            return entries;
+            return new(entries, IsComplete: true);
         var ratings = await imdb.Ratings(
                 entries.Select(entry => entry.ImdbId).OfType<long>().ToHashSet(),
                 cancellation
@@ -122,24 +124,27 @@ internal sealed partial class Store(Database database, Imdb.Dataset imdb)
         var byName = new Dictionary<long, Rating>();
         for (var index = 0; index < withoutId.Length; index++)
         {
-            if (fileNameRatings[index] is { } found)
+            if (fileNameRatings?[index] is { } found)
             {
                 byName[withoutId[index].EntryId] = found;
             }
         }
-        return ratings.Count == 0 && byName.Count == 0
-            ? entries
-            : entries
-                .Select(entry =>
-                    entry.ImdbId is { } id && ratings.TryGetValue(id, out var rating)
-                    || byName.TryGetValue(entry.EntryId, out rating)
-                        ? entry with
-                        {
-                            Ratings = entry.Ratings with { Imdb = rating },
-                        }
-                        : entry
+        var rated = entries
+            .Select(entry =>
+                (
+                    entry.ImdbId is { } id
+                        ? ratings?.GetValueOrDefault(id)
+                        : byName.GetValueOrDefault(entry.EntryId)
                 )
-                .ToArray();
+                    is { } rating
+                    ? entry with
+                    {
+                        Ratings = entry.Ratings with { Imdb = rating },
+                    }
+                    : entry
+            )
+            .ToArray();
+        return new(rated, IsComplete: ratings is not null && fileNameRatings is not null);
     }
 
     internal Task<Matches> Search(Query query, CancellationToken cancellation) =>

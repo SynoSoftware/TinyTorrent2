@@ -33,9 +33,9 @@ internal sealed partial class VideoLookup(
     private bool _again;
     private IReadOnlySet<long> _displayed = new HashSet<long>();
     private volatile bool _changingContext;
-    internal bool IsAutomaticDownloadEnabled { get; private set; }
     internal IReadOnlyList<ProviderOption> Options => options;
-    internal ProviderOption? Option { get; private set; }
+    internal ProviderChoice Choice { get; private set; } = new(null, false);
+    internal ProviderOption? Option => Choice.Option;
     internal IProvider? Provider { get; private set; }
     internal ProviderException? Failure
     {
@@ -72,100 +72,80 @@ internal sealed partial class VideoLookup(
     internal Task Initialize(string language) =>
         Change(async cancellation =>
         {
-            var selected = await store.Provider(cancellation).ConfigureAwait(false);
-            var automatic = await store.AutomaticDownload(cancellation).ConfigureAwait(false);
+            // Only an online provider is a person's choice; the IMDb data
+            // answers whenever it is installed.
+            var online = options.Where(option => option.IsOnline).ToArray();
+            var choice = await store
+                .ReadProviderChoice(online, cancellation)
+                .ConfigureAwait(false);
             await policy.Initialize(cancellation).ConfigureAwait(false);
             var keys = await store.Keys(cancellation).ConfigureAwait(false);
-            var saved = selected is null ? null : Online(selected);
-            var option = saved ?? Online(null);
             // An absent saved provider cannot supply automatic downloads, nor
-            // can IMDb, which an earlier version saved as a provider: its data
-            // now answers whenever it is installed.
-            if (automatic && saved is null)
-                await store.DisableAutomaticDownload(cancellation).ConfigureAwait(false);
+            // can IMDb, which an earlier version saved as a provider.
+            if (choice is { Option: null, AutomaticDownload: true })
+            {
+                choice = choice with { AutomaticDownload = false };
+                await store.SaveProviderChoice(choice, cancellation).ConfigureAwait(false);
+            }
+            choice = choice with { Option = choice.Option ?? online.FirstOrDefault() };
             lock (_gate)
             {
                 _keys = keys;
-                Option = option;
-                Provider = option is null ? null : option.Create(Key(option));
-                IsAutomaticDownloadEnabled = automatic && saved is not null;
+                Choice = choice;
+                Provider = choice.Option is { } option ? option.Create(Key(option)) : null;
                 _language = language;
             }
         });
-
-    /// <summary>
-    /// Saves <paramref name="providerId"/> for automatic video information downloads.
-    /// An unavailable provider changes nothing and throws.
-    /// </summary>
-    internal Task EnableAutomaticDownload(string providerId) =>
-        Change(
-            cancellation =>
-                Select(
-                    Online(providerId) ?? throw new ArgumentOutOfRangeException(nameof(providerId)),
-                    cancellation,
-                    enableAutomaticDownload: true
-                ),
-            automaticOnly: true
-        );
-
-    internal Task SelectProvider(string providerId) =>
-        Change(
-            cancellation =>
-                Select(
-                    Online(providerId) ?? throw new ArgumentOutOfRangeException(nameof(providerId)),
-                    cancellation
-                ),
-            automaticOnly: true
-        );
-
-    /// <summary>
-    /// The online provider with <paramref name="providerId"/>, or the first one
-    /// when it is null. Only an online provider is a person's choice; the IMDb
-    /// data answers whenever it is installed.
-    /// </summary>
-    private ProviderOption? Online(string? providerId) =>
-        options.FirstOrDefault(option =>
-            option.IsOnline && (providerId is null || option.ProviderId == providerId)
-        );
 
     // Callers hold _gate.
     private ProviderOption? Local =>
         options.FirstOrDefault(option => option.Dataset is { IsInstalled: true });
 
-    private async Task Select(
-        ProviderOption option,
-        CancellationToken cancellation,
-        bool enableAutomaticDownload = false
-    )
-    {
-        IProvider provider;
-        lock (_gate)
-        {
-            if (enableAutomaticDownload && Requirement(option) != ProviderRequirement.None)
-                throw new VideoException(VideoFailure.ProviderUnavailable) { Provider = option };
-            provider =
-                option == Option && Provider is { } current ? current : option.Create(Key(option));
-        }
-        if (enableAutomaticDownload)
-            await store
-                .EnableAutomaticDownload(option.ProviderId, cancellation)
-                .ConfigureAwait(false);
-        else
-            await store.SelectProvider(option.ProviderId, cancellation).ConfigureAwait(false);
-        lock (_gate)
-        {
-            if (!ReferenceEquals(Provider, provider))
+    /// <summary>
+    /// Saves <paramref name="choice"/>, whose provider is an online one; a
+    /// choice without a provider keeps the current one. Turning automatic
+    /// download on without what the provider needs changes nothing and throws;
+    /// a provider chosen while it is on waits for its key.
+    /// </summary>
+    internal Task Choose(ProviderChoice choice) =>
+        Change(
+            async cancellation =>
             {
-                _failure = null;
-                _recheck = null;
-            }
-            Option = option;
-            Provider = provider;
-            if (enableAutomaticDownload)
-                IsAutomaticDownloadEnabled = true;
-            Resume();
-        }
-    }
+                ProviderOption? option;
+                IProvider? provider;
+                lock (_gate)
+                {
+                    option = choice.Option ?? Option;
+                    if (
+                        choice.AutomaticDownload
+                        && !Choice.AutomaticDownload
+                        && option is not null
+                        && Requirement(option) != ProviderRequirement.None
+                    )
+                        throw new VideoException(VideoFailure.ProviderUnavailable)
+                        {
+                            Provider = option,
+                        };
+                    provider =
+                        option is null || option == Option
+                            ? Provider
+                            : option.Create(Key(option));
+                }
+                await store.SaveProviderChoice(choice, cancellation).ConfigureAwait(false);
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(Provider, provider))
+                    {
+                        _failure = null;
+                        _recheck = null;
+                    }
+                    Choice = choice with { Option = option };
+                    Provider = provider;
+                    Resume();
+                }
+            },
+            automaticOnly: true
+        );
 
     /// <summary>Whether the person saved their own API key for <paramref name="providerId"/>.</summary>
     internal bool HasKey(string providerId)
@@ -269,20 +249,6 @@ internal sealed partial class VideoLookup(
         };
     }
 
-    internal Task DisableAutomaticDownload() =>
-        Change(
-            async cancellation =>
-            {
-                await store.DisableAutomaticDownload(cancellation).ConfigureAwait(false);
-                lock (_gate)
-                {
-                    IsAutomaticDownloadEnabled = false;
-                    Resume();
-                }
-            },
-            automaticOnly: true
-        );
-
     internal Task Suspend(Func<Task> apply) =>
         Change(
             async cancellation =>
@@ -385,8 +351,7 @@ internal sealed partial class VideoLookup(
             var sources = new List<ProviderOption>(2);
             if (
                 connected
-                && IsAutomaticDownloadEnabled
-                && Option is { } option
+                && Choice is { AutomaticDownload: true, Option: { } option }
                 && Requirement(option) == ProviderRequirement.None
                 && _failure is not { RetryAt: null }
             )

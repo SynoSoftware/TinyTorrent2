@@ -6,54 +6,65 @@ namespace Syno.TinyTorrent.Library;
 
 internal sealed partial class Store
 {
-    internal Task<bool> AutomaticDownload(CancellationToken cancellation) =>
-        database.Run(
-            connection =>
-            {
-                using var command = connection.CreateCommand();
-                command.CommandText = "SELECT enabled FROM library_settings WHERE singleton=1;";
-                var value = command.ExecuteScalar();
-                if (value is long enabled && enabled is 0 or 1)
-                    return enabled == 1;
-                command.CommandText = "UPDATE library_settings SET enabled=0 WHERE singleton=1;";
-                command.ExecuteNonQuery();
-                return false;
-            },
-            cancellation
-        );
-
-    internal Task<string?> Provider(CancellationToken cancellation) =>
-        database.Run(
-            connection =>
-            {
-                using var command = connection.CreateCommand();
-                command.CommandText = "SELECT source FROM library_settings WHERE singleton=1;";
-                return command.ExecuteScalar() as string;
-            },
-            cancellation
-        );
-
-    internal Task SelectProvider(string providerId, CancellationToken cancellation) =>
+    /// <summary>
+    /// The saved provider choice. Its option is null when none of
+    /// <paramref name="options"/> is the saved provider.
+    /// </summary>
+    internal Task<ProviderChoice> ReadProviderChoice(
+        IReadOnlyList<ProviderOption> options,
+        CancellationToken cancellation
+    ) =>
         database.Run(
             connection =>
             {
                 using var command = connection.CreateCommand();
                 command.CommandText =
-                    "UPDATE library_settings SET source=$provider WHERE singleton=1;";
-                command.Parameters.AddWithValue("$provider", providerId);
-                return command.ExecuteNonQuery();
+                    "SELECT source,enabled FROM library_settings WHERE singleton=1;";
+                string? providerId;
+                bool? enabled;
+                using (var reader = command.ExecuteReader())
+                {
+                    reader.Read();
+                    providerId = reader[0] as string;
+                    enabled = reader[1] switch
+                    {
+                        0L => false,
+                        1L => true,
+                        _ => null,
+                    };
+                }
+                if (enabled is null)
+                {
+                    command.CommandText =
+                        "UPDATE library_settings SET enabled=0 WHERE singleton=1;";
+                    command.ExecuteNonQuery();
+                }
+                return new ProviderChoice(
+                    options.FirstOrDefault(option => option.ProviderId == providerId),
+                    enabled == true
+                );
             },
             cancellation
         );
 
-    internal Task EnableAutomaticDownload(string providerId, CancellationToken cancellation) =>
+    /// <summary>
+    /// Saves <paramref name="choice"/>. A choice without an option keeps the
+    /// saved provider, so one that this release does not have is still chosen
+    /// in a release that has it.
+    /// </summary>
+    internal Task SaveProviderChoice(ProviderChoice choice, CancellationToken cancellation) =>
         database.Run(
             connection =>
             {
                 using var command = connection.CreateCommand();
                 command.CommandText =
-                    "UPDATE library_settings SET source=$provider,enabled=1 WHERE singleton=1;";
-                command.Parameters.AddWithValue("$provider", providerId);
+                    "UPDATE library_settings SET source=COALESCE($provider,source),enabled=$enabled "
+                    + "WHERE singleton=1;";
+                command.Parameters.AddWithValue(
+                    "$provider",
+                    (object?)choice.Option?.ProviderId ?? DBNull.Value
+                );
+                command.Parameters.AddWithValue("$enabled", choice.AutomaticDownload);
                 return command.ExecuteNonQuery();
             },
             cancellation
@@ -120,15 +131,4 @@ internal sealed partial class Store
             cancellation
         );
     }
-
-    internal Task DisableAutomaticDownload(CancellationToken cancellation) =>
-        database.Run(
-            connection =>
-            {
-                using var command = connection.CreateCommand();
-                command.CommandText = "UPDATE library_settings SET enabled=0 WHERE singleton=1;";
-                return command.ExecuteNonQuery();
-            },
-            cancellation
-        );
 }

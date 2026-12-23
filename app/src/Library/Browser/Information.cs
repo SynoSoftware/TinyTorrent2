@@ -18,7 +18,6 @@ public sealed partial class Browser
 
     // The person's provider choice while its save runs, so a refresh does not
     // show the earlier choice before the save ends.
-    private sealed record ProviderChoice(ProviderOption Option, bool AutomaticDownload);
     private ProviderChoice? _choice;
     private Task _choiceSave = Task.CompletedTask;
     private IReadOnlyList<string> _providerNames = [];
@@ -97,17 +96,20 @@ public sealed partial class Browser
         FetchMetadataRequested?.Invoke(this, source);
     }
 
-    internal Task EnableAutomaticDownload(string providerId) =>
-        SaveProvider(FindProvider(providerId), true, videos => videos.EnableAutomaticDownload(providerId));
+    // The choice as Settings shows it, which a new choice changes one part of.
+    private ProviderChoice Choice => _choice ?? _videos?.Choice ?? new(null, false);
 
-    internal Task SelectProvider(string providerId) =>
-        SaveProvider(FindProvider(providerId), AutomaticDownload, videos => videos.SelectProvider(providerId));
+    /// <summary>
+    /// Saves <paramref name="providerId"/> with automatic download on, or
+    /// nothing before Library attaches, when there are no providers.
+    /// </summary>
+    internal Task EnableAutomaticDownload(string providerId) =>
+        OnlineProviders.FirstOrDefault(online => online.ProviderId == providerId) is { } option
+            ? SaveProvider(new(option, true))
+            : Task.CompletedTask;
 
     internal Task DisableAutomaticDownload() =>
-        SaveProvider(ChosenProvider, false, videos => videos.DisableAutomaticDownload());
-
-    private ProviderOption? FindProvider(string providerId) =>
-        Providers.FirstOrDefault(option => option.ProviderId == providerId);
+        SaveProvider(Choice with { AutomaticDownload = false });
 
     private bool HasKey(string providerId) => _videos?.HasKey(providerId) == true;
 
@@ -142,13 +144,13 @@ public sealed partial class Browser
         var online = OnlineProviders;
         if (!IsAvailable || index < 0 || index >= online.Count || index == ProviderIndex)
             return;
-        _ = ReportFailure(SelectProvider(online[index].ProviderId));
+        _ = ReportFailure(SaveProvider(Choice with { Option = online[index] }));
     }
 
     /// <summary>Whether automatic download is chosen, including a choice that is still saving.</summary>
-    public bool AutomaticDownload => _choice?.AutomaticDownload ?? IsAutomaticDownloadEnabled;
+    public bool AutomaticDownload => Choice.AutomaticDownload;
 
-    internal ProviderOption? ChosenProvider => _choice?.Option ?? Option;
+    internal ProviderOption? ChosenProvider => Choice.Option;
     public bool HasProvider => Option is not null;
     public bool UsesKey => Option is { Access: Access.Key };
 
@@ -171,9 +173,7 @@ public sealed partial class Browser
             Changed(nameof(AutomaticDownload));
             return missing;
         }
-        _ = ReportFailure(
-            enabled ? EnableAutomaticDownload(option.ProviderId) : DisableAutomaticDownload()
-        );
+        _ = ReportFailure(SaveProvider(Choice with { AutomaticDownload = enabled }));
         return ProviderRequirement.None;
     }
 
@@ -192,28 +192,20 @@ public sealed partial class Browser
 
     // Every provider change passes here. While it saves, Settings shows it,
     // and Detach waits for it, because closing VideoLookup cancels its changes.
-    private Task SaveProvider(
-        ProviderOption? option,
-        bool automaticDownload,
-        Func<VideoLookup, Task> save
-    )
+    private Task SaveProvider(ProviderChoice choice)
     {
         if (_videos is not { } videos)
             return Task.CompletedTask;
-        var choice = option is null ? null : new ProviderChoice(option, automaticDownload);
-        if (choice is not null)
-        {
-            _choice = choice;
-            ChangedProviders();
-        }
-        var saving = save(videos);
+        _choice = choice;
+        ChangedProviders();
+        var saving = videos.Choose(choice);
         _choiceSave = Settle(choice, saving);
         return saving;
     }
 
     // VideoLookup saves changes in order, so the latest save ends last. The
     // caller of SaveProvider handles the failure.
-    private async Task Settle(ProviderChoice? choice, Task save)
+    private async Task Settle(ProviderChoice choice, Task save)
     {
         try
         {
@@ -222,7 +214,7 @@ public sealed partial class Browser
         catch (Exception) { }
         finally
         {
-            if (choice is not null && ReferenceEquals(_choice, choice))
+            if (ReferenceEquals(_choice, choice))
             {
                 _choice = null;
                 ChangedProviders();
@@ -292,6 +284,7 @@ public sealed partial class Browser
         }
         finally
         {
+            _dataVersion++;
             Refresh();
             ChangedProviders();
         }

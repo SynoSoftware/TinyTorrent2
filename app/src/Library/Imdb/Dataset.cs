@@ -198,10 +198,9 @@ internal sealed class Dataset(ProviderHttp http, string directory, RequestPolicy
 
     /// <summary>
     /// Reads the ratings of these IMDb titles. A title without votes has none,
-    /// and data that is missing or unreadable gives none, so the providers' own
-    /// ratings stay in use.
+    /// and missing data gives none. Null when the data cannot be read.
     /// </summary>
-    internal async Task<IReadOnlyDictionary<long, Rating>> Ratings(
+    internal async Task<IReadOnlyDictionary<long, Rating>?> Ratings(
         IReadOnlyCollection<long> titles,
         CancellationToken cancellation
     )
@@ -235,7 +234,7 @@ internal sealed class Dataset(ProviderHttp http, string directory, RequestPolicy
         }
         catch (ProviderException)
         {
-            return new Dictionary<long, Rating>();
+            return null;
         }
     }
 
@@ -246,9 +245,10 @@ internal sealed class Dataset(ProviderHttp http, string directory, RequestPolicy
     /// rating, as an IMDb match gives it: the series has the exact title and
     /// lists the episode, and the year decides only between several such
     /// series. A name that still fits several titles, or none, gives no
-    /// rating, because it could belong to another title.
+    /// rating, because it could belong to another title. Null when the data
+    /// cannot be read.
     /// </summary>
-    internal async Task<IReadOnlyList<Rating?>> RatingsByName(
+    internal async Task<IReadOnlyList<Rating?>?> RatingsByName(
         IReadOnlyList<Release> releases,
         CancellationToken cancellation
     )
@@ -341,7 +341,7 @@ internal sealed class Dataset(ProviderHttp http, string directory, RequestPolicy
         }
         catch (ProviderException)
         {
-            return ratings;
+            return null;
         }
     }
 

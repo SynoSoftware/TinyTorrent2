@@ -77,6 +77,13 @@ internal sealed record Matches(
     IReadOnlyDictionary<LibraryConfiguration, int> Counts
 );
 
+/// <summary>
+/// Entries with their IMDb ratings, in the order they were given. When the
+/// IMDb data could not be read, <paramref name="IsComplete"/> is false and the
+/// entries it left out keep their provider's rating.
+/// </summary>
+internal sealed record RatedEntries(IReadOnlyList<Entry> Entries, bool IsComplete);
+
 public sealed record Facet(string Section, string Value, int Count)
 {
     public string? Label { get; init; }

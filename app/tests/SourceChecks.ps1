@@ -475,9 +475,11 @@ INSERT INTO identifications SELECT origin,file_index,'tmdb','movie/9',1,17000000
     $request = Invoke-Value $store 'Begin' @($target, $null, $cancel)
     Require ($null -ne $request) 'An unattempted empty movie could not start its lookup.'
     Invoke-Value $store 'Complete' @($request, $outcomeFailed, $cancel) | Out-Null
-    Invoke-Value $store 'SelectProvider' @('wikidata', $cancel) | Out-Null
-    Require (!(Invoke-Value $store 'AutomaticDownload' @($cancel))) 'Choosing a provider started automatic downloads.'
-    Invoke-Value $store 'EnableAutomaticDownload' @('wikidata', $cancel) | Out-Null
+    $wikidataOption = $assembly.GetType('Syno.TinyTorrent.Library.Wikidata.Provider', $true).GetProperty('Option', $staticFlags).GetValue($null)
+    $online = New-Values 'Library.ProviderOption' @($wikidataOption)
+    Invoke-Value $store 'SaveProviderChoice' @((New-Value 'Library.ProviderChoice' @($wikidataOption, $false)), $cancel) | Out-Null
+    Require (!(Invoke-Value $store 'ReadProviderChoice' @($online, $cancel)).AutomaticDownload) 'Choosing a provider started automatic downloads.'
+    Invoke-Value $store 'SaveProviderChoice' @((New-Value 'Library.ProviderChoice' @($wikidataOption, $true)), $cancel) | Out-Null
     $database.DisposeAsync().AsTask().GetAwaiter().GetResult() | Out-Null
     $database = New-Value 'Shared.Storage.Database' @($directory)
     $sources = New-Value 'Shared.FileSources' @($database)
@@ -510,8 +512,9 @@ INSERT INTO identifications SELECT origin,file_index,'tmdb','movie/9',1,17000000
     $connection = $database.GetType().GetField('_connection', $flags).GetValue($database)
     $store.GetType().GetMethod('ResetProtection', $staticFlags).Invoke($null, @($connection, 'tmdb')) | Out-Null
     Require ((Sql 'SELECT COUNT(*) FROM video_searches WHERE question_id=''fixture-query'';') -eq 0) 'Reset left an empty answer reusable after clearing its protection.'
-    Require ((Invoke-Value $store 'Provider' @($cancel)) -eq 'wikidata') 'Source selection did not survive reopening.'
-    Require (Invoke-Value $store 'AutomaticDownload' @($cancel)) 'The automatic download setting did not survive reopening.'
+    $savedChoice = Invoke-Value $store 'ReadProviderChoice' @($online, $cancel)
+    Require ($savedChoice.Option.ProviderId -eq 'wikidata') 'Source selection did not survive reopening.'
+    Require $savedChoice.AutomaticDownload 'The automatic download setting did not survive reopening.'
 
     $http = New-Value 'Shared.Network.ProviderHttp' @()
     $document = [Text.Json.JsonDocument]::Parse('{"aggregateRating":{"ratingCount":25}}')
@@ -710,7 +713,6 @@ INSERT INTO identifications SELECT origin,file_index,'tmdb','movie/9',1,17000000
         Invoke-Value $policy 'Record' @($resource, [Enum]::Parse($outcomeType, 'Answered')) | Out-Null
         $plan = @(Invoke-Value $videos 'Plan' @($entries, $option, $cancel))
         Require (($plan | Where-Object { $_.Entry.Name -eq 'Remake.2024.mkv' }).Answer.ToString() -eq 'Unasked') 'A resolved shared resource still counted the movie as not found.'
-        $wikidataOption = $assembly.GetType('Syno.TinyTorrent.Library.Wikidata.Provider', $true).GetProperty('Option', $staticFlags).GetValue($null)
         $wikidata = $wikidataOption.Create.Invoke('')
         $raw = $searchRequest.Invoke($null, (Unwrap @((New-Value 'Library.VideoLookup+Context' @($wikidataOption, $wikidata, 'en', $cancel)), 'Spider-Man', $null)))
         $prepared = $searchRequest.Invoke($null, (Unwrap @((New-Value 'Library.VideoLookup+Context' @($wikidataOption, $wikidata, 'es', $cancel)),
@@ -1385,7 +1387,7 @@ public sealed class CityFailure {
         $waiting = [Threading.Tasks.TaskCompletionSource]::new()
         $videos = New-Value 'Library.VideoLookup' @($store, $waiting.Task, (New-Values 'Library.ProviderOption' @($option, $wikidataOption)), $policy, $http) @{ Work = $work }
         try {
-            Invoke-Value $videos 'EnableAutomaticDownload' @('omdb') | Out-Null
+            Invoke-Value $videos 'Choose' @((New-Value 'Library.ProviderChoice' @($option, $true))) | Out-Null
             Invoke-Value $videos 'Refresh' @($true, 'en') | Out-Null
             Invoke-Value $videos 'Retry' @() | Out-Null
             $before = $reply.Downloads
@@ -1434,12 +1436,12 @@ public sealed class CityFailure {
             $replace = [Linq.Expressions.Expression]::Lambda([Action], [Linq.Expressions.Expression]::Empty()).Compile()
             Invoke-Value $videos 'Reload' @($option, $replace) | Out-Null
             Require ([object]::ReferenceEquals($accepted, $batchField.GetValue($videos)) -and $queued.Count -eq 1) 'Enabling a newly installed dataset discarded an accepted API batch.'
-            Invoke-Value $videos 'DisableAutomaticDownload' @() | Out-Null
+            Invoke-Value $videos 'Choose' @((New-Value 'Library.ProviderChoice' @($option, $false))) | Out-Null
             Require ([object]::ReferenceEquals($accepted, $batchField.GetValue($videos)) -and $queued.Count -eq 1) 'Switching automatic downloads off discarded an accepted manual batch.'
-            Invoke-Value $videos 'SelectProvider' @('wikidata') | Out-Null
-            Require (!(Invoke-Value $store 'AutomaticDownload' @($cancel)) -and
+            Invoke-Value $videos 'Choose' @((New-Value 'Library.ProviderChoice' @($wikidataOption, $false))) | Out-Null
+            Require (!(Invoke-Value $store 'ReadProviderChoice' @((New-Values 'Library.ProviderOption' @($option, $wikidataOption)), $cancel)).AutomaticDownload -and
                 [object]::ReferenceEquals($accepted, $batchField.GetValue($videos)) -and $queued.Count -eq 1) 'Choosing a provider changed automatic intent or discarded an accepted manual batch.'
-            Invoke-Value $videos 'EnableAutomaticDownload' @('omdb') | Out-Null
+            Invoke-Value $videos 'Choose' @((New-Value 'Library.ProviderChoice' @($option, $true))) | Out-Null
             Require ([object]::ReferenceEquals($accepted, $batchField.GetValue($videos)) -and $queued.Count -eq 1) 'Switching automatic downloads on discarded an accepted manual batch.'
         }
         finally { $videos.DisposeAsync().AsTask().GetAwaiter().GetResult() | Out-Null }

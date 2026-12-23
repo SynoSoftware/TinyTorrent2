@@ -29,7 +29,12 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
     private CancellationTokenSource? _rating;
     private Task? _searching;
     private Task? _ratings;
-    private readonly Dictionary<long, (Entry Source, Entry Rated)> _imdb = new();
+
+    // Each entry the data was asked about, the entry with its IMDb rating, and
+    // the data version that rated it, or null when the data could not be read.
+    // An older version keeps its rating on screen until the new one arrives.
+    private readonly Dictionary<long, (Entry Source, Entry Rated, int? Version)> _imdb = new();
+    private int _dataVersion;
     private int _revision;
     private int _rowsRevision;
     private bool _refresh;
@@ -221,7 +226,7 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
         _loadedDetail?.BoxOffice is { } takings
             ? Text.Format("library", "dollars", Text.Compact(takings))
             : string.Empty;
-    public bool IsAutomaticDownloadEnabled => _videos?.IsAutomaticDownloadEnabled == true;
+    public bool IsAutomaticDownloadEnabled => _videos?.Choice.AutomaticDownload == true;
     // The catalogue whose misses show as not found: the IMDb data while it is
     // installed, because the sweep asks it last, else the online provider.
     private string? LookupCatalog =>
@@ -901,13 +906,6 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
 
     private void RefreshRows()
     {
-        if (_disposed)
-            return;
-        if (_origins is not null)
-        {
-            _origins = null;
-            Changed(nameof(Origins));
-        }
         _refresh = true;
         if (
             _visible
@@ -962,16 +960,18 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
                 var retained = new HashSet<long>();
                 var rows = new List<LibraryRow>(matches.Entries.Count);
                 List<LibraryRow> updated = [];
+                List<Entry> unrated = [];
                 var rowsChanged = _rowsQuery?.Configuration != query.Configuration;
                 foreach (var entry in matches.Entries)
                 {
                     retained.Add(entry.EntryId);
                     // An unchanged entry keeps the IMDb rating it already
                     // received, so a search neither blanks nor re-sorts it.
-                    var shown =
-                        _imdb.TryGetValue(entry.EntryId, out var known) && known.Source == entry
-                            ? known.Rated
-                            : entry;
+                    var isKnown =
+                        _imdb.TryGetValue(entry.EntryId, out var known) && known.Source == entry;
+                    var shown = isKnown ? known.Rated : entry;
+                    if (!isKnown || known.Version != _dataVersion)
+                        unrated.Add(entry);
                     if (!_rows.TryGetValue(entry.EntryId, out var row))
                         _rows[entry.EntryId] = row = new LibraryRow(shown, this);
                     else
@@ -987,6 +987,18 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
                 }
                 foreach (var key in _rows.Keys.Where(key => !retained.Contains(key)).ToArray())
                     _rows.Remove(key);
+                // Without text or filters, Videos and Files find every video,
+                // so an entry they lack has left Library or needs no rating.
+                if (
+                    query is
+                    {
+                        Text.Length: 0,
+                        Filters.Count: 0,
+                        Configuration: not LibraryConfiguration.Music,
+                    }
+                )
+                    foreach (var key in _imdb.Keys.Where(key => !retained.Contains(key)).ToArray())
+                        _imdb.Remove(key);
                 // A row the search removed stops being read, even when no cell
                 // shows another row in its place.
                 ShareDisplayed();
@@ -1047,7 +1059,9 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
                 Changed(nameof(Status));
                 RefreshState();
                 RefreshCommands();
-                _ratings = Rate(matches.Entries, query, revision);
+                if (unrated.Count > 0)
+                    _ratings = Rate(unrated, query, revision);
+                await RefreshOrigins(cancellation.Token);
             }
             catch (OperationCanceledException)
             {
@@ -1068,23 +1082,39 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
         }
     }
 
+    // The torrents of the selected file stay shown while they are read again.
+    // Those of another file are dropped, because no refresh reads them.
+    private async Task RefreshOrigins(CancellationToken cancellation)
+    {
+        if (_origins is not { } origins)
+            return;
+        if (Selected?.Entry.EntryId == origins.EntryId)
+            ApplyOrigins(origins.EntryId, await ReadOrigins(origins.EntryId, cancellation));
+        else
+            _origins = null;
+    }
+
     // The IMDb lookup runs after the rows are shown, so it never delays them.
     // A row changes only when its rating differs from the one it shows, and
     // the table then settles its sort once for the batch.
-    private async Task Rate(IReadOnlyList<Entry> entries, Query query, int revision)
+    private async Task Rate(IReadOnlyList<Entry> unrated, Query query, int revision)
     {
         using var cancellation = new CancellationTokenSource();
         _rating = cancellation;
         var store = _store!;
         var previous = _ratings;
+        // Data replaced during the lookup makes its ratings out of date.
+        var version = _dataVersion;
         try
         {
             if (previous is not null)
                 await previous;
-            // Return to the dispatcher before starting optional enrichment.
-            await Task.Yield();
-            cancellation.Token.ThrowIfCancellationRequested();
-            var rated = await store.Rate(entries, cancellation.Token);
+            // Store.Rate interprets every file name before its first wait,
+            // which would delay input on this thread.
+            var rated = await Task.Run(
+                () => store.Rate(unrated, cancellation.Token),
+                cancellation.Token
+            );
             if (
                 cancellation.IsCancellationRequested
                 || revision != _revision
@@ -1095,13 +1125,14 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
             )
                 return;
             var changed = false;
-            for (var index = 0; index < entries.Count; index++)
+            for (var index = 0; index < unrated.Count; index++)
             {
-                var entry = entries[index];
-                _imdb[entry.EntryId] = (entry, rated[index]);
-                if (_rows.TryGetValue(entry.EntryId, out var row) && row.Entry != rated[index])
+                var entry = unrated[index];
+                var shown = rated.Entries[index];
+                _imdb[entry.EntryId] = (entry, shown, rated.IsComplete ? version : null);
+                if (_rows.TryGetValue(entry.EntryId, out var row) && row.Entry != shown)
                 {
-                    row.Update(rated[index]);
+                    row.Update(shown);
                     changed = true;
                 }
             }
@@ -1372,6 +1403,7 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
             await download.Cancel();
         _rows.Clear();
         _imdb.Clear();
+        _origins = null;
         _selections.Clear();
         Select(Selection.Empty);
         Rows = [];

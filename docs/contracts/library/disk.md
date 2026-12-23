@@ -377,15 +377,18 @@ still indexes these folders, for every program, by its own Include settings.
 6. **Accept through `FileSources`** in jobs of at most 2,000 files, so a typed
    search waits for one job and not for a whole first import. Each job writes
    only changes, and the snapshot rows of exactly the entries it changed
-   follow ([database](../database.md)). A job writes nothing once the option
-   is off, and the last job confirms the disk contribution.
+   follow ([database](../database.md)). Library shows a job's files as soon as
+   the job is saved, so a long first import fills the list as it runs. A job
+   writes nothing once the option is off, and the last job confirms the disk
+   contribution.
 
 An incomplete answer adds and updates as a complete one does. One `--status`
 call then names the volumes that are not ready, and a saved path on such a
 volume is left alone, so one drive that gozler cannot read does not keep
-deleted files on the other drives in Library. A refresh that the window's
-close, the option or a database replacement ends is discarded: its process
-ends and its result is never accepted.
+deleted files on the other drives in Library. When the window's close, the
+option, a change of the folder choices or a database replacement ends a
+refresh, its process ends and nothing more of its answer is accepted. The jobs
+it had saved stay, and Library already shows them.
 
 ## File presence
 

@@ -309,7 +309,9 @@ keeps its separate table lifetime.
 
 Show in Torrents also works with the inspector closed. Its menu preparation
 reads only the current file's origins through the store, with its own cancellation
-and captured entry identity; it never activates or fills the inspector. Cached
+and captured entry identity; it never activates or fills the inspector. After
+each search `Browser` reads the selected file's origins again, so the command
+follows added and removed torrents without the inspector. Cached
 origins from a different selection cannot enable a command. Refresh metadata's
 inspector-scoped request ends with inspector deactivation; explicit Fetch metadata
 and dataset operations retain their existing command lifetimes.

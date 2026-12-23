@@ -47,6 +47,12 @@ the inputs; total disk capacity and unrelated folders do not affect the work.
   rating its unchanged entry already received, so a later search neither blanks
   nor re-sorts it; only rows whose rating differs change, and the table settles
   its sort once for that batch under TableView's existing pointed-row hold.
+  A search asks the [IMDb data](../imdb-datasets.md#when-library-asks-for-a-rating)
+  only about entries it has not rated, because background work searches again up
+  to once a second.
+- The selected file's torrents stay shown while a refresh reads them again, and
+  their views change only when the torrents do. Clearing them first would make
+  Show in Torrents blink at every refresh.
 - C# synchronization compares source snapshots and updates affected torrents and
   files through existing coherent reads; do not ask for every torrent's file
   progress on each summary tick. Source retrieval stays bounded and allows

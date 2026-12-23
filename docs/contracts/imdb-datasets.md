@@ -534,13 +534,13 @@ damaged `library.db`, a file swap outside transactions, and keeping the
 search snapshot current. The C# read needs none of them:
 
 1. **Damage.** `Dataset` reads on its own connection, so an error from
-   `imdb.db` never reaches the Database owner. A rating read that fails returns
-   no ratings.
+   `imdb.db` never reaches the Database owner. After a rating read that fails,
+   the rows show the providers' ratings and the next search asks again.
 2. **Replacement and deletion.** Reads share a reader-writer lock, and Install
    and Delete hold it alone while they replace the file, because Windows
    refuses to replace an open file.
-3. **Refresh.** After an install or a deletion, Library refreshes its rows and
-   Settings shows the data's new state.
+3. **Refresh.** After an install or a deletion, Library rates every row again
+   and Settings shows the data's new state.
 4. **Saved matches.** The complete initial schema includes each match's IMDb
    ID when available. The [database contract](database.md) owns initialization
    and versioned upgrades of released schemas.
@@ -554,14 +554,30 @@ search snapshot current. The C# read needs none of them:
 
 Library owns this rule, because it applies to every provider.
 
+### When Library asks for a rating
+
+A rating depends only on the Library entry and the IMDb data, so a search asks
+`imdb.db` only about entries it has not rated since either changed. During a
+first import Library searches up to once a second, and rating the whole list
+each time would repeat work whose answer is already on screen.
+
+| What changes | How Library notices |
+| --- | --- |
+| The match, the file's name or another fact of the entry | The entry differs from the one that was rated. |
+| The IMDb data is installed, updated or deleted | `Browser` counts each replacement, and a rating from an earlier count is asked for again. The row keeps the earlier rating until the new one arrives, so the column does not go blank. |
+| `imdb.db` could not be read | The failed read does not count as an answer. |
+| An entry leaves Library | A search without text or filters drops its rating, so a returning entry is rated again. A filtered search drops none, because it cannot tell a hidden entry from one that left, and clearing the filter would blank the column. |
+| The Library database is replaced | Every rating is dropped with the rows. |
+
 ### Rating by file name
 
 **Owner ruling: downloaded IMDb data rates every video it can name, whatever
 the provider** ([Library](library/providers.md#identification-and-early-enrichment)).
 A video without an IMDb ID gets its IMDb rating from the title, year, season
 and episode that its file name gives. Nothing is saved: `Store.Rate` asks
-`Dataset.RatingsByName` each time it reads the rows, in one query for all of
-them, and the video stays unidentified.
+`Dataset.RatingsByName` in one query for all the videos
+[it has not rated](#when-library-asks-for-a-rating), and the video stays
+unidentified.
 
 A rating is shown only when the name fits exactly one title, because a wrong
 score would look as trustworthy as a right one:
@@ -574,9 +590,9 @@ score would look as trustworthy as a right one:
   needs only the season. When several series still fit, the year in the name
   decides, and otherwise no rating shows.
 - The title is compared by `FileName.TitleKey`, not by the word similarity of
-  automatic matching, because the lookup runs on every read: an exact key is
-  one index lookup, and a similarity search for each file would slow every
-  refresh.
+  automatic matching, because the first search asks about every video: an exact
+  key is one index lookup, and a similarity search for each file would delay
+  the ratings of the whole list.
 
 ## Risks
 

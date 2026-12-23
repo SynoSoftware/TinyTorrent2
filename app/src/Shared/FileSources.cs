@@ -155,24 +155,27 @@ internal sealed class FileSources(Database database)
                     """;
                 history.Parameters.AddWithValue("$recorded", recorded);
                 history.ExecuteNonQuery();
-                current.CommandText = Database.Reconcile;
-                current.ExecuteNonQuery();
-                // The torrent list withdraws torrents only; the disk
-                // contribution answers to disk discovery.
-                current.CommandText = """
-                    DELETE FROM source_files WHERE origin NOT IN (SELECT origin FROM present)
-                        AND origin NOT IN (SELECT origin FROM contributions WHERE data_source='disk');
-                    DELETE FROM contributions WHERE data_source='torrent'
-                        AND origin NOT IN (SELECT origin FROM present);
-                    DELETE FROM locations WHERE entry_id NOT IN (SELECT entry_id FROM source_files);
-                    """;
-                var changed = current.ExecuteNonQuery() != 0;
-                current.CommandText =
-                    "DELETE FROM file_reads WHERE origin NOT IN (SELECT origin FROM present);";
-                current.ExecuteNonQuery();
-                current.CommandText = Database.Cleanup;
-                current.ExecuteNonQuery();
-                return changed;
+                return ChangeFiles(
+                    connection,
+                    leaves: true,
+                    arrives: false,
+                    () =>
+                    {
+                        // The torrent list withdraws torrents only; the disk
+                        // contribution answers to disk discovery.
+                        current.CommandText = """
+                            DELETE FROM source_files WHERE origin NOT IN (SELECT origin FROM present)
+                                AND origin NOT IN (SELECT origin FROM contributions WHERE data_source='disk');
+                            DELETE FROM contributions WHERE data_source='torrent'
+                                AND origin NOT IN (SELECT origin FROM present);
+                            """;
+                        var changed = current.ExecuteNonQuery() != 0;
+                        current.CommandText =
+                            "DELETE FROM file_reads WHERE origin NOT IN (SELECT origin FROM present);";
+                        current.ExecuteNonQuery();
+                        return changed;
+                    }
+                );
             },
             cancellation
         );
@@ -204,48 +207,96 @@ internal sealed class FileSources(Database database)
                     return Confirm(connection, contribution);
                 }
 
-                // Share saved choices and subtitle ownership before changed
-                // membership separates or removes their current contributors.
-                command.CommandText = Database.Reconcile;
-                var changed = command.ExecuteNonQuery() != 0;
-                command.CommandText = "DELETE FROM received;";
-                command.ExecuteNonQuery();
-                using var received = connection.CreateCommand();
-                received.CommandText = "INSERT INTO received VALUES ($index);";
-                received.Parameters.Add("$index", SqliteType.Integer);
-                using var write = new FileWriter(connection);
-                changed |= stamp is not string;
-                foreach (var file in files)
-                {
-                    cancellation.ThrowIfCancellationRequested();
-                    var path = Path.GetFullPath(file.FinalPath);
-                    received.Parameters["$index"].Value = file.Index;
-                    received.ExecuteNonQuery();
-                    changed |= write.Save(
-                        contribution.Origin,
-                        file.Index,
-                        file.Path,
-                        path,
-                        file.Size,
-                        IsComplete(file, path),
-                        file.Wanted
-                    );
-                }
-                command.CommandText = """
-                    DELETE FROM source_files WHERE origin=$origin AND file_index NOT IN (SELECT file_index FROM received);
-                    DELETE FROM locations WHERE entry_id NOT IN (SELECT entry_id FROM source_files);
-                    """;
-                changed |= command.ExecuteNonQuery() != 0;
-                changed |= Confirm(connection, contribution);
-                if (changed)
-                {
-                    command.CommandText = Database.Reconcile + Database.Cleanup;
-                    command.ExecuteNonQuery();
-                }
-                return changed;
+                // A torrent's first list has no saved files that could leave.
+                return ChangeFiles(
+                    connection,
+                    leaves: stamp is string,
+                    arrives: true,
+                    () =>
+                    {
+                        command.CommandText = "DELETE FROM received;";
+                        command.ExecuteNonQuery();
+                        using var received = connection.CreateCommand();
+                        received.CommandText = "INSERT INTO received VALUES ($index);";
+                        received.Parameters.Add("$index", SqliteType.Integer);
+                        using var write = new FileWriter(connection);
+                        var changed = false;
+                        foreach (var file in files)
+                        {
+                            cancellation.ThrowIfCancellationRequested();
+                            var path = Path.GetFullPath(file.FinalPath);
+                            received.Parameters["$index"].Value = file.Index;
+                            received.ExecuteNonQuery();
+                            changed |= write.Save(
+                                contribution.Origin,
+                                file.Index,
+                                file.Path,
+                                path,
+                                file.Size,
+                                IsComplete(file, path),
+                                file.Wanted
+                            );
+                        }
+                        command.CommandText =
+                            "DELETE FROM source_files WHERE origin=$origin AND file_index NOT IN (SELECT file_index FROM received);";
+                        changed |= command.ExecuteNonQuery() != 0;
+                        return Confirm(connection, contribution) || changed;
+                    }
+                );
             },
             cancellation
         );
+
+    /// <summary>
+    /// Runs <paramref name="change"/>, which changes the files that belong to a
+    /// source, in the one order that keeps the matches a person made. Returns
+    /// whether anything changed; <paramref name="change"/> returns whether it
+    /// changed a file or a contribution.
+    /// </summary>
+    /// <remarks>
+    /// Files at one location share its matches, facts and subtitles, and each
+    /// file holds its own copy. They share before a file leaves or moves,
+    /// because its copy can be the only one, and again after a file arrives or
+    /// moves. Cleanup deletes the copies that no confirmed file holds, so
+    /// <paramref name="change"/> also confirms or withdraws the source.
+    /// </remarks>
+    /// <param name="leaves">Whether a file can leave its location, also by moving.</param>
+    /// <param name="arrives">Whether a file can come to a location or become confirmed.</param>
+    private static bool ChangeFiles(
+        SqliteConnection connection,
+        bool leaves,
+        bool arrives,
+        Func<bool> change
+    )
+    {
+        using var command = connection.CreateCommand();
+        var changed = false;
+        if (leaves)
+        {
+            command.CommandText = Database.Reconcile;
+            changed = command.ExecuteNonQuery() != 0;
+        }
+        changed |= change();
+        if (!changed)
+            return false;
+        command.CommandText =
+            "DELETE FROM locations WHERE entry_id NOT IN (SELECT entry_id FROM source_files);"
+            + (arrives ? Database.Reconcile : string.Empty)
+            + Database.Cleanup;
+        command.ExecuteNonQuery();
+        return true;
+    }
+
+    // The statements that withdraw the disk files a condition selects. The
+    // person did not delete these files, so each keeps its number, and with it
+    // its matches, for when gozler reports it again. Deleting the source file
+    // also deletes the disk_files row that holds the number.
+    private static string Withdraw(string condition) =>
+        $"""
+            INSERT OR IGNORE INTO withdrawn_disk_files(volume,file_id,origin,file_index)
+                SELECT volume,file_id,origin,file_index FROM disk_files WHERE {condition};
+            DELETE FROM source_files WHERE {condition};
+            """;
 
     private static bool Confirm(SqliteConnection connection, Contribution contribution)
     {
@@ -353,20 +404,20 @@ internal sealed class FileSources(Database database)
                 using var command = connection.CreateCommand();
                 command.CommandText = "UPDATE library_settings SET discovery=0 WHERE singleton=1;";
                 command.ExecuteNonQuery();
-                command.CommandText = Database.Reconcile;
-                command.ExecuteNonQuery();
-                command.CommandText = """
-                    INSERT OR IGNORE INTO withdrawn_disk_files(volume,file_id,origin,file_index)
-                        SELECT volume,file_id,origin,file_index FROM disk_files;
-                    DELETE FROM source_files WHERE origin IN
-                        (SELECT origin FROM contributions WHERE data_source='disk');
-                    DELETE FROM contributions WHERE data_source='disk';
-                    DELETE FROM locations WHERE entry_id NOT IN (SELECT entry_id FROM source_files);
-                    """;
-                var changed = command.ExecuteNonQuery() != 0;
-                command.CommandText = "DELETE FROM disk_reads;" + Database.Cleanup;
-                command.ExecuteNonQuery();
-                return changed;
+                return ChangeFiles(
+                    connection,
+                    leaves: true,
+                    arrives: false,
+                    () =>
+                    {
+                        command.CommandText =
+                            Withdraw("origin=$disk")
+                            + "DELETE FROM contributions WHERE origin=$disk;"
+                            + "DELETE FROM disk_reads;";
+                        command.Parameters.AddWithValue("$disk", Disk);
+                        return command.ExecuteNonQuery() != 0;
+                    }
+                );
             },
             cancellation
         );
@@ -445,153 +496,153 @@ internal sealed class FileSources(Database database)
                 command.CommandText = "SELECT discovery FROM library_settings WHERE singleton=1;";
                 if (Convert.ToInt64(command.ExecuteScalar()) == 0)
                     return false;
-                command.Parameters.AddWithValue("$disk", Disk);
-                command.CommandText = """
-                    INSERT INTO contributions(origin,name,stamp,data_source) VALUES($disk,$disk,'','disk')
-                    ON CONFLICT(origin) DO NOTHING;
-                    """;
-                var changed = command.ExecuteNonQuery() != 0;
-                var subtitles = false;
-                if (changes.Removed.Count + changes.Updated.Count > 0)
-                {
-                    // Share saved choices before a removal or a move separates
-                    // the files that held them.
-                    command.CommandText = Database.Reconcile;
-                    changed |= command.ExecuteNonQuery() != 0;
-                }
-                // A torrent that still lists a removed file keeps its row
-                // until the engine's look finds the file gone.
-                using var removal = connection.CreateCommand();
-                removal.CommandText = """
-                    DELETE FROM source_files WHERE origin=$disk AND file_index=$index RETURNING path;
-                    """;
-                removal.Parameters.AddWithValue("$disk", Disk);
-                var removed = removal.Parameters.Add("$index", SqliteType.Integer);
-                foreach (var index in changes.Removed)
-                {
-                    cancellation.ThrowIfCancellationRequested();
-                    removed.Value = index;
-                    if (removal.ExecuteScalar() is not string path)
-                        continue;
-                    subtitles |= FileName.IsSubtitle(path);
-                    changed = true;
-                }
-                using var write = new FileWriter(connection);
-                using var identity = connection.CreateCommand();
-                identity.CommandText = """
-                    INSERT INTO disk_files(origin,file_index,volume,file_id,modified)
-                    VALUES($disk,$index,$volume,$id,$modified)
-                    ON CONFLICT(origin,file_index) DO UPDATE SET volume=excluded.volume,
-                        file_id=excluded.file_id, modified=excluded.modified
-                    WHERE (volume,file_id,modified) IS NOT (excluded.volume,excluded.file_id,excluded.modified);
-                    """;
-                identity.Parameters.AddWithValue("$disk", Disk);
-                var fileIndex = identity.Parameters.Add("$index", SqliteType.Integer);
-                var volume = identity.Parameters.Add("$volume", SqliteType.Text);
-                var id = identity.Parameters.Add("$id", SqliteType.Text);
-                var modified = identity.Parameters.Add("$modified", SqliteType.Integer);
-                using var stale = connection.CreateCommand();
-                // A file written since its facts were read has them read again
-                // when it is displayed.
-                stale.CommandText = """
-                    DELETE FROM file_facts WHERE (origin,file_index) IN (
-                        SELECT o.origin,o.file_index FROM source_files f
-                        JOIN disk_files k USING(origin,file_index)
-                        JOIN source_files o ON o.entry_id=f.entry_id
-                        WHERE f.origin=$disk AND f.file_index=$index
-                            AND (f.size<>$size OR k.modified IS NOT $modified));
-                    DELETE FROM fact_attempts WHERE entry_id IN (
-                        SELECT f.entry_id FROM source_files f JOIN disk_files k USING(origin,file_index)
-                        WHERE f.origin=$disk AND f.file_index=$index
-                            AND (f.size<>$size OR k.modified IS NOT $modified));
-                    """;
-                stale.Parameters.AddWithValue("$disk", Disk);
-                var staleIndex = stale.Parameters.Add("$index", SqliteType.Integer);
-                var staleSize = stale.Parameters.Add("$size", SqliteType.Integer);
-                var staleModified = stale.Parameters.Add("$modified", SqliteType.Integer);
-                command.CommandText = """
-                    SELECT path FROM source_files WHERE origin=$disk AND file_index=$index;
-                    """;
-                command.Parameters.Add("$index", SqliteType.Integer);
-                foreach (var (index, file) in changes.Updated)
-                {
-                    cancellation.ThrowIfCancellationRequested();
-                    command.Parameters["$index"].Value = index;
-                    if (command.ExecuteScalar() is not string before)
-                        continue;
-                    if (!StringComparer.OrdinalIgnoreCase.Equals(before, file.Path))
-                        subtitles |=
-                            FileName.IsSubtitle(before) || FileName.IsSubtitle(file.Path);
-                    staleIndex.Value = index;
-                    staleSize.Value = file.Size ?? 0;
-                    staleModified.Value = (object?)file.Modified ?? DBNull.Value;
-                    changed |= stale.ExecuteNonQuery() != 0;
-                    changed |= Save(index, file);
-                }
-                using var numbers = connection.CreateCommand();
-                numbers.CommandText = "UPDATE disk_numbers SET next=next+1 RETURNING next-1;";
-                // A file that a left-out folder or switching discovery off withdrew takes
-                // back its number, and with it the matches it kept.
-                using var withdrawn = connection.CreateCommand();
-                withdrawn.CommandText = """
-                    DELETE FROM withdrawn_disk_files WHERE volume=$volume AND file_id=$id
-                    RETURNING file_index;
-                    """;
-                var withdrawnVolume = withdrawn.Parameters.Add("$volume", SqliteType.Text);
-                var withdrawnId = withdrawn.Parameters.Add("$id", SqliteType.Text);
-                foreach (var file in changes.Added)
-                {
-                    cancellation.ThrowIfCancellationRequested();
-                    subtitles |= FileName.IsSubtitle(file.Path);
-                    withdrawnVolume.Value = file.Volume;
-                    withdrawnId.Value = file.Id;
-                    var number = withdrawn.ExecuteScalar() ?? numbers.ExecuteScalar();
-                    changed |= Save(Convert.ToInt32(number), file);
-                }
-                if (changes.Confirms)
-                {
-                    command.CommandText = "INSERT OR IGNORE INTO disk_reads VALUES($disk);";
-                    changed |= command.ExecuteNonQuery() != 0;
-                }
-                if (subtitles)
-                {
-                    // Subtitle discovery checks a disk movie again only when
-                    // this stamp changes.
-                    command.CommandText = "UPDATE contributions SET stamp=$stamp WHERE origin=$disk;";
-                    command.Parameters.AddWithValue("$stamp", Guid.NewGuid().ToString("N"));
-                    command.ExecuteNonQuery();
-                }
-                if (changed)
-                {
-                    // A removed or moved file can leave its old location empty.
-                    command.CommandText =
-                        "DELETE FROM locations WHERE entry_id NOT IN (SELECT entry_id FROM source_files);"
-                        + Database.Reconcile
-                        + Database.Cleanup;
-                    command.ExecuteNonQuery();
-                }
-                return changed;
-
-                bool Save(int index, DiskFile file)
-                {
-                    var saved = write.Save(
-                        Disk,
-                        index,
-                        file.Path,
-                        file.Path,
-                        file.Size ?? 0,
-                        !file.Placeholder,
-                        wanted: true
-                    );
-                    fileIndex.Value = index;
-                    volume.Value = file.Volume;
-                    id.Value = file.Id;
-                    modified.Value = (object?)file.Modified ?? DBNull.Value;
-                    return identity.ExecuteNonQuery() != 0 || saved;
-                }
+                // A file that is only added cannot separate files that share.
+                return ChangeFiles(
+                    connection,
+                    leaves: changes.Removed.Count + changes.Updated.Count > 0,
+                    arrives: true,
+                    () => WriteDisk(connection, changes, cancellation)
+                );
             },
             cancellation
         );
+
+    private static bool WriteDisk(
+        SqliteConnection connection,
+        DiskChanges changes,
+        CancellationToken cancellation
+    )
+    {
+        using var command = connection.CreateCommand();
+        command.Parameters.AddWithValue("$disk", Disk);
+        command.CommandText = """
+            INSERT INTO contributions(origin,name,stamp,data_source) VALUES($disk,$disk,'','disk')
+            ON CONFLICT(origin) DO NOTHING;
+            """;
+        var changed = command.ExecuteNonQuery() != 0;
+        var subtitles = false;
+        // A torrent that still lists a removed file keeps its row
+        // until the engine's look finds the file gone.
+        using var removal = connection.CreateCommand();
+        removal.CommandText = """
+            DELETE FROM source_files WHERE origin=$disk AND file_index=$index RETURNING path;
+            """;
+        removal.Parameters.AddWithValue("$disk", Disk);
+        var removed = removal.Parameters.Add("$index", SqliteType.Integer);
+        foreach (var index in changes.Removed)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            removed.Value = index;
+            if (removal.ExecuteScalar() is not string path)
+                continue;
+            subtitles |= FileName.IsSubtitle(path);
+            changed = true;
+        }
+        using var write = new FileWriter(connection);
+        using var identity = connection.CreateCommand();
+        identity.CommandText = """
+            INSERT INTO disk_files(origin,file_index,volume,file_id,modified)
+            VALUES($disk,$index,$volume,$id,$modified)
+            ON CONFLICT(origin,file_index) DO UPDATE SET volume=excluded.volume,
+                file_id=excluded.file_id, modified=excluded.modified
+            WHERE (volume,file_id,modified) IS NOT (excluded.volume,excluded.file_id,excluded.modified);
+            """;
+        identity.Parameters.AddWithValue("$disk", Disk);
+        var fileIndex = identity.Parameters.Add("$index", SqliteType.Integer);
+        var volume = identity.Parameters.Add("$volume", SqliteType.Text);
+        var id = identity.Parameters.Add("$id", SqliteType.Text);
+        var modified = identity.Parameters.Add("$modified", SqliteType.Integer);
+        using var stale = connection.CreateCommand();
+        // A file written since its facts were read has them read again
+        // when it is displayed.
+        stale.CommandText = """
+            DELETE FROM file_facts WHERE (origin,file_index) IN (
+                SELECT o.origin,o.file_index FROM source_files f
+                JOIN disk_files k USING(origin,file_index)
+                JOIN source_files o ON o.entry_id=f.entry_id
+                WHERE f.origin=$disk AND f.file_index=$index
+                    AND (f.size<>$size OR k.modified IS NOT $modified));
+            DELETE FROM fact_attempts WHERE entry_id IN (
+                SELECT f.entry_id FROM source_files f JOIN disk_files k USING(origin,file_index)
+                WHERE f.origin=$disk AND f.file_index=$index
+                    AND (f.size<>$size OR k.modified IS NOT $modified));
+            """;
+        stale.Parameters.AddWithValue("$disk", Disk);
+        var staleIndex = stale.Parameters.Add("$index", SqliteType.Integer);
+        var staleSize = stale.Parameters.Add("$size", SqliteType.Integer);
+        var staleModified = stale.Parameters.Add("$modified", SqliteType.Integer);
+        command.CommandText = """
+            SELECT path FROM source_files WHERE origin=$disk AND file_index=$index;
+            """;
+        command.Parameters.Add("$index", SqliteType.Integer);
+        foreach (var (index, file) in changes.Updated)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            command.Parameters["$index"].Value = index;
+            if (command.ExecuteScalar() is not string before)
+                continue;
+            if (!StringComparer.OrdinalIgnoreCase.Equals(before, file.Path))
+                subtitles |=
+                    FileName.IsSubtitle(before) || FileName.IsSubtitle(file.Path);
+            staleIndex.Value = index;
+            staleSize.Value = file.Size ?? 0;
+            staleModified.Value = (object?)file.Modified ?? DBNull.Value;
+            changed |= stale.ExecuteNonQuery() != 0;
+            changed |= Save(index, file);
+        }
+        using var numbers = connection.CreateCommand();
+        numbers.CommandText = "UPDATE disk_numbers SET next=next+1 RETURNING next-1;";
+        // A file that a left-out folder or switching discovery off withdrew takes
+        // back its number, and with it the matches it kept.
+        using var withdrawn = connection.CreateCommand();
+        withdrawn.CommandText = """
+            DELETE FROM withdrawn_disk_files WHERE volume=$volume AND file_id=$id
+            RETURNING file_index;
+            """;
+        var withdrawnVolume = withdrawn.Parameters.Add("$volume", SqliteType.Text);
+        var withdrawnId = withdrawn.Parameters.Add("$id", SqliteType.Text);
+        foreach (var file in changes.Added)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            subtitles |= FileName.IsSubtitle(file.Path);
+            withdrawnVolume.Value = file.Volume;
+            withdrawnId.Value = file.Id;
+            var number = withdrawn.ExecuteScalar() ?? numbers.ExecuteScalar();
+            changed |= Save(Convert.ToInt32(number), file);
+        }
+        if (changes.Confirms)
+        {
+            command.CommandText = "INSERT OR IGNORE INTO disk_reads VALUES($disk);";
+            changed |= command.ExecuteNonQuery() != 0;
+        }
+        if (subtitles)
+        {
+            // Subtitle discovery checks a disk movie again only when
+            // this stamp changes.
+            command.CommandText = "UPDATE contributions SET stamp=$stamp WHERE origin=$disk;";
+            command.Parameters.AddWithValue("$stamp", Guid.NewGuid().ToString("N"));
+            command.ExecuteNonQuery();
+        }
+        return changed;
+
+        bool Save(int index, DiskFile file)
+        {
+            var saved = write.Save(
+                Disk,
+                index,
+                file.Path,
+                file.Path,
+                file.Size ?? 0,
+                !file.Placeholder,
+                wanted: true
+            );
+            fileIndex.Value = index;
+            volume.Value = file.Volume;
+            id.Value = file.Id;
+            modified.Value = (object?)file.Modified ?? DBNull.Value;
+            return identity.ExecuteNonQuery() != 0 || saved;
+        }
+    }
 
     internal Task<FolderChoices> ReadFolders(CancellationToken cancellation) =>
         database.Run(connection => ReadFolders(connection), cancellation);
@@ -666,25 +717,22 @@ internal sealed class FileSources(Database database)
                 }
                 if (withdrawn.Count == 0)
                     return new FolderChange(before, after, Withdrew: false);
-                command.CommandText = Database.Reconcile;
-                command.ExecuteNonQuery();
-                command.CommandText = """
-                    INSERT OR IGNORE INTO withdrawn_disk_files(volume,file_id,origin,file_index)
-                        SELECT volume,file_id,origin,file_index FROM disk_files
-                        WHERE origin=$disk AND file_index=$index;
-                    DELETE FROM source_files WHERE origin=$disk AND file_index=$index;
-                    """;
-                var index = command.Parameters.Add("$index", SqliteType.Integer);
-                foreach (var file in withdrawn)
-                {
-                    index.Value = file;
-                    command.ExecuteNonQuery();
-                }
-                command.CommandText =
-                    "DELETE FROM locations WHERE entry_id NOT IN (SELECT entry_id FROM source_files);"
-                    + Database.Reconcile
-                    + Database.Cleanup;
-                command.ExecuteNonQuery();
+                ChangeFiles(
+                    connection,
+                    leaves: true,
+                    arrives: false,
+                    () =>
+                    {
+                        command.CommandText = Withdraw("origin=$disk AND file_index=$index");
+                        var index = command.Parameters.Add("$index", SqliteType.Integer);
+                        foreach (var file in withdrawn)
+                        {
+                            index.Value = file;
+                            command.ExecuteNonQuery();
+                        }
+                        return true;
+                    }
+                );
                 return new FolderChange(before, after, Withdrew: true);
             },
             cancellation

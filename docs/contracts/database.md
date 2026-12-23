@@ -12,9 +12,10 @@ this database.
 `Shared/Storage/Database/Schema.cs` is the authoritative schema, including
 tables, indexes, views, defaults and temporary working tables. Its `Schema` text
 is revision 9, the baseline, and its ordered `Migrations` list holds every later
-change, one revision each; the current revision is 12. `Database.Open`
-registers path comparison, the `starts_word` search test and the `title_key`
-function (`FileName.TitleKey`), reads `PRAGMA user_version`, and initializes the
+change, one revision each; the current revision is 13. `Database.Open`
+registers path comparison, the `starts_word` search test, the `title_key`
+function (`FileName.TitleKey`) and the `default_folders` function
+(`FolderChoices.Defaults`), reads `PRAGMA user_version`, and initializes the
 schema transactionally before exposing the connection to any feature. Foreign
 keys stay off until the schema is current, because a migration that rebuilds a
 table drops the old one, and with foreign keys on that drop deletes the saved
@@ -43,13 +44,14 @@ database. There is no second upgrade mechanism in a domain or in startup wiring.
 10, and each next one upgrades its predecessor's result. A saved database runs
 only the migrations after its revision, all in one transaction with the new
 `PRAGMA user_version`, so a failure leaves it at its old revision. The current
-revision is 12:
+revision is 13:
 
 | Revision | Change |
 | --- | --- |
 | 10 | `video_choices.name` and `original_name` hold `FileName.TitleKey` of the title and original title instead of the title in lower case without accents. A choice saved for "Ocean's Eleven" is then found for a file named Oceans.Eleven. The migration rewrites both keys of every saved row. Rows stay keyed by catalogue and video, so two saved videos whose titles now share a key both remain, and a search of that title offers both, as the provider would. The subtitle search count is keyed by `TitleKey` from the same version. Its saved keys are digests that SQL cannot recompute, so for a title whose punctuation the key drops, the count starts again once and a queued manual job's fresh-search request falls back to the saved answer. That costs at most one more round of searches for such a title. |
 | 11 | Disk discovery's tables and columns, listed in the table below. |
 | 12 | Drops `locations.absent` and adds `withdrawn_disk_files`, both described in the table below. A location saved as absent becomes a plain location again, so its row returns until the engine's next look at its torrent. |
+| 13 | Replaces `hidden_folders` with `library_folders`, described in the table below. |
 
 A change to `FileName.TitleKey` changes these saved keys, so it needs a
 migration that rewrites them again; otherwise the saved choices are not found.
@@ -127,6 +129,21 @@ absence from an incomplete read is not withdrawal. Explicit identifications,
 successful file facts, subtitle ownership and accepted jobs are shared with
 overlapping contributors before a departing contributor is pruned. A path alone
 never recreates an association after its last source leaves.
+
+`FileSources.ChangeFiles` runs every change of which files belong to a source,
+for both data sources, in one order:
+
+1. When a file can leave or move, the confirmed files at each location share
+   what they hold, because the leaving file can hold the only copy of a match
+   the person made.
+2. The change is written, together with the source's confirmation or withdrawal.
+3. When anything changed, empty locations are deleted. When a file can arrive,
+   move or become confirmed, the files share again, so it takes over the
+   choices at its location.
+4. Cleanup runs last, because it deletes what no present file holds any more.
+
+A second implementation of this order could prune a match before it is shared,
+and nothing can restore it.
 
 ## Reconstructed state
 
