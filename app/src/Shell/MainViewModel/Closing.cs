@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Syno.TinyTorrent.Shared.Engine;
 
 namespace Syno.TinyTorrent.Shell;
 
@@ -69,8 +70,10 @@ public sealed partial class MainViewModel
     }
 
     // Runs after every draft is resolved. Returns false when the engine did
-    // not receive the close reply, so the window stays open.
-    internal async Task<bool> FinishClose()
+    // not receive the close reply, so the window stays open. After it returns
+    // true the window cannot stay open: the engine may already be exiting, and
+    // CloseFeatures runs next.
+    internal async Task<bool> SendClose()
     {
         var resets = _close is { Resets: true };
         // After the drafts are saved, so none is saved over the defaults.
@@ -81,30 +84,29 @@ public sealed partial class MainViewModel
         // that sends one request needs no wait before the window closes. Exit
         // can arrive during a reset; the engine then waits for this reply
         // rather than a new window.
-        if (
-            (!resets || Exiting)
-            && !await Reply(
+        return resets && !Exiting
+            || await Reply(
                 Exiting ? "close_reply" : "window_closed",
                 new { state = "closing" }
-            )
-        )
-            return false;
-        // The update check and the features share the connection to provider
-        // websites, so it closes after both.
-        var updates = Updates.Close();
-        await Features.Close();
+            );
+    }
+
+    // Runs after SendClose succeeded. A step that fails is logged and the next
+    // one still runs, because the window ends whatever happens here.
+    internal async Task CloseFeatures()
+    {
+        var updates = App.Attempt("Close the update check", Updates.Close);
+        await App.Attempt("Close the features", Features.Close);
         await updates;
-        _providerHttp.Dispose();
-        if (resets)
-            await Features.ResetSettings();
+        if (_close is not { Resets: true })
+            return;
+        await App.Attempt("Reset all settings", Features.ResetSettings);
         // Instead of `window_closed`, which shows the background toast: the
         // engine asks this closing window to activate, is told it cannot, and
-        // opens a new window once this one has exited. A refusal, such as from
-        // an engine that is exiting, still lets this window close, because its
-        // features already have.
-        if (resets && !Exiting)
+        // opens a new window once this one has exited. An engine that is
+        // exiting refuses, and this window still ends.
+        if (!Exiting)
             await Reply("open");
-        return true;
     }
 
     // Ends a close that did not finish, so the window works again.
@@ -122,8 +124,12 @@ public sealed partial class MainViewModel
 
     private bool Exiting => _close is { Exits: true };
 
-    // Asks an exiting engine to wait while the person decides.
-    internal Task DeferClose() => Reply("close_reply", new { state = "waiting" });
+    // Asks an exiting engine to wait while the person decides. Returns whether
+    // it waits. An engine that got no reply in time no longer does: it refuses,
+    // because it then asks the person itself, so a refusal is not reported.
+    internal async Task<bool> DeferClose() =>
+        _connected
+        && await Reply("close_reply", new { state = "waiting" }, reportsRefusal: false);
 
     // Asks the engine to wait while the person decides, when it exits through
     // this close. Otherwise no engine waits for the close.
@@ -148,9 +154,13 @@ public sealed partial class MainViewModel
 
     // Sends one reply of the close, Exit and activation handshakes. A failure
     // is reported, never thrown, so the window can always finish or undo its
-    // close. Returns false only when the send failed; without a connection
-    // there is no engine to answer, so it returns true.
-    private async Task<bool> Reply(string command, object? arguments = null)
+    // close. Returns false only when the send failed or the engine refused;
+    // without a connection there is no engine to answer, so it returns true.
+    private async Task<bool> Reply(
+        string command,
+        object? arguments = null,
+        bool reportsRefusal = true
+    )
     {
         if (!_connected)
             return true;
@@ -158,6 +168,10 @@ public sealed partial class MainViewModel
         {
             await _client.Send(command, arguments, Requester.Window);
             return true;
+        }
+        catch (CommandException) when (!reportsRefusal)
+        {
+            return false;
         }
         catch (Exception error)
         {

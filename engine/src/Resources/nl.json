@@ -162,7 +162,6 @@
     "pause": "De instelling voor het pauzeren van overdrachten kon niet worden opgeslagen.",
     "retry": "De torrents konden niet opnieuw worden geprobeerd.",
     "setting": "De instelling kon niet worden opgeslagen.",
-    "window_open": "Het TinyTorrent-venster is nog open.\nSluit het en kies Opnieuw.",
-    "unresponsive": "Het venster heeft niet gereageerd op Afsluiten. Er is niets verloren gegaan. Probeer Afsluiten opnieuw zodra het venster reageert."
+    "window_open": "Het TinyTorrent-venster is nog open.\nSluit het en kies Opnieuw."
   }
 }

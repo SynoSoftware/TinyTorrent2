@@ -162,7 +162,6 @@
     "pause": "Não foi possível salvar a configuração de pausa das transferências.",
     "retry": "Não foi possível tentar os torrents novamente.",
     "setting": "Não foi possível salvar a configuração.",
-    "window_open": "A janela do TinyTorrent ainda está aberta.\nFeche-a e escolha Tentar novamente.",
-    "unresponsive": "A janela não respondeu ao comando Sair. Nada foi descartado. Tente sair novamente quando a janela responder."
+    "window_open": "A janela do TinyTorrent ainda está aberta.\nFeche-a e escolha Tentar novamente."
   }
 }

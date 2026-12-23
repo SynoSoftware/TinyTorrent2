@@ -138,8 +138,6 @@ public sealed partial class MainViewModel
 
     private void SyncMessages()
     {
-        if (_closed)
-            return;
         SyncStatus();
         Notifications.Sync();
     }
@@ -363,7 +361,7 @@ public sealed partial class MainViewModel
 
     private void RefreshFeedback()
     {
-        if (_closed || Features.IsClosed)
+        if (Features.IsClosed)
             return;
         Changed(nameof(CurrentStatus));
         ((RelayCommand)RetryFeatures).Refresh();

@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <variant>
 
 namespace tt::desktop
 {
@@ -97,16 +98,15 @@ public:
     // When the next batch of toasts is due, in GetTickCount64 time; none
     // while no batch waits.
     std::optional<ULONGLONG> Due() const;
+    // Closes the shown popup. A prompt gives its owner no answer any more,
+    // also when its opt-out is still being saved.
     void Close();
-    // Shows a failure at once, even while Windows holds notifications back,
-    // because it answers something the person just did.
-    void ShowFailure(Failure failure);
     // Replaces the shown popup with a prompt. A failure it shows and later
     // toasts wait behind the prompt.
     // An off setting gives the enabled answer without showing a prompt.
-    // Its opt-out menu saves the setting before giving the answer.
+    // Its opt-out menu saves the setting before giving the answer; a failed
+    // save is reported and dismisses the prompt.
     void Ask(Popup::Prompt prompt, std::optional<Setting> setting = {});
-    bool IsOpen() const { return popup_.IsOpen() || (answering_ && answering_->pending); }
     // The buttons that failures and prompts offer, so each looks and reads the
     // same wherever it shows.
     static Popup::Action Retry(Strings const& strings, std::wstring tooltip, std::function<void()> run);
@@ -122,11 +122,26 @@ public:
     void ShowSample();
 #endif
 private:
+    // The notice that an addition has started.
+    struct Adding
+    {
+    };
+    // A notice that changes and ends with its condition.
+    struct Condition
+    {
+        std::string key;
+    };
+    // A prompt that closed because the person chose its opt-out. Other toasts
+    // wait until the setting is saved.
     struct Answer
     {
         Popup::Action action;
-        bool pending = true;
+        std::function<void()> dismissed;
     };
+    // What the popup shows, for the kinds that later calls act on; any other
+    // toast or prompt is std::monostate. An Adding, Condition or Failure can
+    // outlive its popup, because a popup closes by itself.
+    using Shown = std::variant<std::monostate, Adding, Condition, Failure, std::shared_ptr<Answer>>;
     // The toasts that wait to share the next popup.
     struct Batch
     {
@@ -137,7 +152,13 @@ private:
     void ShowBackground();
     // Whether a toast shown at once may replace the shown popup.
     bool CanInterrupt() const;
-    void Show(Popup::Content content, std::optional<Setting> setting);
+    // Whether a prompt's opt-out is being saved.
+    bool IsAnswering() const { return std::holds_alternative<std::shared_ptr<Answer>>(shown_); }
+    // Shows a toast with the opt-out menu of `setting`, unless a popup that
+    // stays until the person closes it is open.
+    void Show(Popup::Content content, std::optional<Setting> setting, Shown shown = {});
+    void ShowFailure(Failure failure);
+    void Present(Popup::Content content, Shown shown);
     void SetMenu(Popup::Content& content, std::optional<Setting> setting);
     Popup::MenuItem OptOut(Setting setting, std::wstring label, std::shared_ptr<Answer> answer = {});
     void TurnOff(std::vector<Setting> switches, std::function<void(bool saved)> completion = {});
@@ -163,13 +184,7 @@ private:
     std::map<std::pair<ToastKind, std::string>, Batch> batches_;
     // In the order they were reported, one per code.
     std::vector<Failure> failures_;
-    // The failure that the open popup shows; none while it shows a toast.
-    std::optional<Failure> shownFailure_;
-    std::optional<std::string> shownCondition_;
-    // The open popup shows the Adding notice.
-    bool adding_ = false;
-    // Keeps other toasts behind the prompt until its caller consumes the answer.
-    std::shared_ptr<Answer> answering_;
+    Shown shown_;
     Popup popup_;
 };
 }

@@ -160,11 +160,13 @@
     <ClCompile Include="Strings.cpp" />
     <ClCompile Include="Registration.cpp" />
     <ClCompile Include="Pipe.cpp" />
+    <ClCompile Include="Desktop\Accessibility.cpp" />
     <ClCompile Include="Desktop\Acrylic.cpp" />
     <ClCompile Include="Desktop\Application.cpp" />
     <ClCompile Include="Desktop\Instance.cpp">
       <PreprocessorDefinitions>TT_WINDOW_FILE=L&quot;$(WindowTargetName).exe&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="Desktop\MoreMenu.cpp" />
     <ClCompile Include="Desktop\Toasts.cpp" />
     <ClCompile Include="Desktop\Popup.cpp" />
     <ClCompile Include="Desktop\PowerRequest.cpp" />

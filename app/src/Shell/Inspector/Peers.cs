@@ -152,7 +152,7 @@ public sealed partial class Inspector
     // refresh the whole inspector and its bindings.
     private void NotifyShownPeers()
     {
-        if (!_owner.IsClosed && IsVisible)
+        if (IsVisible)
             PropertyChanged?.Invoke(this, ShownPeersChanged);
     }
 
@@ -299,7 +299,7 @@ public sealed partial class Inspector
             return;
         }
         _peerCounts = counts;
-        if (!_owner.IsClosed && IsVisible)
+        if (IsVisible)
         {
             PropertyChanged?.Invoke(this, PeerSummaryChanged);
         }

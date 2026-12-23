@@ -38,11 +38,7 @@ public sealed class Notifications
 
     internal event EventHandler<string>? AnnouncementRequested;
 
-    internal void Announce(string message)
-    {
-        if (!_owner.IsClosed)
-            AnnouncementRequested?.Invoke(this, message);
-    }
+    internal void Announce(string message) => AnnouncementRequested?.Invoke(this, message);
 
     private void Announce(Toast toast) =>
         Announce(
@@ -79,10 +75,6 @@ public sealed class Notifications
     // replaces the one error toast without a kind.
     private void Report(CommandFailure failure, string? kind = null)
     {
-        if (_owner.IsClosed)
-        {
-            return;
-        }
         var toast = Toasts.OfType<Toast.CommandError>().FirstOrDefault(shown => shown.Key == kind);
         if (toast is null)
         {
@@ -367,8 +359,6 @@ public sealed class Notifications
     // Beyond the limit the oldest timed toast gives way to the new one.
     private void Show(Toast toast)
     {
-        if (_owner.IsClosed)
-            return;
         Describe(toast);
         Toasts.Add(toast);
         if (
@@ -382,8 +372,6 @@ public sealed class Notifications
     // once, so one toast names the latest file and counts the others.
     internal void ShowSubtitleFailure(Subtitles.FileFailure failure)
     {
-        if (_owner.IsClosed)
-            return;
         var toast = Toasts.OfType<Toast.SubtitleError>().FirstOrDefault();
         if (toast is null)
         {

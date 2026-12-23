@@ -1,7 +1,9 @@
 #pragma once
 #include "Enums.h"
 #include "Strings.h"
+#include "Desktop/Accessibility.h"
 #include "Desktop/Acrylic.h"
+#include "Desktop/MoreMenu.h"
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -17,18 +19,10 @@ namespace tt::desktop
 // where Windows shows its own notifications. Windows lets a person turn off
 // every app's notifications, balloons included, and a toast the person turned
 // on in Settings must still appear.
-class Popup
+class Popup : private Accessibility::Source
 {
 public:
-    struct MenuItem
-    {
-        // A glyph of Windows' icon font, the code point the window's
-        // Syno.Segoe names.
-        wchar_t glyph;
-        std::wstring text;
-        std::function<void()> run;
-        std::wstring automationId;
-    };
+    using MenuItem = MoreMenu::Item;
 
     // A button under the message: an icon glyph before a short label, as the
     // window's buttons are, with a tooltip for what the label does not say.
@@ -107,6 +101,10 @@ public:
         Action answer;
         // Drawn after the answer, left to right.
         std::vector<Action> others;
+        // Runs when the person closes the prompt without choosing a button or
+        // a menu item, and when the prompt cannot show, so its owner never
+        // waits for an answer that cannot come. Close does not run it.
+        std::function<void()> dismissed;
     };
 
     // `strings` names the popup's own parts, read when they show, so a
@@ -143,9 +141,9 @@ public:
     void SetTheme(Theme theme);
     bool IsOpen() const { return window_ != nullptr; }
     bool IsPersistent() const { return window_ && content_.stay != ToastStay::Timed; }
-    bool IsMenuOpen() const { return menu_ != nullptr; }
+    // Whether the More menu or the Copy path menu is open.
+    bool IsMenuOpen() const { return menu_.IsOpen() || pathMenu_; }
 private:
-    class Accessibility;
     // A part the pointer or a key can press; `index` is the button's when the
     // part is one.
     struct Target
@@ -153,20 +151,6 @@ private:
         PopupPart part;
         std::size_t index = 0;
         bool operator==(Target const&) const = default;
-    };
-    // What accessibility reports for one part of a popup window; the first
-    // element of a window is the window itself.
-    struct Element
-    {
-        std::wstring name;
-        std::wstring description;
-        std::wstring automationId;
-        long role = 0;
-        long state = 0;
-        // Empty when the part has none.
-        std::wstring defaultAction;
-        // In client coordinates.
-        RECT bounds{};
     };
     // A slide that began at `start`, and takes the popup away from its place
     // when `leaving`.
@@ -177,8 +161,6 @@ private:
     };
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM first, LPARAM second);
     LRESULT Handle(HWND window, UINT message, WPARAM first, LPARAM second);
-    static LRESULT CALLBACK MenuProcedure(HWND window, UINT message, WPARAM first, LPARAM second);
-    LRESULT HandleMenu(HWND window, UINT message, WPARAM first, LPARAM second);
     // The keys of a popup that has the focus; false for a key left to
     // DefWindowProc, such as the Menu key, whose release opens the context
     // menu.
@@ -196,15 +178,9 @@ private:
     // Lays out content that changed and names the window by its title.
     void Refresh();
     void OpenMenu(bool keyboard = false);
-    void PaintMenu(HWND window);
-    // Where the first menu item begins, below the title and separator.
-    int MenuItemsTop(UINT dpi) const;
-    // The width the icons and their gap take before the menu's text.
-    int MenuIconsWidth(UINT dpi) const;
-    std::optional<std::size_t> MenuItemAt(POINT point) const;
-    RECT MenuBounds(std::size_t item) const;
-    void HoverMenu(std::optional<std::size_t> item);
-    void Choose(std::size_t item);
+    void OnMenuClosed();
+    // A key closed the menu.
+    void OnMenuDismissed();
     void Layout();
     // The height of one line under the message, in the caption font.
     LONG LineHeight(HDC device) const;
@@ -213,7 +189,7 @@ private:
     void StopSlide();
     void Slide();
     // Starts the timer that closes the popup, unless it stays until dismissed,
-    // is under the pointer, or is under its open More menu.
+    // is under the pointer, or has a menu open.
     void ScheduleClose();
     void Paint(HWND window);
     void Hover(std::optional<Target> target);
@@ -227,11 +203,9 @@ private:
     std::vector<std::wstring> Lines() const;
     // The parts accessibility lists, in child ID order after the window.
     std::vector<Target> Targets() const;
-    std::vector<Element> Elements(HWND window) const;
-    // The child ID with keyboard focus, when `window` has the focus.
-    std::optional<long> FocusedChild(HWND window) const;
-    bool Select(HWND window, long child, long flags);
-    LRESULT Serve(Accessibility*& accessibility, HWND window, WPARAM first);
+    std::vector<Accessibility::Element> Elements() const override;
+    std::optional<long> FocusedChild() const override;
+    bool Select(long child, long flags) override;
     // Gives the focus to a button, or to none. A disabled button never takes
     // the focus, so Focus refuses it, changes nothing and returns false.
     bool Focus(std::optional<std::size_t> action);
@@ -240,7 +214,8 @@ private:
     // The only path that runs a button, and the one that refuses a disabled
     // one.
     void Invoke(std::size_t action);
-    void CopyPath();
+    void OpenPathMenu(POINT point);
+    void CopyPath(std::filesystem::path const& path);
     void DeleteFonts();
     Action Dismiss(std::function<void()> dismissed) const;
     // Closes the popup by the person's act, and tells the content.
@@ -274,17 +249,15 @@ private:
     std::vector<RECT> actions_;
     RECT more_{};
     HWND tooltip_ = nullptr;
-    Accessibility* accessibility_ = nullptr;
+    Accessibility accessibility_;
     // Where Layout places the popup.
     POINT place_{};
     std::optional<Sliding> sliding_;
     // The pointer is over the popup, which then stays open.
     bool tracking_ = false;
-    HWND menu_ = nullptr;
-    Accessibility* menuAccessibility_ = nullptr;
-    // The height of one menu item, set when the menu opens.
-    int menuRow_ = 0;
-    std::optional<std::size_t> menuHover_;
+    MoreMenu menu_;
+    // The menu that offers Copy path while it is open.
+    HMENU pathMenu_ = nullptr;
     std::optional<Target> hover_;
     // What a mouse press or a Space press holds down until its release.
     std::optional<Target> pressed_;

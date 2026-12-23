@@ -43,7 +43,7 @@ public sealed partial class Inspector
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsActive)));
     }
 
-    internal void Close()
+    private void Close()
     {
         if (!IsActive)
             return;

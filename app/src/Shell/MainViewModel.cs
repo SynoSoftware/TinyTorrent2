@@ -15,7 +15,7 @@ using SubtitleException = Syno.TinyTorrent.Subtitles.SubtitleException;
 
 namespace Syno.TinyTorrent.Shell;
 
-public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
+public sealed partial class MainViewModel : INotifyPropertyChanged
 {
     private readonly PipeClient _client;
     private readonly ICommand[] _commands;
@@ -60,7 +60,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private PipeClient.Disconnection? _disconnection;
     private bool _loaded;
     private bool _shuttingDown;
-    private bool _closed;
     private bool _picking;
     private bool _dark;
     private bool _toolbarOpen = true;
@@ -140,7 +139,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsLoading => !_connected || _startup == EngineStartup.Loading;
     public bool IsStorageFailed => _startup == EngineStartup.Failed;
     public bool IsEmptyVisible => _startup != EngineStartup.Failed;
-    internal bool IsClosed => _closed;
     public bool CanClose =>
         !_changingLanguage
         && !_picking
@@ -382,7 +380,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         Features.Changed += OnFeaturesChanged;
         Work.Completed += (_, result) =>
         {
-            if (!IsClosing && !Features.IsClosed)
+            if (!IsClosing)
                 Notifications.ShowWorkResult(result);
         };
         // Settings watches the setup from its constructor.
@@ -771,29 +769,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         };
         _client.Toast += toast => _dispatcher.TryEnqueue(() => Notifications.Receive(toast));
         _client.DownloadRequested += (ids, destination) =>
-            _dispatcher.TryEnqueue(async () =>
-            {
-                if (!_closed)
-                    await RecoverMove(new(ids, destination));
-            });
-        _client.TorrentRequested += torrentId =>
-            _dispatcher.TryEnqueue(() =>
-            {
-                if (!_closed)
-                    Reveal([torrentId]);
-            });
+            _dispatcher.TryEnqueue(async () => await RecoverMove(new(ids, destination)));
+        _client.TorrentRequested += torrentId => _dispatcher.TryEnqueue(() => Reveal([torrentId]));
         // Every card the engine opens is on the General page.
         _client.SettingsRequested += setting =>
-            _dispatcher.TryEnqueue(() =>
-            {
-                if (!_closed)
-                    RequestSettings(new(SettingsCategory.General, setting));
-            });
+            _dispatcher.TryEnqueue(() => RequestSettings(new(SettingsCategory.General, setting)));
         _client.Disconnected += disconnection =>
             _dispatcher.TryEnqueue(() =>
             {
-                if (_closed)
-                    return;
                 _connected = false;
                 if (_limitsChoice is { Sequence: not null })
                     _limitsChoice = null;
@@ -816,8 +799,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         _client.Control += control =>
             _dispatcher.TryEnqueue(() =>
             {
-                if (_closed)
-                    return;
                 if (control == "activate")
                     ActivateRequested?.Invoke(this, EventArgs.Empty);
                 else if (control == "activations")
@@ -1151,7 +1132,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
             latest = _latest;
             _latest = null;
         }
-        if (!_closed && latest is not null)
+        if (latest is not null)
         {
             Apply(latest.Value);
         }
@@ -1232,7 +1213,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             var catalogue = await Task.Run(() => Text.Prepare(language));
-            if (revision != _languageRevision || _closed)
+            if (revision != _languageRevision)
                 return;
             Publish(catalogue);
             if (Settings.Language.Failure is null)
@@ -1240,7 +1221,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception error)
         {
-            if (revision != _languageRevision || _closed)
+            if (revision != _languageRevision)
                 return;
             // The failed language stays requested, so later snapshots that
             // carry the same saved language do not load it and report again.
@@ -1268,7 +1249,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         try
         {
-            while (!_closed)
+            while (true)
             {
                 var language = _requestedLanguage;
                 var revision = _languageRevision;
@@ -1276,8 +1257,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
                 try
                 {
                     var catalogue = await Task.Run(() => Text.Prepare(language));
-                    if (_closed)
-                        return;
                     if (revision != _languageRevision)
                         continue;
                     Publish(catalogue);
@@ -1357,8 +1336,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void ObserveSpace()
     {
-        if (_closed)
-            return;
         var path = Settings.Destination.ConfirmedText;
         if (_spacePath != path)
             _freeSpace = null;
@@ -1377,7 +1354,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
     private async Task ReadSpace(string path)
     {
         var space = await Task.Run(() => DiskSpace.Read(path));
-        if (_closed || path != Settings.Destination.ConfirmedText)
+        if (path != Settings.Destination.ConfirmedText)
             return;
         _freeSpace = (space as DiskSpace.Available)?.Bytes;
         Changed(nameof(FreeSpaceStatus));
@@ -1386,8 +1363,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void Refresh()
     {
-        if (_closed)
-            return;
         AddDraft.Refresh();
         Inspector.Refresh();
         Settings.Refresh();
@@ -1400,8 +1375,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void RefreshWindow()
     {
-        if (_closed)
-            return;
         foreach (var choice in Filters)
             choice.Refresh();
         _taskState = (CanClose, CanExit, HasDraft, AddDraft.IsOpen);
@@ -1524,21 +1497,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void Changed(string property) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
-
-    public void Dispose()
-    {
-        _closed = true;
-        _selectionFrame?.Dispose();
-        Inspector.Close();
-        _ = Updates.Close();
-        AddDraft.Close();
-        Library.Dispose();
-        Geolocation.Dispose();
-        Work.Dispose();
-        _client.Dispose();
-        lock (_snapshotGate)
-            _latest = null;
-    }
 }
 
 internal readonly record struct TransferTotals(long Downloaded, long Uploaded);

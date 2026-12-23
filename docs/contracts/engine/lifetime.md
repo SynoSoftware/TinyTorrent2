@@ -339,6 +339,14 @@ confirmation is on by default and belongs to the desktop host, so tray Exit and
 window Exit use one check even when WinUI is closed. While the window is open,
 the host asks it to show the prompt in the app's dialog style; the host asks in
 its popup when the window is closed or cannot show a dialog at that moment.
+A window says that it asks before it shows its dialog. When it has not said so
+within 5 seconds, or ends without an answer, the host asks in its popup, because
+a frozen window must not keep the person from exiting. Later replies of
+that window change nothing, so one question has one answer. Once the window has
+said that it asks, or while the popup asks, the person has all the time they
+want. Choosing Exit again meanwhile brings the question to the front, because it
+can stand behind other windows; a window that does not respond to that within
+5 seconds is replaced by the popup in the same way.
 The popup's More menu offers Exit and don't ask again, following the shared
 [prompt opt-out behavior](notifications.md).
 Windows shutdown and headless operation bypass it. After confirmation, engine Exit closes
@@ -363,6 +371,12 @@ person copied over to Windows, because the clipboard otherwise asks the ended
 process for it. The engine ends after the window's process, because Setup
 replaces the files of both once Exit returns. It closes the pipe before it
 waits, so the window never waits for a reply.
+
+The final save also starts when the window's process has ended, or when the
+window has not responded to `close` within 5 seconds, because a frozen window
+must not cost the engine its final save. The window sends `close_reply` with
+`waiting` as soon as it starts to close, so only a frozen one stays silent. It
+has the rest of the 10 seconds to end by itself.
 
 At 10 seconds the engine and the window are both ended, whatever they still do,
 even when unsaved work is lost: a window that stopped responding, a prompt that
@@ -473,10 +487,11 @@ cannot use; resuming it finds peers through trackers, DHT and local
 discovery. Session pause, the schedule and temporary holds keep peers, because
 they end by themselves.
 
-A hung window ends the close wait with a tray notification and cancels that Exit
-attempt, preserving unfinished input. The tray can request Exit again when the
-window responds. Windows logoff/shutdown uses a bounded persistence path
-that does not depend on an interactive confirmation. When it arrives after an
+A hung window never cancels Exit. It is ended at the 10 seconds, and its
+unfinished input is lost, because a person who chose Exit must not have to end
+a program that does not respond. Windows logoff/shutdown uses a bounded persistence path
+that does not depend on an interactive confirmation, and closes an open Exit
+prompt, whose answer no longer matters. When it arrives after an
 Exit that already saved, that path does nothing, because the session is gone
 and the process is ending. Abrupt termination may lose
 changes since the last successful checkpoint; do not promise zero loss.

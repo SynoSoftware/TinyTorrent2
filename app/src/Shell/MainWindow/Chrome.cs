@@ -139,18 +139,11 @@ public sealed partial class MainWindow
     }
 
     // Lays the status bar out after this turn when its content changed.
-    private void ObserveStatus()
-    {
-        if (_allowClose)
-        {
-            return;
-        }
-        _status.Request();
-    }
+    private void ObserveStatus() => _status.Request();
 
     private void UpdateStatus()
     {
-        if (_allowClose || StatusBar.ActualWidth <= 0)
+        if (StatusBar.ActualWidth <= 0)
             return;
         var status = (Content: ReadStatus(), Width: StatusBar.ActualWidth);
         if (_laidOutStatus is { } laidOut && laidOut == status)
@@ -473,7 +466,7 @@ public sealed partial class MainWindow
 
     private void UpdateChrome()
     {
-        if (_allowClose || Root.XamlRoot is null)
+        if (Root.XamlRoot is null)
             return;
         var scale = Root.XamlRoot.RasterizationScale;
         var left = Math.Max(0, AppWindow.TitleBar.LeftInset) / scale;
@@ -515,15 +508,12 @@ public sealed partial class MainWindow
         );
         if (Search.Margin.Left != offset)
             Search.Margin = new Thickness(offset, 0, 0, 0);
-        if (!_allowClose)
-        {
-            _dragUpdate.Request();
-        }
+        _dragUpdate.Request();
     }
 
     private void UpdateDragRegions()
     {
-        if (_allowClose || Root.XamlRoot is null || Caption.ActualHeight <= 0)
+        if (Root.XamlRoot is null || Caption.ActualHeight <= 0)
             return;
         var scale = Root.XamlRoot.RasterizationScale;
         var start = AppWindow.TitleBar.LeftInset;
@@ -620,8 +610,6 @@ public sealed partial class MainWindow
 
     private void UpdateColors()
     {
-        if (_allowClose)
-            return;
         var titleBar = AppWindow.TitleBar;
         titleBar.PreferredTheme =
             Root.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;

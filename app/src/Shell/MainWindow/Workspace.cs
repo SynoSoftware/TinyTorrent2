@@ -176,7 +176,7 @@ public sealed partial class MainWindow
 
     private async Task<bool> PrepareNavigation(WindowPage page)
     {
-        if (HasDialog || Model.IsClosing || _allowClose)
+        if (HasDialog || Model.IsClosing)
             return false;
         if (
             Model.Page == WindowPage.Torrents
@@ -193,7 +193,7 @@ public sealed partial class MainWindow
                 return false;
             _ = Model.Settings.PrepareLeave();
         }
-        if (HasDialog || Model.IsClosing || _allowClose)
+        if (HasDialog || Model.IsClosing)
             return false;
         return true;
     }

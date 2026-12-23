@@ -473,13 +473,16 @@ void Application::Receive(std::shared_ptr<Pipe::Connection> const& client, Json 
 
 void Application::Exit()
 {
-    if (engine_->IsShuttingDown())
+    if (IsExiting())
     {
         return;
     }
-    if (exit_ != ExitPhase::Idle)
+    // An open prompt stays behind the windows the person turned to, so it
+    // opens again in front.
+    auto prompting = exit_ == ExitPhase::Confirming;
+    if (prompting)
     {
-        return;
+        toasts_->Close();
     }
     auto activity = engine_->Activity();
     if (headless_ || !activity.confirmsExit || activity.activeCount == 0)
@@ -487,46 +490,39 @@ void Application::Exit()
         BeginExit();
         return;
     }
-    // The open window asks in its own style; the host asks only without one.
-    if (window_->Confirm())
+    // The open window asks in its own style. The host asks without one, and
+    // keeps asking when the window could not.
+    if (!prompting && window_->Confirm())
     {
         exit_ = ExitPhase::WindowConfirming;
         return;
     }
-    if (ConfirmExit())
-    {
-        BeginExit();
-    }
+    ConfirmExit();
 }
 
 void Application::Answer(ExitAnswer answer)
 {
-    exit_ = ExitPhase::Idle;
-    if (engine_->IsShuttingDown())
+    switch (answer)
     {
-        return;
-    }
-    if (answer == ExitAnswer::Confirmed || (answer == ExitAnswer::Unavailable && ConfirmExit()))
-    {
+    case ExitAnswer::Confirmed:
         BeginExit();
+        break;
+    case ExitAnswer::Cancelled:
+        exit_ = ExitPhase::Idle;
+        break;
+    case ExitAnswer::Unavailable:
+        ConfirmExit();
+        break;
     }
 }
 
-bool Application::ConfirmExit()
+void Application::ConfirmExit()
 {
-    bool confirmed = false;
     exit_ = ExitPhase::Confirming;
-    toasts_->Ask({strings_.Text("exit", "title"), strings_.Text("exit", "active"),
-        Toasts::Exit(strings_, {}, [&confirmed] { confirmed = true; })}, Setting::ConfirmExit);
-    Popup::Wait([this] { return toasts_->IsOpen() && exit_ == ExitPhase::Confirming; });
-    toasts_->Close();
-    // Windows can end the session while the prompt is open.
-    if (exit_ != ExitPhase::Confirming)
-    {
-        return false;
-    }
-    exit_ = ExitPhase::Idle;
-    return confirmed && !engine_->IsShuttingDown();
+    Popup::Prompt prompt(strings_.Text("exit", "title"), strings_.Text("exit", "active"),
+        Toasts::Exit(strings_, {}, [this] { Answer(ExitAnswer::Confirmed); }));
+    prompt.dismissed = [this] { Answer(ExitAnswer::Cancelled); };
+    toasts_->Ask(std::move(prompt), Setting::ConfirmExit);
 }
 
 void Application::BeginExit()
@@ -620,6 +616,8 @@ void Application::EndSession()
     }
     exit_ = ExitPhase::SessionEnding;
     window_->End();
+    // Withdraws an open Exit prompt, whose answer comes too late.
+    toasts_->Close();
     Refresh();
     Shutdown();
     auto deadline = GetTickCount64() + sessionEndTimeout;
@@ -709,16 +707,12 @@ bool Application::IsExiting() const
     return exit_ == ExitPhase::Exiting || exit_ == ExitPhase::SessionEnding;
 }
 
-// Windows ending the session cannot be cancelled.
+// The window cancels only before the final save starts.
 void Application::CancelExit()
 {
-    if (exit_ == ExitPhase::Exiting || exit_ == ExitPhase::WindowConfirming)
-    {
-        exit_ = ExitPhase::Idle;
-        // Replacing the watchdog stops it and waits for its thread.
-        if (!engine_->IsShuttingDown())
-            watchdog_ = std::jthread();
-    }
+    exit_ = ExitPhase::Idle;
+    // Replacing the watchdog stops it and waits for its thread.
+    watchdog_ = std::jthread();
     Refresh();
 }
 

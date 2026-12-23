@@ -68,7 +68,7 @@ public sealed partial class MainWindow
     // opens as soon as the window can show it, before the Add draft.
     private void ShowDeferredUnfinished()
     {
-        if (Model.Unfinished is not null && !_cloaked && !_allowClose && !Model.IsPicking)
+        if (Model.Unfinished is not null && !_cloaked && !Model.IsPicking)
             _ = AskUnfinished();
     }
 
@@ -77,7 +77,6 @@ public sealed partial class MainWindow
         if (
             !HasDialog
             && !Model.IsClosing
-            && !_allowClose
             && (Model.AddDraft.Sources.Count > 0 || Model.AddDraft.EditingMagnet)
         )
             _ = ShowAdd();

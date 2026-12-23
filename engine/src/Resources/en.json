@@ -162,7 +162,6 @@
     "pause": "The transfer pause setting could not be saved.",
     "retry": "The torrents could not be retried.",
     "setting": "The setting could not be saved.",
-    "window_open": "The TinyTorrent window is still open.\nClose it, then select Retry.",
-    "unresponsive": "The window did not respond to Exit. Nothing was discarded. Try Exit again when the window responds."
+    "window_open": "The TinyTorrent window is still open.\nClose it, then select Retry."
   }
 }

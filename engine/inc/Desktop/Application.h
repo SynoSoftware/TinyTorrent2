@@ -42,9 +42,13 @@ private:
     void OnTimer();
     void Dispatch(std::shared_ptr<Pipe::Connection> client, Json request, Reply reply);
     void Receive(std::shared_ptr<Pipe::Connection> const& client, Json const& request, Reply const& reply);
+    // Asks the person first when transfers are active. Choosing Exit again
+    // while the question is open brings it to the front.
     void Exit();
+    // The answer to the question, from the window or from the engine's prompt.
     void Answer(ExitAnswer answer);
-    bool ConfirmExit();
+    // Asks in the engine's own prompt.
+    void ConfirmExit();
     void BeginExit();
     void StartWatchdog();
     // Ends both processes at `deadline`, this one with `code`. Before the

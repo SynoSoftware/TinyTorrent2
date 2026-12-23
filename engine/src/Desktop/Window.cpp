@@ -11,9 +11,12 @@ namespace tt::desktop
 {
 namespace
 {
-// How long the window may take to open or to close before reporting a
-// failure, in milliseconds, as GetTickCount64 counts.
+// How long the window may take to open before reporting a failure, in
+// milliseconds, as GetTickCount64 counts.
 constexpr ULONGLONG windowTimeout = 30'000;
+// How long the window may take to respond to Exit before Exit goes on without
+// it, in milliseconds. It leaves the final save time within Exit's limit.
+constexpr ULONGLONG exitTimeout = 5'000;
 
 // WinUI 3 gives its top-level windows this class.
 constexpr wchar_t winUiWindowClass[] = L"WinUIDesktopWin32WindowClass";
@@ -135,21 +138,16 @@ bool Window::Open()
     {
         return false;
     }
+    if (wait_ && wait_->kind == WindowWait::Confirmation)
+    {
+        return Confirm();
+    }
     reopen_ = true;
     if (client_)
     {
         AllowForeground(client_->processId);
         client_->Send(Json{{"type", "activate"}});
-        // A window asking to confirm Exit keeps that wait, so a window that
-        // stops answering still cancels Exit.
-        if (wait_)
-        {
-            wait_->since = GetTickCount64();
-        }
-        else
-        {
-            wait_ = Wait{WindowWait::Activation, GetTickCount64()};
-        }
+        Await(WindowWait::Activation);
         return true;
     }
     if (IsRunning())
@@ -267,8 +265,13 @@ bool Window::Confirm()
         return false;
     }
     AllowForeground(client_->processId);
-    wait_ = Wait{WindowWait::Confirmation, GetTickCount64()};
-    client_->Send(Json{{"type", "confirm_exit"}});
+    auto asking = wait_ && wait_->kind == WindowWait::Confirmation;
+    client_->Send(Json{{"type", asking ? "activate" : "confirm_exit"}});
+    // Asking again does not give a silent window more time.
+    if (!asking || !wait_->deadline)
+    {
+        Await(WindowWait::Confirmation);
+    }
     return true;
 }
 
@@ -283,7 +286,7 @@ bool Window::Close()
         wait_.reset();
         return false;
     }
-    wait_ = Wait{WindowWait::Closing, GetTickCount64()};
+    Await(WindowWait::Closing);
     if (client_)
     {
         client_->Send(Json{{"type", "close"}});
@@ -416,7 +419,6 @@ void Window::OnReady(std::shared_ptr<Pipe::Connection> const& client, Reply cons
         if (IsClosing())
         {
             client_->Send(Json{{"type", "close"}});
-            wait_->since = GetTickCount64();
         }
     });
 }
@@ -448,15 +450,15 @@ void Window::OnActivateReply(std::shared_ptr<Pipe::Connection> const& client, bo
     reopen_ = !available;
     if (available)
     {
-        // A window that answers also answers its Exit prompt, so that wait
-        // stops timing.
+        // A window that answers can also show its Exit prompt, so that wait
+        // is the person's.
         if (wait_ && wait_->kind == WindowWait::Activation)
         {
             wait_.reset();
         }
         else if (wait_)
         {
-            wait_->since.reset();
+            wait_->deadline.reset();
         }
         splash_.Close();
     }
@@ -466,6 +468,8 @@ void Window::OnActivateReply(std::shared_ptr<Pipe::Connection> const& client, bo
 void Window::OnCloseReply(std::shared_ptr<Pipe::Connection> const& client, CloseState state, Reply const& reply)
 {
     auto confirming = wait_ && wait_->kind == WindowWait::Confirmation;
+    // Refusing `waiting` tells a window that responded too late that the
+    // engine asks the person itself.
     if (client_ != client || !(IsClosing() || (confirming && state == CloseState::Waiting)))
     {
         reply(Failure(ErrorCode::InvalidRequest));
@@ -474,13 +478,12 @@ void Window::OnCloseReply(std::shared_ptr<Pipe::Connection> const& client, Close
     reply(Success());
     if (state == CloseState::Waiting)
     {
-        wait_->since.reset();
+        wait_->deadline.reset();
         splash_.Close();
         return;
     }
     if (state == CloseState::Closing)
     {
-        wait_->since = GetTickCount64();
         // The window sends the engine nothing after this reply, so the final
         // save need not wait for its process to end.
         commands_.shutdown();
@@ -498,12 +501,18 @@ void Window::OnCloseReply(std::shared_ptr<Pipe::Connection> const& client, Close
 
 void Window::OnExitReply(std::shared_ptr<Pipe::Connection> const& client, ExitAnswer answer, Reply const& reply)
 {
-    if (client_ != client || !wait_ || wait_->kind != WindowWait::Confirmation)
+    if (client_ != client)
     {
         reply(Failure(ErrorCode::InvalidRequest));
         return;
     }
     reply(Success());
+    // An answer that comes too late changes nothing: the engine asks the
+    // person itself, or Exit already goes on.
+    if (!wait_ || wait_->kind != WindowWait::Confirmation)
+    {
+        return;
+    }
     wait_.reset();
     commands_.answer(answer);
 }
@@ -549,7 +558,6 @@ void Window::Disconnect(std::shared_ptr<Pipe::Connection> const& client)
     if (IsClosing() && IsRunning())
     {
         client_.reset();
-        wait_->since = GetTickCount64();
         return;
     }
     Forget();
@@ -557,7 +565,7 @@ void Window::Disconnect(std::shared_ptr<Pipe::Connection> const& client)
 
 void Window::OnTimer()
 {
-    if (!wait_ || !wait_->since)
+    if (!wait_)
     {
         return;
     }
@@ -596,38 +604,29 @@ void Window::OnTimer()
         splash_.Close();
         return;
     }
-    if (GetTickCount64() - *wait_->since <= windowTimeout)
+    if (!wait_->deadline || GetTickCount64() <= *wait_->deadline)
     {
         return;
     }
+    if (IsClosing())
+    {
+        // The final save starts without the frozen window, which Exit's
+        // watchdog ends.
+        wait_->deadline.reset();
+        commands_.shutdown();
+        return;
+    }
     auto kind = wait_->kind;
+    wait_.reset();
     reopen_ = false;
     target_.reset();
-    // A headless Exit goes on without the window, which still counts as
-    // closing.
-    if (kind == WindowWait::Closing && headless_)
+    if (kind == WindowWait::Confirmation)
     {
-        wait_->since.reset();
+        commands_.answer(ExitAnswer::Unavailable);
+        return;
     }
-    else
-    {
-        wait_.reset();
-    }
-    if (kind == WindowWait::Ready || kind == WindowWait::Activation)
-    {
-        splash_.Close();
-        ShowStartError({.code = "startup"});
-    }
-    else if (headless_)
-    {
-        commands_.shutdown();
-    }
-    else
-    {
-        commands_.cancelExit();
-        // The window may be the one that stopped responding.
-        toasts_.Report({.code = "unresponsive"});
-    }
+    splash_.Close();
+    ShowStartError({.code = "startup"});
 }
 
 void Window::Refresh(Theme theme)
@@ -666,8 +665,8 @@ HWND Window::Shown() const
     return IsShown(window) ? window : nullptr;
 }
 
-// The window has gone: Exit that waited for it continues, and its Exit prompt
-// counts as cancelled.
+// The window has gone: Exit that waited for it continues, and the engine asks
+// the question that the window did not answer.
 void Window::Forget()
 {
     client_.reset();
@@ -676,7 +675,9 @@ void Window::Forget()
     splash_.Close();
     if (kind == WindowWait::Confirmation)
     {
-        commands_.cancelExit();
+        // The person wants to exit, so no new window opens.
+        reopen_ = false;
+        commands_.answer(ExitAnswer::Unavailable);
     }
     else if (kind == WindowWait::Closing)
     {
@@ -684,9 +685,15 @@ void Window::Forget()
     }
 }
 
+void Window::Await(WindowWait kind)
+{
+    auto exits = kind == WindowWait::Confirmation || kind == WindowWait::Closing;
+    wait_ = Wait{kind, GetTickCount64() + (exits ? exitTimeout : windowTimeout)};
+}
+
 void Window::AwaitReady()
 {
-    wait_ = Wait{WindowWait::Ready, GetTickCount64()};
+    Await(WindowWait::Ready);
     launch_ = engine_.IsLoading() ? Launch::Cold : Launch::Warm;
     ShowSplash();
 }

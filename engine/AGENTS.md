@@ -14,11 +14,21 @@ and the popups stop behaving alike:
 - `Acrylic` owns what the popup, its menu and the splash share: the acrylic
   surface, the window class and frame, the window messages they answer alike,
   `Scale` and the message font.
-- `Popup` owns window behaviour, rendering, focus, keyboard, accessibility,
-  button states and dismissal, for both toasts and prompts. It adds Dismiss,
+- `Popup` owns window behaviour, rendering, focus, keyboard, button states and
+  dismissal, for both toasts and prompts, and decides what accessibility
+  reports for its parts. It adds Dismiss,
   last, to every toast, so no caller adds it. A caller passes
-  content and answers to `Show` or `Ask`, waits for the answer through `Wait`,
-  and ends a prompt through `Close`.
+  content and answers to `Show` or `Ask`, learns through the prompt's
+  `dismissed` that the person closed it, and ends a prompt through `Close`. Only
+  a launch that has no engine message loop waits through `Wait`, because a
+  nested loop holds up every command that arrives meanwhile.
+- `MoreMenu` owns the menu under the popup's More button: its window, layout,
+  painting, hover, keyboard and what accessibility reports for its items. The
+  popup opens and closes it, and learns through its events that it closed or
+  that an item was chosen.
+- `Accessibility` owns the MSAA and UI Automation objects for the popup and its
+  menu. Each window describes its parts through `Accessibility::Source`, so
+  neither repeats the COM code.
 - `Toasts` owns which toasts show, which share a popup, and the buttons that
   failures and prompts reuse (`Retry`, `OpenFolder`, `Exit`, `ForceExit`). It
   owns prompt suppression, opt-out menus and their save failures, so native

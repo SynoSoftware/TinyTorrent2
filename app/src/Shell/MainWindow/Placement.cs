@@ -112,8 +112,6 @@ public sealed partial class MainWindow
 
     private void OnWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (_allowClose)
-            return;
         Model.IsMinimized =
             sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized };
         ObserveLibraryShown();
@@ -142,7 +140,7 @@ public sealed partial class MainWindow
     {
         _placementFile = new(Path.Combine(directory, "window.json"));
         var placement = await _placementFile.Read();
-        if (placement is null || Model.IsClosing || _allowClose)
+        if (placement is null || Model.IsClosing)
             return;
         _placement = placement;
         if (placement.Width > 0 && placement.Height > 0)
@@ -259,8 +257,9 @@ public sealed partial class MainWindow
     {
         // Rapid choices share the temporary file, so each write follows the last.
         await previous;
+        // A failed read leaves the defaults, which the person may have changed.
         if (_placementRead is { } reading)
-            await reading;
+            await Task.WhenAny(reading);
         if (_placementFile is not { } file || !_viewRestored)
             return;
         RememberBounds();
@@ -310,7 +309,7 @@ public sealed partial class MainWindow
     {
         await _placementSave;
         if (_placementRead is { } reading)
-            await reading;
+            await Task.WhenAny(reading);
         _placementFile?.Delete();
     }
 

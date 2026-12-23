@@ -162,7 +162,6 @@
     "pause": "No se pudo guardar el ajuste de pausa de las transferencias.",
     "retry": "No se pudieron reintentar los torrents.",
     "setting": "No se pudo guardar el ajuste.",
-    "window_open": "La ventana de TinyTorrent sigue abierta.\nCiérrala y selecciona Reintentar.",
-    "unresponsive": "La ventana no respondió a Salir. No se descartó nada. Inténtalo de nuevo cuando responda."
+    "window_open": "La ventana de TinyTorrent sigue abierta.\nCiérrala y selecciona Reintentar."
   }
 }

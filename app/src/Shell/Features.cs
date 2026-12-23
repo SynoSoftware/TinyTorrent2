@@ -4,7 +4,6 @@ using Microsoft.UI.Dispatching;
 using SQLitePCL;
 using Syno.TinyTorrent.Library;
 using Syno.TinyTorrent.Shared;
-using Syno.TinyTorrent.Shared.Diagnostics;
 using Syno.TinyTorrent.Shared.Engine;
 using Syno.TinyTorrent.Shared.Network;
 using Syno.TinyTorrent.Shared.Storage;
@@ -113,12 +112,11 @@ internal sealed class Features
     private LibraryBrowser Library => _owner.Library;
     private Geolocation Geolocation => _owner.Geolocation;
     private BackgroundWork Work => _owner.Work;
-    private bool IsStopped => _owner.IsClosed || IsClosed;
 
     // Whether a step that began with `subtitles` attached may go on after a
     // wait. A step that began with no worker attached passes null.
     private bool MayContinue(SubtitleAcquisition? subtitles) =>
-        !_owner.IsClosing && !IsStopped && !_resetting && ReferenceEquals(subtitles, Subtitles);
+        !_owner.IsClosing && !IsClosed && !_resetting && ReferenceEquals(subtitles, Subtitles);
 
     // Whether subtitle work can run: the engine is connected and the Library
     // source is ready.
@@ -140,7 +138,7 @@ internal sealed class Features
 
     internal void Report(Exception error)
     {
-        if (IsStopped)
+        if (IsClosed)
             return;
         _failure = error;
         Raise();
@@ -148,7 +146,7 @@ internal sealed class Features
 
     private void Raise()
     {
-        if (!IsStopped)
+        if (!IsClosed)
             Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -164,7 +162,7 @@ internal sealed class Features
 
     internal void Observe(JsonElement snapshot)
     {
-        if (_owner.IsClosing || IsStopped || _resetting)
+        if (_owner.IsClosing || IsClosed || _resetting)
             return;
 #if CAPTURE
         if (!CanStart)
@@ -324,7 +322,7 @@ internal sealed class Features
     // Applies the saved proxy or adapter to every feature request.
     internal async Task ConfigureRoute()
     {
-        if (IsStopped)
+        if (IsClosed)
             return;
         var settings = _owner.Settings;
         var route = settings.Proxy.RouteSettings(settings.Adapter.ConfirmedText ?? string.Empty);
@@ -339,7 +337,7 @@ internal sealed class Features
         await _access.WaitAsync();
         try
         {
-            if (IsStopped || _route != route)
+            if (IsClosed || _route != route)
                 return;
             if (_database is not { } database || Subtitles is not { } subtitles)
                 return;
@@ -495,7 +493,7 @@ internal sealed class Features
     internal async Task Retry()
     {
         var database = _database;
-        if (IsStopped || _resetting)
+        if (IsClosed || _resetting)
             return;
         try
         {
@@ -541,7 +539,7 @@ internal sealed class Features
     // Deletes a database that an earlier or later version created.
     internal async Task Delete()
     {
-        if (IsStopped || _database?.IsIncompatible != true)
+        if (IsClosed || _database?.IsIncompatible != true)
             return;
         await Reset(true);
     }
@@ -553,7 +551,7 @@ internal sealed class Features
         try
         {
             if (
-                IsStopped
+                IsClosed
                 || database is null
                 || !ReferenceEquals(database, _database)
                 || delete && !database.IsIncompatible
@@ -582,7 +580,7 @@ internal sealed class Features
             _resetting = false;
             _access.Release();
         }
-        if (!IsStopped)
+        if (!IsClosed)
             _owner.RequestSnapshot();
     }
 
@@ -619,7 +617,7 @@ internal sealed class Features
         try
         {
             // The Settings field keeps its input when nothing was saved.
-            if (IsStopped || _policy is not { } policy)
+            if (IsClosed || _policy is not { } policy)
                 throw new IOException(_owner.Text.Get("notifications", "library_unavailable"));
             await policy.SaveLimit(limit, CancellationToken.None);
             Raise();
@@ -640,7 +638,7 @@ internal sealed class Features
         await _access.WaitAsync();
         try
         {
-            if (IsStopped || _database is not { } database || Subtitles is not { } subtitles)
+            if (IsClosed || _database is not { } database || Subtitles is not { } subtitles)
                 return;
             using var operation = Work.Begin(
                 new(
@@ -674,7 +672,7 @@ internal sealed class Features
 
     internal async Task RetrySubtitles()
     {
-        if (IsStopped || _resetting || Subtitles is not { } subtitles)
+        if (IsClosed || _resetting || Subtitles is not { } subtitles)
             return;
         if (_subtitlesStarting is { IsFaulted: true })
             _subtitlesStarting = subtitles.Initialize(_owner.Text.Language);
@@ -694,8 +692,8 @@ internal sealed class Features
         }
     }
 
-    // Ends every feature and detaches the Library browser and geolocation,
-    // which MainViewModel disposes, and then closes the database.
+    // Ends every feature, detaches the Library browser and geolocation, and
+    // then closes the database.
     internal async Task Close()
     {
         lock (_gate)
@@ -716,10 +714,8 @@ internal sealed class Features
         }
     }
 
-    // Runs after Close, so no feature writes its settings back. The window is
-    // already closed to the person, so a failure goes to the error log rather
-    // than leaving a window without its features. An incompatible database
-    // holds no settings that apply.
+    // Runs after Close, so no feature writes its settings back. An
+    // incompatible database holds no settings that apply.
     internal async Task ResetSettings()
     {
         if (_owner.DataDirectory is not { } directory)
@@ -733,10 +729,6 @@ internal sealed class Features
             await database.ResetSettings();
         }
         catch (DatabaseVersionException) { }
-        catch (Exception error)
-        {
-            ExceptionLog.Write(directory, error, "Reset all settings");
-        }
     }
 
     private async Task Detach()

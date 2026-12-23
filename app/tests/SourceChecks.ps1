@@ -76,7 +76,6 @@ $policy = New-Value 'Shared.Network.RequestPolicy' @($database)
 $imdb = New-Value 'Library.Imdb.Dataset' @($null, $directory, $policy)
 $http = $null
 $dispatcher = $null
-$work = $null
 try {
     $projection = [Reflection.Assembly]::LoadFrom((Join-Path $binary 'Microsoft.InteractiveExperiences.Projection.dll'))
     $controller = $projection.GetType('Microsoft.UI.Dispatching.DispatcherQueueController', $true)
@@ -1834,14 +1833,11 @@ finally {
     finally {
         # A queue on its own thread is shut down from another thread only
         # asynchronously.
-        try {
-            if ($null -ne $dispatcher) {
-                $sdk = [Reflection.Assembly]::LoadFrom((Join-Path $binary 'Microsoft.Windows.SDK.NET.dll'))
-                $asTask = $sdk.GetType('System.WindowsRuntimeSystemExtensions', $true).GetMethod(
-                    'AsTask', [type[]]@($sdk.GetType('Windows.Foundation.IAsyncAction', $true)))
-                $asTask.Invoke($null, @($dispatcher.ShutdownQueueAsync())).GetAwaiter().GetResult() | Out-Null
-            }
+        if ($null -ne $dispatcher) {
+            $sdk = [Reflection.Assembly]::LoadFrom((Join-Path $binary 'Microsoft.Windows.SDK.NET.dll'))
+            $asTask = $sdk.GetType('System.WindowsRuntimeSystemExtensions', $true).GetMethod(
+                'AsTask', [type[]]@($sdk.GetType('Windows.Foundation.IAsyncAction', $true)))
+            $asTask.Invoke($null, @($dispatcher.ShutdownQueueAsync())).GetAwaiter().GetResult() | Out-Null
         }
-        finally { if ($null -ne $work) { $work.Dispose() } }
     }
 }

@@ -38,8 +38,9 @@ request slot and receive loop, so committed edits are sent and unfinished input
 can be prompted before the window closes. A clean window closes without prompting;
 the [UI](ui.md#committing-edits) owns that behavior. A window whose
 user keeps unfinished input replies that Exit is cancelled. The same close reply
-distinguishes waiting for the person from continuing closure, so an unanswered
-draft or Exit confirmation cannot trigger an unresponsive-window warning. The engine's
+distinguishes waiting for the person from continuing closure, so the engine
+does not take a window with an unanswered draft or Exit confirmation for a
+frozen one. The engine's
 [shutdown sequence](engine/lifetime.md#closing-and-shutdown) owns the rest. Do not add
 another transport or event bus.
 
@@ -628,7 +629,13 @@ absent one keeps each torrent's choice),
 notification settings as off, as the popup's More menu does), `check_proxy` (proxy), `open`, `ready`,
 `window_closed`, `activate_reply` (available boolean), `close_reply` (state:
 waiting/closing/cancelled), `exit_reply` (answer: confirmed/cancelled/unavailable),
-`unfinished_tasks` (action: continue/abandon), and `exit`. Activation acknowledgement lets Open wait through an
+`unfinished_tasks` (action: continue/abandon), and `exit`. The window answers
+`confirm_exit` with `close_reply` `waiting` before it shows its dialog, and with
+`exit_reply` once the person has answered, or at once with `unavailable` when it
+cannot ask. When `waiting` does not come in time, the engine
+[asks the person itself](engine/lifetime.md#closing-and-shutdown). It then
+refuses a late `waiting` as `invalid_request`, which tells the window not to ask
+as well, and accepts a late `exit_reply` without effect. Activation acknowledgement lets Open wait through an
 old window's close path without losing the request. Current settings changes accept language (`en`, `es`),
 theme (`system`, `light`, `dark`) and the window's background (`backdrop`:
 `acrylic`, `mica`, `solid`; default `mica`); unknown fields or values are refused. A

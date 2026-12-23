@@ -162,7 +162,6 @@
     "pause": "Impossible d’enregistrer le réglage de pause des transferts.",
     "retry": "Impossible de réessayer les torrents.",
     "setting": "Impossible d’enregistrer le réglage.",
-    "window_open": "La fenêtre de TinyTorrent est toujours ouverte.\nFermez-la, puis choisissez Réessayer.",
-    "unresponsive": "La fenêtre n’a pas répondu à Quitter. Rien n’a été abandonné. Réessayez lorsqu’elle répondra."
+    "window_open": "La fenêtre de TinyTorrent est toujours ouverte.\nFermez-la, puis choisissez Réessayer."
   }
 }

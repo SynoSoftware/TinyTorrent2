@@ -1561,7 +1561,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
     /// </param>
     private void Refresh(bool everything)
     {
-        if (_owner.IsClosed || !IsVisible)
+        if (!IsVisible)
             return;
         _access = (IsAvailable, CanEdit);
         _loading = IsLoading;

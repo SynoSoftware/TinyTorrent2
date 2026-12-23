@@ -35,7 +35,10 @@ public partial class App : Application
     private IntPtr _windowHandle;
     private Strings? _strings;
     private int _reportingFailure;
-    private static readonly string LogDirectory = Path.Combine(
+
+    // Holds ui-error.log. It stays the same when the engine keeps its data in
+    // another folder, so a failure before the engine answers is logged too.
+    internal static readonly string LogDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "TinyTorrent"
     );
@@ -136,13 +139,6 @@ public partial class App : Application
         _strings = await Task.Run(() => new Strings(Supplier.AllLanguages));
         _window = new MainWindow(_strings);
         _windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(_window);
-        _window.Closed += (_, _) =>
-        {
-            _windowHandle = IntPtr.Zero;
-            _instance.ReleaseMutex();
-            _instance.Dispose();
-            Exit();
-        };
 #if CAPTURE
         if (MainWindow.IsCaptureReview)
         {
@@ -162,6 +158,22 @@ public partial class App : Application
             {
                 return true;
             }
+        }
+    }
+
+    /// <summary>
+    /// Runs one step of a close that can no longer be undone. A failure goes to
+    /// the error log, so the steps after it and <see cref="End"/> still run.
+    /// </summary>
+    internal static async Task Attempt(string step, Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception error)
+        {
+            ExceptionLog.Write(LogDirectory, error, step);
         }
     }
 
@@ -228,8 +240,8 @@ public partial class App : Application
         {
             CrashDialog.Show(report, _strings, _windowHandle);
         }
-        // A window that is closing can no longer own the dialog, so it shows
-        // on its own; the report is already in the log if that fails too.
+        // The dialog shows without an owner when it cannot show over the
+        // window; the report is already in the log if that fails too.
         catch (Exception failure) when (_windowHandle != IntPtr.Zero)
         {
             System.Diagnostics.Debug.WriteLine($"Could not show the fatal error: {failure}");

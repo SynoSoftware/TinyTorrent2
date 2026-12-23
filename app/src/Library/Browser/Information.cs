@@ -292,8 +292,6 @@ public sealed partial class Browser
 
     private void RefreshInformation()
     {
-        if (_disposed)
-            return;
         if (_viewProvider != Provider || _automaticDownload != IsAutomaticDownloadEnabled)
         {
             _viewProvider = Provider;

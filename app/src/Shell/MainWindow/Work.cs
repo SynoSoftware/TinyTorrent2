@@ -27,8 +27,6 @@ public sealed partial class MainWindow
 
     private void SyncWork()
     {
-        if (_allowClose)
-            return;
         foreach (var operation in _workViews.Keys.Except(Model.Work.Items).ToArray())
         {
             var views = _workViews[operation];
@@ -73,8 +71,7 @@ public sealed partial class MainWindow
     private void OnWorkObservation(object? sender, PropertyChangedEventArgs args)
     {
         if (
-            _allowClose
-            || sender is not BackgroundWork.Operation operation
+            sender is not BackgroundWork.Operation operation
             || !_workViews.TryGetValue(operation, out var views)
         )
             return;

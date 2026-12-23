@@ -29,7 +29,6 @@ public sealed partial class MainWindow : Window
     partial void ConfigureCapture();
 
     private AddDialog? _addDialog;
-    private bool _allowClose;
     private bool _loaded;
     // CanShowMap's answers when the map commands' changes were last raised;
     // null before the first.
@@ -65,7 +64,6 @@ public sealed partial class MainWindow : Window
         _pages.Show(Workspace);
         _workspaces.Show(TorrentContent);
         _filters.Show(Filters);
-        Root.Unloaded += (_, _) => StopMotion();
         ConfigureCapture();
         ConfigureNotifications();
         Filters.ItemsSource = Model.Filters;
@@ -235,11 +233,6 @@ public sealed partial class MainWindow : Window
 #endif
             SetCloak(true);
         AppWindow.Closing += OnClosing;
-        Closed += (_, _) =>
-        {
-            _uiSettings.TextScaleFactorChanged -= OnTextScaling;
-            Model.Dispose();
-        };
         AddShortcut(
             new() { Key = VirtualKey.O, Modifiers = VirtualKeyModifiers.Control },
             Model.Add
@@ -584,8 +577,6 @@ public sealed partial class MainWindow : Window
                 return;
             if (selection && (Model.Page != WindowPage.Torrents || HasEditorFocus()))
                 return;
-            if (Root.XamlRoot?.Content is null)
-                return;
             action();
             args.Handled = true;
         };
@@ -707,10 +698,11 @@ public sealed partial class MainWindow : Window
         return null;
     }
 
+    // Every way to close the window comes here and is cancelled, because
+    // EndWindow ends the process instead. WinUI therefore never raises Closed,
+    // which it does not raise when Windows signs the person out either.
     private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (_allowClose)
-            return;
         args.Cancel = true;
 #if CAPTURE
         // A hold run's review ends on the person's close, writes its report and then
@@ -751,13 +743,17 @@ public sealed partial class MainWindow : Window
             await Model.ReplyExit(ExitAnswer.Unavailable);
             return;
         }
-        BringToFront();
-        var answer = ExitAnswer.Cancelled;
+        var answer = ExitAnswer.Unavailable;
         await Interact(async interaction =>
         {
+            // An engine that waited too long asks in its own popup, and a close
+            // that began meanwhile owns the window. A second question would
+            // then stand in front of the first, or of the closing window.
+            if (!await Model.DeferClose() || Model.IsClosing)
+                return false;
+            BringToFront();
             var preference = new DialogPreference(Model.Settings.Save);
             var dialog = new Dialog { Footer = new DialogFooter.OptOut(preference) };
-            await Model.DeferClose();
             var choice = await Ask(
                 interaction,
                 dialog,
@@ -769,11 +765,15 @@ public sealed partial class MainWindow : Window
                     ),
                 () => Model.Text.Get("exit", "active")
             );
-            if (choice == ContentDialogResult.Primary)
+            if (choice != ContentDialogResult.Primary)
             {
-                await preference.Save(Model.Settings.ConfirmExit);
-                answer = ExitAnswer.Confirmed;
+                answer = ExitAnswer.Cancelled;
+                return true;
             }
+            // Set first, so a preference that cannot be saved does not stop
+            // the Exit the person chose.
+            answer = ExitAnswer.Confirmed;
+            await preference.Save(Model.Settings.ConfirmExit);
             return true;
         });
         await Model.ReplyExit(answer);
@@ -820,6 +820,7 @@ public sealed partial class MainWindow : Window
         if (!await Model.BeginClose(request))
             return;
         DialogInteraction? suspended = null;
+        var accepted = false;
         try
         {
             // Close and Exit hide the window before any waiting, so closing never
@@ -853,14 +854,10 @@ public sealed partial class MainWindow : Window
                     return;
             }
             AppWindow.Hide();
-            if (!await Model.FinishClose())
+            if (!await Model.SendClose())
                 return;
-            if (request == CloseRequest.Reset)
-                await ForgetPlacement();
-            else
-                await SavePlacement();
-            _allowClose = true;
-            App.End();
+            accepted = true;
+            await EndWindow(request);
         }
         catch (Exception error)
         {
@@ -868,7 +865,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            if (!_allowClose)
+            if (!accepted)
             {
                 if (!AppWindow.IsVisible)
                     AppWindow.Show();
@@ -903,6 +900,19 @@ public sealed partial class MainWindow : Window
                 }
             }
         }
+    }
+
+    // The engine counts this window as closed, so a step that fails is logged
+    // and the window still ends. A window shown again here would have lost its
+    // features.
+    private async Task EndWindow(CloseRequest request)
+    {
+        await App.Attempt("Close the window", Model.CloseFeatures);
+        await App.Attempt(
+            "Window layout",
+            request == CloseRequest.Reset ? ForgetPlacement : SavePlacement
+        );
+        App.End();
     }
 
     private Task<bool> ResolveRemainingDraft(UnfinishedDraft draft)

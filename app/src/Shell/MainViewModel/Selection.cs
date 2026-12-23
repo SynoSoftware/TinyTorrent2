@@ -71,8 +71,6 @@ public sealed partial class MainViewModel
         _selectionFrame = new FrameCallback(_dispatcher, () =>
         {
             _selectionFrame = null;
-            if (_closed)
-                return;
             RefreshSelection();
             RefreshCountStatus();
         });

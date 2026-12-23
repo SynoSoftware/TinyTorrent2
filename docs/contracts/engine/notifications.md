@@ -21,7 +21,8 @@ toast the person turned on in Settings must still appear. It slides in from
 the screen's edge and back out, unless Windows animation effects are off or
 another monitor lies beyond that edge, takes no focus,
 stays for Windows' notification duration and stays while the pointer is over
-it. The name of what a toast is about stays on one line, cut at its end when it
+it or one of its menus is open, so it does not close while the person uses it.
+The name of what a toast is about stays on one line, cut at its end when it
 is too long, because a name broken in the middle is hard to read; its tooltip
 shows all of it. A download folder ends with a backslash, as
 [in the window](../ui.md#text-icons-and-typography).

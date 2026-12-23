@@ -5,7 +5,7 @@ using Microsoft.UI.Dispatching;
 
 namespace Syno.TinyTorrent.Shared;
 
-internal sealed class BackgroundWork : IDisposable
+internal sealed class BackgroundWork
 {
     private readonly DispatcherQueue _dispatcher;
     private readonly object _gate = new();
@@ -15,7 +15,6 @@ internal sealed class BackgroundWork : IDisposable
     private readonly Timer _timer;
     private bool _queued;
     private bool _scheduled;
-    private bool _disposed;
 
     internal ReadOnlyObservableCollection<Operation> Items { get; }
     internal event EventHandler<WorkResult>? Completed;
@@ -38,7 +37,6 @@ internal sealed class BackgroundWork : IDisposable
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
             var operation = new Operation(this, initial, cancel);
             _active.Add(operation);
             Queue();
@@ -48,7 +46,7 @@ internal sealed class BackgroundWork : IDisposable
 
     private void Queue()
     {
-        if (_disposed || _queued)
+        if (_queued)
             return;
         _timer.Change(Timeout.Infinite, Timeout.Infinite);
         _scheduled = false;
@@ -62,8 +60,6 @@ internal sealed class BackgroundWork : IDisposable
         lock (_gate)
         {
             _queued = false;
-            if (_disposed)
-                return;
             active = [.. _active];
             completed = [.. _completed];
             _completed.Clear();
@@ -85,18 +81,6 @@ internal sealed class BackgroundWork : IDisposable
         }
         foreach (var result in completed)
             Completed?.Invoke(this, result);
-    }
-
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            _disposed = true;
-            _timer.Dispose();
-            _active.Clear();
-            _completed.Clear();
-        }
-        _items.Clear();
     }
 
     internal sealed class Operation : INotifyPropertyChanged, ICommand, IDisposable
@@ -141,7 +125,7 @@ internal sealed class BackgroundWork : IDisposable
         {
             lock (_owner._gate)
             {
-                if (_ended || _owner._disposed || observation == _latest)
+                if (_ended || observation == _latest)
                     return;
                 var immediate =
                     observation.Description != _latest.Description
@@ -179,8 +163,7 @@ internal sealed class BackgroundWork : IDisposable
         public bool CanExecute(object? parameter)
         {
             lock (_owner._gate)
-                return !_owner._disposed
-                    && !_ended
+                return !_ended
                     && !_requesting
                     && _cancel is not null
                     && _latest.Execution.CanCancel;
@@ -217,7 +200,7 @@ internal sealed class BackgroundWork : IDisposable
                     return;
                 _ended = true;
                 _owner._active.Remove(this);
-                if (!_owner._disposed && (Outcome != WorkOutcome.Completed || ReportsSuccess))
+                if (Outcome != WorkOutcome.Completed || ReportsSuccess)
                     _owner._completed.Add(new(_latest, Outcome, Error, _summaryKey, _arguments));
                 _owner.Queue();
             }

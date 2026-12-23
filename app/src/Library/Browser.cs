@@ -12,7 +12,7 @@ using Selection = Syno.TableView.Selection;
 
 namespace Syno.TinyTorrent.Library;
 
-public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyncDisposable
+public sealed partial class Browser : INotifyPropertyChanged
 {
     private readonly DispatcherQueue _dispatcher;
     private readonly object _gate = new();
@@ -23,7 +23,6 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
     private VideoLookup? _videos;
     private FileFacts? _facts;
     private Task? _starting;
-    private Task? _closing;
     private CancellationTokenSource? _search;
     private CancellationTokenSource? _detail;
     private CancellationTokenSource? _rating;
@@ -51,7 +50,6 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
     private bool _showsFacets;
     private bool _erasing;
     private volatile LibraryReadiness _readiness;
-    private bool _disposed;
     private string _query = string.Empty;
     private Exception? _failure;
     private LibraryConfiguration _configuration;
@@ -113,8 +111,7 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
     public LibraryRow? Selected =>
         Selection.Items.Count == 1 ? Selection.Items[0] as LibraryRow : null;
     public bool IsAvailable =>
-        !_disposed
-        && _hasCatalogue
+        _hasCatalogue
         && _failure is null
         && _starting is { IsCompletedSuccessfully: true };
     public string Failure => _failure is null ? string.Empty : Text.Error(_failure);
@@ -556,7 +553,7 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
     private void OnBatchLimited(object? sender, int files) =>
         _dispatcher.TryEnqueue(() =>
         {
-            if (!_disposed && ReferenceEquals(sender, _videos))
+            if (ReferenceEquals(sender, _videos))
                 BatchLimited?.Invoke(this, files);
         });
 
@@ -580,7 +577,7 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
     private async Task PaceRefresh()
     {
         _pacing = true;
-        while (_stored && !_disposed)
+        while (_stored)
         {
             _stored = false;
             Refresh();
@@ -683,8 +680,7 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
         RetryRequested?.Invoke(this, EventArgs.Empty);
         await Observe();
         if (
-            !_disposed
-            && _failure is null
+            _failure is null
             && _videos is not null
             && _starting is { IsCompletedSuccessfully: true }
         )
@@ -695,8 +691,6 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
     {
         lock (_gate)
         {
-            if (_disposed)
-                return Task.CompletedTask;
             _readiness = readiness;
             _hasCatalogue |= readiness != LibraryReadiness.Offline;
         }
@@ -705,8 +699,6 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
 
     private async Task Observe()
     {
-        if (_disposed)
-            return;
         if (!IsAvailable)
             RefreshReadiness();
         var starting = _starting;
@@ -714,12 +706,12 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
         {
             if (starting is not null)
                 await starting;
-            if (!_disposed && ReferenceEquals(starting, _starting))
+            if (ReferenceEquals(starting, _starting))
                 RefreshReadiness();
         }
         catch (Exception error)
         {
-            if (!_disposed && ReferenceEquals(starting, _starting))
+            if (ReferenceEquals(starting, _starting))
                 Report(error);
         }
     }
@@ -731,17 +723,11 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
             _readiness = LibraryReadiness.Offline;
             Pause();
         }
-        _dispatcher.TryEnqueue(() =>
-        {
-            if (!_disposed)
-                RefreshReadiness();
-        });
+        _dispatcher.TryEnqueue(RefreshReadiness);
     }
 
     private void Pause()
     {
-        if (_disposed)
-            return;
         _facts?.SetConnected(false);
         _videos?.Refresh(false, Text.Language);
     }
@@ -895,8 +881,6 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
 
     internal void Refresh()
     {
-        if (_disposed)
-            return;
         RefreshRows();
         DetailChanged?.Invoke(this, EventArgs.Empty);
         RefreshState();
@@ -1262,7 +1246,7 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
         else
             _dispatcher.TryEnqueue(() =>
             {
-                if (!_disposed && ReferenceEquals(store, _store))
+                if (ReferenceEquals(store, _store))
                     CommandFailed?.Invoke(this, error);
             });
     }
@@ -1272,7 +1256,7 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
         var store = _store;
         _dispatcher.TryEnqueue(() =>
         {
-            if (_disposed || !ReferenceEquals(store, _store))
+            if (!ReferenceEquals(store, _store))
                 return;
             _failure = error;
             RefreshReadiness();
@@ -1344,18 +1328,6 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
         Refresh();
     }
 
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            if (_disposed)
-                return;
-            Pause();
-            _disposed = true;
-        }
-        Stop();
-    }
-
     private void Stop()
     {
         Disconnect();
@@ -1374,14 +1346,6 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
             _facts.Changed -= OnStored;
             _facts.Failed -= OnWorkerFailed;
         }
-    }
-
-    public ValueTask DisposeAsync() => new(_closing ??= Drain());
-
-    private async Task Drain()
-    {
-        Dispose();
-        await Detach();
     }
 
     internal async Task Detach()

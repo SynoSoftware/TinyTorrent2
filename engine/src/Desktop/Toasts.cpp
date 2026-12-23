@@ -106,7 +106,7 @@ void Toasts::Update(Activity const& activity)
 
 void Toasts::Close()
 {
-    answering_.reset();
+    shown_ = std::monostate{};
     popup_.Close();
 }
 
@@ -125,13 +125,14 @@ void Toasts::Queue(Toast toast)
     if (toast.condition && toast.condition->change != ProblemChange::Raised)
     {
         auto pending = batches_.find(key);
+        auto shown = std::get_if<Condition>(&shown_);
+        auto shows = shown && shown->key == toast.condition->key;
         if (toast.condition->change == ProblemChange::Resolved)
         {
             batches_.erase(key);
-            if (shownCondition_ == toast.condition->key)
+            if (shows)
             {
-                popup_.Close();
-                shownCondition_.reset();
+                Close();
             }
         }
         else if (pending != batches_.end())
@@ -140,25 +141,24 @@ void Toasts::Queue(Toast toast)
             pending->second.first = std::move(toast);
             return;
         }
-        else if (shownCondition_ == toast.condition->key)
+        else if (shows)
             popup_.Update(Problems(toast, 1));
-        if (commands_.window)
-            commands_.window(toast);
+        commands_.window(toast);
         return;
     }
     // The window's message bar shows a condition while it lasts; the
     // Problems switch turns off only the popup.
     if (!IsOn(kind))
     {
-        if (toast.condition && commands_.window)
+        if (toast.condition)
             commands_.window(toast);
         return;
     }
-    if (kind == ToastKind::Completed && commands_.window && commands_.window(toast))
+    if (kind == ToastKind::Completed && commands_.window(toast))
     {
         return;
     }
-    if ((toast.recovery || headless_) && commands_.window && commands_.window(toast))
+    if ((toast.recovery || headless_) && commands_.window(toast))
         return;
     if (headless_)
     {
@@ -195,20 +195,24 @@ void Toasts::ShowAdding(std::string const& source)
         return;
     }
     Show({.title = strings_.Text("notification", "adding"), .subject = SourceName(source), .select = commands_.open},
-        Setting::NotifyAdded);
-    adding_ = true;
+        Setting::NotifyAdded, Adding{});
 }
 
 // The person saw the addition start, so its result shows in that popup even
 // when the result's own switch is off, and there even while the window is
-// open. While the person uses its More menu, the result queues instead, so
-// the menu does not close under the pointer.
+// open. While the person uses its menu, the result queues instead, so the
+// menu does not close under the pointer.
 void Toasts::FinishAdding(Toast result)
 {
-    if (std::exchange(adding_, false) && popup_.IsOpen() && !popup_.IsMenuOpen())
+    if (std::holds_alternative<Adding>(shown_))
     {
-        Show(result.kind == ToastKind::AddFailed ? Problems(result, 1) : Message(result), Switch(result.kind));
-        return;
+        if (popup_.IsOpen() && !popup_.IsMenuOpen())
+        {
+            Show(result.kind == ToastKind::AddFailed ? Problems(result, 1) : Message(result), Switch(result.kind));
+            return;
+        }
+        // A later addition's result must not replace this notice.
+        shown_ = std::monostate{};
     }
     Queue(std::move(result));
 }
@@ -226,7 +230,7 @@ void Toasts::Report(Failure failure)
         OutputDebugStringW(message.c_str());
         return;
     }
-    if (popup_.IsOpen() && shownFailure_ && shownFailure_->code == failure.code)
+    if (auto shown = std::get_if<Failure>(&shown_); shown && popup_.IsOpen() && shown->code == failure.code)
     {
         return;
     }
@@ -253,7 +257,7 @@ void Toasts::Notify()
     for (auto next = batches_.begin(); next != batches_.end();)
     {
         auto& batch = next->second;
-        if (!IsProblem(batch.first.kind) || GetTickCount64() < batch.due || !commands_.window)
+        if (!IsProblem(batch.first.kind) || GetTickCount64() < batch.due)
         {
             ++next;
             continue;
@@ -270,7 +274,7 @@ void Toasts::Notify()
     }
     // Let the displayed popup finish its lifetime, including hover and menu
     // interaction, before showing another.
-    if (popup_.IsOpen() || answering_)
+    if (popup_.IsOpen() || IsAnswering())
     {
         return;
     }
@@ -308,9 +312,8 @@ void Toasts::Notify()
     }
     if (IsProblem(kind))
     {
-        Show(Problems(batch.first, batch.count), Switch(kind));
-        if (batch.first.condition)
-            shownCondition_ = batch.first.condition->key;
+        Show(Problems(batch.first, batch.count), Switch(kind),
+            batch.first.condition ? Shown(Condition{batch.first.condition->key}) : Shown());
     }
     else if (batch.count == 1)
     {
@@ -341,27 +344,21 @@ Popup::Content Toasts::Failure::Content(Strings const& strings, HICON errorIcon)
 // Selecting the message opens the window, where the person can act on it.
 void Toasts::ShowFailure(Failure failure)
 {
-    shownCondition_.reset();
-    adding_ = false;
     auto content = failure.Content(strings_, errorIcon_);
     content.select = failure.opens ? commands_.open : nullptr;
-    shownFailure_ = std::move(failure);
-    popup_.Show(std::move(content));
+    Present(std::move(content), std::move(failure));
 }
 
 void Toasts::Ask(Popup::Prompt prompt, std::optional<Setting> setting)
 {
-    answering_.reset();
     // A failure stays until the person closes it, so it shows again after
     // the prompt.
-    if (popup_.IsOpen() && shownFailure_)
+    if (auto failure = std::get_if<Failure>(&shown_); failure && popup_.IsOpen())
     {
-        shownFailure_->interactive = false;
-        failures_.insert(failures_.begin(), std::move(*shownFailure_));
+        failure->interactive = false;
+        failures_.insert(failures_.begin(), std::move(*failure));
     }
-    shownFailure_.reset();
-    shownCondition_.reset();
-    adding_ = false;
+    shown_ = std::monostate{};
     std::vector<Popup::MenuItem> menu;
     if (setting && prompt.answer.enabled)
     {
@@ -371,7 +368,7 @@ void Toasts::Ask(Popup::Prompt prompt, std::optional<Setting> setting)
             prompt.answer.run();
             return;
         }
-        auto answer = std::make_shared<Answer>(Answer{prompt.answer});
+        auto answer = std::make_shared<Answer>(Answer{prompt.answer, prompt.dismissed});
         menu.push_back(OptOut(*setting,
             strings_.Format("notification", "remember_answer", {answer->action.label}), answer));
     }
@@ -648,18 +645,21 @@ void Toasts::ShowBackground()
 // uses keeps its place.
 bool Toasts::CanInterrupt() const
 {
-    return !answering_ && !popup_.IsPersistent() && !popup_.IsMenuOpen() && failures_.empty() &&
+    return !IsAnswering() && !popup_.IsPersistent() && !popup_.IsMenuOpen() && failures_.empty() &&
         AcceptsNotifications();
 }
 
-void Toasts::Show(Popup::Content content, std::optional<Setting> setting)
+void Toasts::Show(Popup::Content content, std::optional<Setting> setting, Shown shown)
 {
-    if (answering_)
+    if (IsAnswering() || popup_.IsPersistent())
         return;
-    shownFailure_.reset();
-    shownCondition_.reset();
-    adding_ = false;
     SetMenu(content, setting);
+    Present(std::move(content), std::move(shown));
+}
+
+void Toasts::Present(Popup::Content content, Shown shown)
+{
+    shown_ = std::move(shown);
     popup_.Show(std::move(content));
 }
 
@@ -684,14 +684,18 @@ Popup::MenuItem Toasts::OptOut(Setting setting, std::wstring label, std::shared_
     return {L'\uE7ED', std::move(label), [this, setting, answer]
     {
         if (answer)
-            answering_ = answer;
+            shown_ = answer;
         TurnOff({setting}, [this, answer](bool saved)
         {
-            if (!answer || answering_ != answer)
+            // Close or another prompt withdraws the answer.
+            auto held = std::get_if<std::shared_ptr<Answer>>(&shown_);
+            if (!answer || !held || *held != answer)
                 return;
-            answer->pending = false;
+            shown_ = std::monostate{};
             if (saved)
                 answer->action.run();
+            else if (answer->dismissed)
+                answer->dismissed();
         });
     }, L"TurnOff"};
 }

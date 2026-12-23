@@ -311,8 +311,12 @@ from owning edits.
   language transitions reach the affected child owners. It owns the model
   steps of close, Exit and reset in their order, and whether the close exits
   or reopens. One private `Reply` sends every engine reply of the close, Exit
-  and activation handshakes: it reports a failure and never throws, and only
-  a failed close reply keeps the window open.
+  and activation handshakes: it reports a failure and never throws. Only a
+  refused `waiting` is not reported, because the engine then asks the person
+  itself and the window shows no Exit prompt. A failed close reply keeps the
+  window open. Once the engine has the reply, nothing does: a later step that
+  fails goes to `ui-error.log`, the next steps run and the window ends, because
+  a window that returned would have lost its features.
 - `Settings.Editor` owns the collection of settings, applies confirmed
   snapshots to them, and owns adapter choices and the operations that cross
   settings: leaving Settings, search and reset. Each `Setting` owns its field
@@ -351,8 +355,9 @@ from owning edits.
 - Views bind to those owners. `MainWindow` keeps native pickers, dialogs,
   window chrome, control-specific focus and scrolling, and TableView gestures.
   Around the model's close steps it hides and shows the window, suspends the
-  open dialog and resolves drafts by their close policy, saves or forgets the
-  placement once the close has succeeded, and restores focus when it fails.
+  open dialog and resolves drafts by their close policy, and restores focus
+  when the close fails. Once the close has succeeded, it saves or forgets the
+  placement and ends the process.
   The model accepts or refuses a selection before the window reflects it.
   Connection conditions and command failures have separate app-level messages;
   field and editor failures stay at their owners. `MainViewModel` owns the

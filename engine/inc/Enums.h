@@ -961,7 +961,8 @@ enum class ExitAnswer
 {
     Confirmed,
     Cancelled,
-    // The window could not show the prompt, so the host asks in its popup.
+    // The window could not show the prompt, has gone or did not respond, so the
+    // host asks in its popup.
     Unavailable
 };
 

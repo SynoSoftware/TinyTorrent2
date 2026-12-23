@@ -14,8 +14,7 @@ public sealed partial class MainViewModel
     public bool HasUpdate => Updates.HasUpdate;
     public string UpdateText => Text.Get("about", "check");
 
-    private bool CanCheckUpdates =>
-        !_closed && IsRunning && Features.HasRoute;
+    private bool CanCheckUpdates => IsRunning && Features.HasRoute;
 
     private void ObserveUpdates()
     {
@@ -44,7 +43,6 @@ public sealed partial class MainViewModel
     {
         if (
             !ShowsMemory
-            || _closed
             || _memoryRead is { IsCompleted: false }
             || _memoryChecked is { } checkedAt && Environment.TickCount64 - checkedAt < 2000
         )
@@ -59,7 +57,7 @@ public sealed partial class MainViewModel
         var sample = await Task.Run(() =>
             (Engine: Memory(engine), UI: Memory(Environment.ProcessId))
         );
-        if (_closed || !ShowsMemory)
+        if (!ShowsMemory)
             return;
         _engineMemory = engine == _client.ProcessId ? sample.Engine : null;
         _uiMemory = sample.UI;

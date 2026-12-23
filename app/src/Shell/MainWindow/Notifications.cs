@@ -116,7 +116,6 @@ public sealed partial class MainWindow
                 return;
             Model.Notifications.Elapse(_toastTimer.Interval);
         };
-        Closed += (_, _) => _toastTimer.Stop();
     }
 
     private ActionButton[] StatusActions =>

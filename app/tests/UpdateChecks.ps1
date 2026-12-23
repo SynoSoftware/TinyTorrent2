@@ -132,7 +132,6 @@ try {
 }
 finally {
     $http.Dispose()
-    $work.Dispose()
     $client.Dispose()
     [IO.File]::Delete($cache)
     [IO.File]::Delete("$cache.tmp")

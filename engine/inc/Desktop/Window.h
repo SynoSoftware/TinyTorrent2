@@ -31,13 +31,13 @@ public:
     // What the window's state decides for Exit, which the desktop host owns.
     struct Commands
     {
-        // The window has settled its edits for Exit, or has gone while Exit
-        // closed it, or a headless engine's window stopped answering.
+        // The window has settled its edits for Exit, or has gone or does not
+        // respond while Exit closes it. It can run more than once.
         std::function<void()> shutdown;
-        // The window cancelled Exit, vanished while it asked, or stopped
-        // answering.
+        // The window cancelled Exit while Exit closed it.
         std::function<void()> cancelExit;
-        // The window's answer to `confirm_exit`.
+        // The answer to Confirm. It is Unavailable also when the window has
+        // gone or does not respond.
         std::function<void(ExitAnswer answer)> answer;
     };
 
@@ -56,7 +56,8 @@ public:
     void RecoverMove(MoveRecovery recovery);
     // Opens the window the person asked for once its old process has ended.
     void Reopen();
-    // Asks the connected window to confirm Exit; false without one.
+    // Asks the connected window to confirm Exit; false without one. A window
+    // that already asks comes to the front instead, and must respond again.
     bool Confirm();
     // Asks the window to end for Exit and waits for it; false when no window
     // runs.
@@ -102,9 +103,10 @@ private:
     struct Wait
     {
         WindowWait kind;
-        // When it began; none while the window waits for the person, such as
-        // over its own prompt.
-        std::optional<ULONGLONG> since;
+        // When the engine goes on without a response, as GetTickCount64
+        // counts; none while the window waits for the person, and once
+        // Exit's watchdog alone ends the wait.
+        std::optional<ULONGLONG> deadline;
     };
     bool IsClosing() const;
     bool IsRunning() const;
@@ -112,6 +114,8 @@ private:
     // engine, showing its own failure, such as an engine of another version.
     HWND Shown() const;
     void Forget();
+    // Starts a wait for a window that must respond in time.
+    void Await(WindowWait kind);
     // Starts waiting for the window's `ready`, with the splash that covers
     // the wait.
     void AwaitReady();
