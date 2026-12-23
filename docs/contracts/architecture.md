@@ -942,9 +942,12 @@ WinUI stores the last attempt and known release version in `updates.json`
 beside its window layout. The check uses the project's public latest-release
 API, without credentials, with an eight-second limit. Cache the attempt before
 requesting, including an unsuccessful attempt, so reopening an offline window
-does not repeat the request within 24 hours. Unavailable releases and network
-failures do not interrupt torrent work. Turning the setting off cancels an
-automatic check; a manual check remains independent of that preference.
+does not repeat the request within 24 hours. Every engine snapshot asks whether
+a check is due, and only a due check starts, because a check that starts
+disables Check for updates and Update now while it runs. Unavailable releases
+and network failures do not interrupt torrent work. Turning the setting off
+cancels an automatic check; a manual check remains independent of that
+preference.
 Closing WinUI or losing the confirmed route cancels either check. Requests use
 only the project's release API; downloading and running Setup requires the
 person's Update now action.

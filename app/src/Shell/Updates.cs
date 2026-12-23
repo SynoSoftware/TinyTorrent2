@@ -25,6 +25,7 @@ internal sealed class Updates
     private bool _closed;
     private ReleaseCheck? _releaseCheck;
     private StateFile<ReleaseCheck>? _cache;
+    private Task? _loading;
     private Task? _check;
     private UpdateTrigger? _checking;
     private Task? _installation;
@@ -55,10 +56,17 @@ internal sealed class Updates
     private bool CanAct =>
         !_closed && _checking is null && _installation is not { IsCompleted: false };
 
+    // A check saved in the future, after the clock was wrong, counts as old.
+    private bool IsDue =>
+        _releaseCheck is not { } last
+        || last.CheckedAt > DateTimeOffset.UtcNow
+        || DateTimeOffset.UtcNow - last.CheckedAt >= TimeSpan.FromDays(1);
+
     /// <summary>
     /// Allows requests when the saved route is ready, and starts the daily
     /// check when its setting is on. The caller passes false while the proxy or
-    /// adapter does not apply yet, so no request leaves without it.
+    /// adapter does not apply yet, so no request leaves without it. It calls
+    /// this at every snapshot, so a check that is not due changes nothing.
     /// </summary>
     internal void Observe(bool allowed)
     {
@@ -68,14 +76,35 @@ internal sealed class Updates
             _request?.Cancel();
             return;
         }
-        if (!_setting.IsOn || !CanAct)
-            return;
-        _check = StartCheck(UpdateTrigger.Automatic);
+        if (_setting.IsOn && CanAct)
+            _ = CheckWhenDue();
+    }
+
+    private async Task CheckWhenDue()
+    {
+        await Load();
+        if (CanCheck && _setting.IsOn && CanAct && IsDue)
+            _check = StartCheck(UpdateTrigger.Automatic);
+    }
+
+    // Reads the saved check once, as soon as the data directory is known.
+    private Task Load()
+    {
+        if (_loading is null && _client.DataDirectory is { } directory)
+            _loading = ReadSaved(directory);
+        return _loading ?? Task.CompletedTask;
+    }
+
+    private async Task ReadSaved(string directory)
+    {
+        _cache = new(Path.Combine(directory, "updates.json"));
+        _releaseCheck = await _cache.Read() ?? _releaseCheck;
+        Raise();
     }
 
     /// <summary>
     /// Stops the check for good. The returned task completes when the check
-    /// has ended, after which the caller may dispose the HTTP client.
+    /// has ended and its result is saved.
     /// </summary>
     internal Task Close()
     {
@@ -109,24 +138,8 @@ internal sealed class Updates
 
     private async Task CheckRelease(bool automatic)
     {
-        if (_cache is null && _client.DataDirectory is { } directory)
-        {
-            _cache = new(Path.Combine(directory, "updates.json"));
-            _releaseCheck = await _cache.Read() ?? _releaseCheck;
-            Raise();
-        }
-        // A check saved in the future, after the clock was wrong, counts as old.
-        if (
-            automatic
-            && (
-                !CanCheck
-                || !_setting.IsOn
-                || _releaseCheck is { } previous
-                    && previous.CheckedAt <= DateTimeOffset.UtcNow
-                    && DateTimeOffset.UtcNow - previous.CheckedAt < TimeSpan.FromDays(1)
-            )
-        )
-            return;
+        // So a manual check keeps the version that an earlier one found.
+        await Load();
         _releaseCheck = new(DateTimeOffset.UtcNow, _releaseCheck?.Version);
         await SaveCheck(_releaseCheck);
         var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(8));
