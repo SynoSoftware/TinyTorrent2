@@ -391,7 +391,9 @@ last, and each result keeps its year in a separate visible column beside its
 ellipsised title. Fetch has the shared download icon and
 a tooltip distinguishing finding matches from saving one; there is no second
 search button inside the field. Enter in the query follows Fetch's enabled
-state. Empty queries and an in-flight request disable Fetch. A permitted
+state. Empty queries, an incomplete year and an in-flight request disable Fetch.
+The status line under the row asks for a four-digit year while Year holds
+anything else, so the person sees why Fetch is off. A permitted
 override reads Force, with the protection reason in its tooltip. Save remains
 the dialog's default commit and applies only the selected match.
 Request status and the resulting match count appear above the results and are

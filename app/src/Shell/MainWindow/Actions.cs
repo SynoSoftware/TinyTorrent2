@@ -32,9 +32,17 @@ public sealed partial class MainWindow
     private IReadOnlyList<MenuEntry> WorkspaceMenu(string group) =>
         [
             new MenuChoice(Model.Text.Get("window", "torrents"), Syno.Segoe.List,
-                NavigationPage == WindowPage.Torrents, Model.ShowTorrents) { Group = group },
+                NavigationPage == WindowPage.Torrents, Model.ShowTorrents)
+            {
+                AccessKey = Model.Text.MenuKey("torrents_page"),
+                Group = group,
+            },
             new MenuChoice(Model.Text.Get("library", "title"), Syno.Segoe.FolderOpen,
-                NavigationPage == WindowPage.Library, Model.ShowLibrary) { Group = group },
+                NavigationPage == WindowPage.Library, Model.ShowLibrary)
+            {
+                AccessKey = Model.Text.MenuKey("library_page"),
+                Group = group,
+            },
         ];
 
     private IReadOnlyList<MenuEntry> LanguageMenu() =>
@@ -95,15 +103,15 @@ public sealed partial class MainWindow
     {
         var library = Model.Page == WindowPage.Library;
         FileMenu.Title = Model.Text.Get("menus", "file");
-        FileMenu.AccessKey = MenuKey("file");
+        FileMenu.AccessKey = Model.Text.MenuKey("file");
         TorrentMenu.Title = library
             ? Model.Text.Get("library", "title")
             : Model.Text.Get("menus", "torrent");
-        TorrentMenu.AccessKey = MenuKey(library ? "library" : "torrent");
+        TorrentMenu.AccessKey = Model.Text.MenuKey(library ? "library" : "torrent");
         ViewMenu.Title = Model.Text.Get("menus", "view");
-        ViewMenu.AccessKey = MenuKey("view");
+        ViewMenu.AccessKey = Model.Text.MenuKey("view");
         HelpMenu.Title = Model.Text.Get("menus", "help");
-        HelpMenu.AccessKey = MenuKey("help");
+        HelpMenu.AccessKey = Model.Text.MenuKey("help");
         AutomationProperties.SetName(Menus, Model.Text.Get("commands", "menu"));
         // File and Help hold only commands, whose items follow the commands'
         // enabled state, so only the language changes them.
@@ -129,11 +137,11 @@ public sealed partial class MainWindow
                     Model.Updates.Check
                 )
                 {
-                    AccessKey = MenuKey("update"),
+                    AccessKey = Model.Text.MenuKey("update"),
                 },
                 new MenuCommand(Model.Text.Get("about", "title"), Syno.Segoe.Info, Model.ShowAbout)
                 {
-                    AccessKey = MenuKey("about"),
+                    AccessKey = Model.Text.MenuKey("about"),
                 },
             ],
             Model.Text
@@ -398,7 +406,7 @@ public sealed partial class MainWindow
                 Model.SwitchFilters
             )
             {
-                AccessKey = MenuKey("filters"),
+                AccessKey = Model.Text.MenuKey("filters"),
             },
             new MenuChoice(
                 Model.Text.Get("inspector", "title"),
@@ -407,7 +415,7 @@ public sealed partial class MainWindow
                 _switchInspector ??= new RelayCommand(SwitchInspector, () => true)
             )
             {
-                AccessKey = MenuKey("inspector"),
+                AccessKey = Model.Text.MenuKey("inspector"),
             },
         ];
         view.Add(
@@ -418,7 +426,7 @@ public sealed partial class MainWindow
                 Model.SwitchToolbar
             )
             {
-                AccessKey = MenuKey("toolbar"),
+                AccessKey = Model.Text.MenuKey("toolbar"),
             }
         );
         if (library)
@@ -484,7 +492,7 @@ public sealed partial class MainWindow
             ]
         )
         {
-            AccessKey = MenuKey("queue"),
+            AccessKey = Model.Text.MenuKey("queue"),
         };
         yield return new MenuSeparator();
         yield return Choice("sequential", Model.SwitchSequential, Model.Sequential);
@@ -501,14 +509,12 @@ public sealed partial class MainWindow
     private MenuCommand Command(string name, ICommand command, string glyph) =>
         new(Model.Text.Get("commands", name), glyph, command)
         {
-            AccessKey = MenuKey(name),
+            AccessKey = Model.Text.MenuKey(name),
             Shortcut = ShortcutText(command),
         };
 
     private MenuChoice Choice(string name, ICommand command, bool? state) =>
-        new(Model.Text.Get("commands", name), null, state, command) { AccessKey = MenuKey(name) };
-
-    private string MenuKey(string name) => Model.Text.Get("menus", name + "_key");
+        new(Model.Text.Get("commands", name), null, state, command) { AccessKey = Model.Text.MenuKey(name) };
 
     private string ShortcutText(ICommand command) =>
         _shortcuts.TryGetValue(command, out var accelerator)

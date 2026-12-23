@@ -65,9 +65,12 @@ permanent design, code, and review cost that the user never sees.
 - Before changing the engine's popup, its buttons or another engine-drawn
   control, read [engine instructions](engine/AGENTS.md).
 - Before changing the table library, its development hosts, or its tooling, read
-  [TableView instructions](lib/TableView/AGENTS.md). `lib\TableView` is a junction
-  to `C:\SynoSoftware\TableView`, a separate git repository that this one
-  ignores, so TableView changes are committed there.
+  [TableView instructions](lib/TableView/AGENTS.md). **Owner ruling: TableView is
+  used from `lib\TableView`, pinned.** It is a git submodule, as in pSyCo, so
+  each product keeps the table it was built with until its pin moves. Work only
+  in that copy, never in `C:\SynoSoftware\TableView`, which is outside this
+  project. A TableView change is committed in the submodule, and the new pin is
+  committed here.
 - Before writing, changing, deleting, choosing, or running tests, read
   [testing](docs/agents/testing.md). It decides whether a test is worth writing.
 - Before planning work that other agents will do, briefing them, or checking

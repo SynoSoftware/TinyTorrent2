@@ -12,7 +12,8 @@ internal sealed class ChoiceDialog : UserControl
     private readonly ComboBox _language;
     private readonly ListView _results = new()
     {
-        DisplayMemberPath = nameof(SubtitleCandidate.Label),
+        ItemTemplate = (DataTemplate)
+            Application.Current.Resources["TinyTorrentSubtitleChoiceTemplate"],
         MaxHeight = 300,
         SelectionMode = ListViewSelectionMode.Single,
     };

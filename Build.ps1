@@ -28,6 +28,10 @@ $history = Join-Path $records 'builds.jsonl'
 $configuration = if ($Release) { 'Release' } else { 'Debug' }
 $flavour = "$($configuration.ToLowerInvariant())_win-x64"
 if ($Capture) { $flavour += '_capture' }
+if (-not (Test-Path -LiteralPath (Join-Path $repository 'lib/TableView/src/TableView.csproj'))) {
+    git -C $repository submodule update --init -- lib/TableView
+    if ($LASTEXITCODE -ne 0) { throw 'Git could not fetch the pinned TableView copy into lib/TableView.' }
+}
 $extras = @($Project | ForEach-Object { [IO.Path]::GetRelativePath($repository, (Resolve-Path -LiteralPath $_).Path) } | Sort-Object -Unique)
 $properties = ([xml](Get-Content (Join-Path $repository 'Directory.Build.props'))).Project.PropertyGroup
 $engineName = $properties.EngineTargetName | Where-Object { $_ }
@@ -95,8 +99,8 @@ function Get-Inputs([string[]] $Excluded) {
     $inputs = @('.', ':(exclude)docs', ':(exclude)*.md', ':(exclude)installer') + $Excluded
     $listed = @(git -C $repository ls-files --cached --others --exclude-standard -- @inputs)
     if ($LASTEXITCODE -ne 0 -or $listed.Count -eq 0) { throw 'Git could not describe the checkout.' }
-    # TableView is its own repository, linked at lib/TableView, so this
-    # checkout's git ignores its files and its own git lists them.
+    # TableView is a submodule, so this checkout's git lists only its commit
+    # and its own git lists its files.
     if ($Excluded -notcontains ':(exclude)lib/TableView') {
         $table = @(git -C (Join-Path $repository 'lib/TableView') ls-files --cached --others --exclude-standard -- . ':(exclude)docs' ':(exclude)*.md')
         if ($LASTEXITCODE -ne 0 -or $table.Count -eq 0) { throw 'Git could not describe lib/TableView.' }

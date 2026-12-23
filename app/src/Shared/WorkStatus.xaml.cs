@@ -197,6 +197,6 @@ public sealed partial class WorkStatus : UserControl
         AutomationProperties.SetName(Label, description);
         AutomationProperties.SetName(Progress, description);
         IconButton.Name(Cancel, text.Format("work", "cancel", identity));
-        ToolTipService.SetToolTip(this, description);
+        ToolTipService.SetToolTip(this, IsExpanded ? null : description);
     }
 }

@@ -179,7 +179,7 @@ internal sealed partial class Details : UserControl, IDisposable
                             }
                         );
                     }
-                    ToolTipService.SetToolTip(
+                    Trimming.SetToolTipText(
                         context,
                         series.Title
                             + Store.Separator
@@ -190,6 +190,7 @@ internal sealed partial class Details : UserControl, IDisposable
                                 )
                             )
                     );
+                    Trimming.SetShowsToolTip(context, true);
                     group.Detail = context;
                 }
             });

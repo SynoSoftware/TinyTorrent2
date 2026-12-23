@@ -51,8 +51,7 @@ public sealed partial class EmptyState : UserControl
         ToolTipService.SetToolTip(ClearSearch, _model.Text.Get("library", "clear_search_tip"));
         ClearFilters.Visibility =
             _model.Filters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ClearFilters.Text = _model.Text.Get("window", "clear_filters");
-        ToolTipService.SetToolTip(ClearFilters, _model.Text.Get("window", "clear_filters_tip"));
+        ClearFilters.Text = _model.Text.Get("library", "clear_filters");
         if (IsLoaded)
             ActionButton.Align(
                 Actions
@@ -68,6 +67,7 @@ public sealed partial class EmptyState : UserControl
             configuration != _model.Configuration && count > 0
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+        button.Glyph = Browser.Glyph(configuration);
         var name = _model.Text.Get(configuration);
         button.Text = _model.Text.Format("filters", "count", name, count);
         ToolTipService.SetToolTip(

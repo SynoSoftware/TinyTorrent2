@@ -3,9 +3,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shell;
-using Windows.Globalization.NumberFormatting;
 
 namespace Syno.TinyTorrent.Library;
 
@@ -20,7 +20,7 @@ internal sealed class MetadataDialog : UserControl
         VerticalAlignment = VerticalAlignment.Bottom,
     };
     private readonly AutoSuggestBox _input;
-    private readonly NumberBox _year;
+    private readonly TextBox _year;
     private readonly FontIcon _broadenedIcon = new()
     {
         FontFamily = Segoe.Font,
@@ -67,13 +67,14 @@ internal sealed class MetadataDialog : UserControl
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         _input = new AutoSuggestBox { Text = draft.Query };
-        _year = new NumberBox
+        _year = new TextBox
         {
-            Value = draft.Year ?? double.NaN,
-            Minimum = 1000,
-            Maximum = 9999,
-            MinWidth = 88,
-            NumberFormatter = new DecimalFormatter { FractionDigits = 0, IsGrouped = false },
+            Text = draft.YearInput,
+            Width = 88,
+            InputScope = new InputScope
+            {
+                Names = { new InputScopeName(InputScopeNameValue.Number) },
+            },
         };
         _error.ActionButton = _settings;
         AutomationProperties.SetAutomationId(_source, "MetadataSource");
@@ -134,7 +135,7 @@ internal sealed class MetadataDialog : UserControl
             if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
                 await Edit();
         };
-        _year.ValueChanged += async (_, _) => await Edit();
+        _year.TextChanged += async (_, _) => await Edit();
         _results.SelectionChanged += (_, _) => Draft.Choice = _results.SelectedItem as VideoChoice;
         Draft.PropertyChanged += OnDraftChanged;
     }
@@ -147,11 +148,7 @@ internal sealed class MetadataDialog : UserControl
             RefreshText();
     }
 
-    private Task Edit() =>
-        Draft.Edit(
-            _input.Text,
-            double.IsNaN(_year.Value) ? null : (int)Math.Round(_year.Value)
-        );
+    private Task Edit() => Draft.Edit(_input.Text, _year.Text);
 
     // AutoSuggestBox reports typing after a short delay, so the draft takes
     // the text as it stands before it searches. The search stops the

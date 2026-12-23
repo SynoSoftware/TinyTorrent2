@@ -429,9 +429,10 @@ the list the remaining viewport, because files are the task's primary content.
 Collapse all appears when the list has folders, and Expand all when it also
 holds the whole tree, because expanding unloaded folders would read the whole
 torrent. Each row shows an icon for its file type so a long list can be scanned.
-The compact action row offers Priority for selected rows, with the same choices
-in the row context menu. F2 on a passive row opens that choice for the selection
-when the current row belongs to it, otherwise for the current row alone. The
+The row context menu offers the priorities for the selected rows, and no button
+repeats them, because every row already shows its own priority list. F2 on a
+passive row opens that menu for the selection when the current row belongs to
+it, otherwise for the current row alone. The
 inline priority editor changes only its own row. All entry points use the same
 priority operation: expand folders to their descendant files, union by file
 identity, and apply each file once. This keeps an overlapping folder and child

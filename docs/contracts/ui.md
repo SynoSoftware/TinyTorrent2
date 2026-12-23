@@ -71,10 +71,16 @@ or the workspace, closes after the choice, as a ComboBox does.
 
 The WinUI resource system is the visual authority. Reuse platform controls,
 styles, type roles, brushes, and corner resources, then existing project styles.
-A new semantic resource needs demonstrated reuse. A one-place spacing default
-does not need a global token. TableView's stricter resource rules stay with its
-contract. Do not add a palette, spacing framework, icon runtime, or parallel
+A new semantic resource needs demonstrated reuse. TableView's stricter resource
+rules stay with its contract. Do not add a palette, icon runtime, or parallel
 styling system.
+
+**Spacing comes from a shared token, never a bare number.** WinUI ships no
+spacing tokens, so TableView's
+[Spacing.xaml](../../lib/TableView/src/Themes/Spacing.xaml) defines them for the
+table and the app, and `App.xaml` loads it. A token names what the space is, such
+as `ButtonSpacing`, never where it is used, so one kind of space has one value
+everywhere. Pages written before the tokens still hold numbers.
 
 **Owner ruling: colour marks transfer direction and the states that need
 attention, so the window is not uniformly grey.** Every transfer rate and its
@@ -153,8 +159,9 @@ break that scan.
 
 **Owner ruling: a tooltip never repeats the text its element shows.** A tooltip
 that carries the element's own text appears only while that text is trimmed,
-through `Trimming.ShowsToolTip` in the app; a tooltip that explains something
-the element does not show stays. A tooltip that repeats readable text tells the
+through `Trimming.ShowsToolTip` in the app, and `Trimming.ToolTipText` replaces
+that text with another form of it; a tooltip that explains something the element
+does not show stays. A tooltip that repeats readable text tells the
 person nothing and covers what is around the pointer.
 
 Dialog bodies are the exception for prose: sentences supplied as plain strings

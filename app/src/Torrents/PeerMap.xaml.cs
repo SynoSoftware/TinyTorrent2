@@ -308,7 +308,7 @@ public sealed partial class PeerMap : UserControl
             when (error is InvalidDataException or EndOfStreamException or InvalidOperationException)
         {
             var message = _model.Text?.Error(error) ?? error.Message;
-            Failure.Text = message;
+            FailureText.Text = message;
             Failure.Visibility = Visibility.Visible;
             AutomationProperties.SetHelpText(this, message);
         }

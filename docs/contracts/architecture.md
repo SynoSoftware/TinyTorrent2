@@ -609,7 +609,7 @@ Broader platform lists in individual C# projects do not add release targets.
 | `engine/src/` | The native engine project. |
 | `engine/inc/` | The native project's headers. Includes name a header from this root, such as `Engine/State.h`. |
 | `app/` | The WinUI product host and its instructions. |
-| `lib/TableView/` | The only TableView: the library in `src/`, focused verification in `tests/`, and a demonstration host in `sample/`. It is a junction to the separate [TableView repository](https://github.com/SynoSoftware/TableView) checked out at `..\TableView`, which this repository ignores. [TableView.slnx](../../lib/TableView/TableView.slnx) holds only these. |
+| `lib/TableView/` | The only TableView: the library in `src/`, focused verification in `tests/`, and a demonstration host in `sample/`. It is a git submodule of the separate [TableView repository](https://github.com/SynoSoftware/TableView), pinned to one commit, and [Build.ps1](../../Build.ps1) fetches it when it is missing. [TableView.slnx](../../lib/TableView/TableView.slnx) holds only these. |
 | `lib/Glyphs/` | Names for the glyphs of Windows' icon font, and the flag font, for any WinUI project. |
 | `resources/` | Product branding: the application icon and logo. |
 | `artifacts/` | Generated output, kept outside source inputs to prevent recursive copies. |

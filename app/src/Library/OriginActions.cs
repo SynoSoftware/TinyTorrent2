@@ -9,12 +9,16 @@ internal static class OriginActions
     internal static MenuEntry Create(Browser browser)
     {
         var text = browser.Text.Get("library", "show_torrents");
+        var accessKey = browser.Text.MenuKey("show_torrents");
         if (browser.Origins.Count <= 1)
             return new MenuCommand(
                 text,
                 Segoe.LocateFixed,
                 Command(browser, browser.Origins.FirstOrDefault())
-            );
+            )
+            {
+                AccessKey = accessKey,
+            };
         return new MenuSubmenu(
             text,
             Segoe.LocateFixed,
@@ -27,6 +31,7 @@ internal static class OriginActions
             ]
         )
         {
+            AccessKey = accessKey,
             IsEnabled = browser.CanShowTorrent,
         };
     }

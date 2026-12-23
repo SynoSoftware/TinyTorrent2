@@ -9,6 +9,7 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+        <ResourceDictionary Source="ms-appx:///TableView/Themes/Spacing.xaml" />
       </ResourceDictionary.MergedDictionaries>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
@@ -705,7 +706,7 @@
           <TextBlock
             Text="{Binding Title}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
-            ToolTipService.ToolTip="{Binding Label}"
+            controls:Trimming.ShowsToolTip="True"
           />
           <TextBlock
             Grid.Column="1"
@@ -713,6 +714,13 @@
             Style="{StaticResource TinyTorrentSecondaryTextStyle}"
           />
         </Grid>
+      </DataTemplate>
+      <DataTemplate x:Key="TinyTorrentSubtitleChoiceTemplate">
+        <TextBlock
+          Text="{Binding Label}"
+          Style="{StaticResource TinyTorrentBodyTextStyle}"
+          controls:Trimming.ShowsToolTip="True"
+        />
       </DataTemplate>
       <Style
         x:Key="TinyTorrentNavigationTextStyle"

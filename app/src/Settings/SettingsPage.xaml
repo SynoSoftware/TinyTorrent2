@@ -673,7 +673,6 @@
                             InputScope="Number"
                             Width="160"
                             Text="{x:Bind Model.LookupLimit.Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            ToolTipService.ToolTip="{x:Bind Model.Text.Get('plugins', 'lookups_hint'), Mode=OneWay}"
                             AutomationProperties.AutomationId="LookupLimit"
                           />
                         </controls:SettingsRow>

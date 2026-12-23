@@ -730,6 +730,10 @@ public sealed class FileNode : INotifyPropertyChanged
     public IReadOnlyList<FileNode> Children => _children ?? [];
     public string Name { get; }
     public string Path { get; }
+
+    // The row shows the name, so the path adds nothing at the top level.
+    public bool IsTopLevel => Path == Name;
+    public string? PathTip => IsTopLevel ? null : Path;
     public FileNode? Parent { get; }
     public int Index { get; }
     public bool IsFolder => Index < 0;

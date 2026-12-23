@@ -2,6 +2,8 @@
   x:Class="Syno.TinyTorrent.Torrents.PeerMap"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:icons="using:Syno"
+  xmlns:controls="using:Syno.TinyTorrent.Controls"
   IsTabStop="True"
   UseSystemFocusVisuals="True"
 >
@@ -26,14 +28,32 @@
         <FontIcon x:Name="FitGlyph" FontSize="16" />
       </Button>
     </StackPanel>
-    <TextBlock
+    <Grid
       x:Name="Failure"
       Margin="12"
       HorizontalAlignment="Center"
       VerticalAlignment="Center"
-      TextWrapping="Wrap"
+      ColumnSpacing="8"
       Visibility="Collapsed"
-    />
+    >
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <FontIcon
+        Style="{StaticResource TinyTorrentStatusIconStyle}"
+        FontFamily="{x:Bind icons:Segoe.Font}"
+        Glyph="{x:Bind icons:Segoe.CircleX}"
+        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+        AutomationProperties.AccessibilityView="Raw"
+      />
+      <TextBlock
+        x:Name="FailureText"
+        Grid.Column="1"
+        Style="{StaticResource TinyTorrentStatusTextStyle}"
+        controls:Trimming.ShowsToolTip="True"
+      />
+    </Grid>
     <StackPanel Visibility="Collapsed">
       <TextBlock x:Name="Ink" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
       <Border x:Name="Land" Background="{ThemeResource ControlAltFillColorSecondaryBrush}" />

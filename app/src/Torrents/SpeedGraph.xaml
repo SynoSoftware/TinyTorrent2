@@ -222,7 +222,8 @@
         Grid.RowSpan="4"
         HorizontalAlignment="Center"
         VerticalAlignment="Center"
-        TextWrapping="Wrap"
+        TextTrimming="CharacterEllipsis"
+        controls:Trimming.ShowsToolTip="True"
         Margin="16"
       />
     </Grid>

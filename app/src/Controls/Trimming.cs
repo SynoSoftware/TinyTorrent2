@@ -17,6 +17,17 @@ public static class Trimming
         new PropertyMetadata(false, OnToolTipChanged)
     );
 
+    /// <summary>
+    /// What the tooltip shows in place of the block's own text, such as a short
+    /// form of a long line. Null shows the block's text.
+    /// </summary>
+    public static readonly DependencyProperty ToolTipTextProperty = DependencyProperty.RegisterAttached(
+        "ToolTipText",
+        typeof(string),
+        typeof(Trimming),
+        new PropertyMetadata(null)
+    );
+
     // The one tooltip a text block shows each time it trims, so trimming again
     // makes no new objects.
     private static readonly DependencyProperty TipProperty = DependencyProperty.RegisterAttached(
@@ -30,6 +41,12 @@ public static class Trimming
 
     public static void SetShowsToolTip(DependencyObject element, bool value) =>
         element.SetValue(ShowsToolTipProperty, value);
+
+    public static string? GetToolTipText(DependencyObject element) =>
+        (string?)element.GetValue(ToolTipTextProperty);
+
+    public static void SetToolTipText(DependencyObject element, string? value) =>
+        element.SetValue(ToolTipTextProperty, value);
 
     private static void OnToolTipChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
     {
@@ -59,7 +76,7 @@ public static class Trimming
             tip = new ToolTip();
             // The text is read as the tooltip opens, so a text that changes while
             // trimmed costs nothing until the person points at it.
-            tip.Loading += (_, _) => tip.Content = text.Text;
+            tip.Loading += (_, _) => tip.Content = GetToolTipText(text) ?? text.Text;
             text.SetValue(TipProperty, tip);
         }
         ToolTipService.SetToolTip(text, tip);

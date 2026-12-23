@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Network;
 
@@ -16,7 +17,6 @@ internal sealed class MetadataDraft : IDraft
     private CancellationTokenSource? _protection;
     private Exception? _failure;
     private VideoChoice? _choice;
-    private int _revision;
 
     internal MetadataDraft(Browser library, Entry entry, ProviderOption source)
     {
@@ -25,7 +25,7 @@ internal sealed class MetadataDraft : IDraft
         Sources = library.OnlineProviders;
         Source = source;
         Query = FileName.Interpret(entry.Name).Title;
-        Year = entry.Year;
+        YearInput = entry.Year?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -35,7 +35,16 @@ internal sealed class MetadataDraft : IDraft
     // Applies to this dialog only, and starts at the one the person chose.
     internal ProviderOption? Source { get; private set; }
     internal string Query { get; private set; }
-    internal int? Year { get; private set; }
+    internal string YearInput { get; private set; }
+    private int? Year =>
+        int.TryParse(YearInput, NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+        && year is >= 1000 and <= 9999
+            ? year
+            : null;
+
+    // An empty year is valid and searches every year.
+    private bool IsYearInvalid => YearInput.Length > 0 && Year is null;
+    private bool CanSearch => !string.IsNullOrWhiteSpace(Query) && !IsYearInvalid;
 
     // Null until a search has answered.
     internal IReadOnlyList<VideoChoice>? Choices { get; private set; }
@@ -80,7 +89,7 @@ internal sealed class MetadataDraft : IDraft
         !IsWorking
         && _protection is null
         && Source is not null
-        && !string.IsNullOrWhiteSpace(Query)
+        && CanSearch
         && (_block is null || _block.CanForce);
     internal string FetchText =>
         _block?.CanForce == true
@@ -109,6 +118,8 @@ internal sealed class MetadataDraft : IDraft
         {
             if (IsPending)
                 return Text.Get("library", "saving_metadata");
+            if (IsYearInvalid)
+                return Text.Get("library", "invalid_year");
             if (IsWorking)
                 return Text.Format("library", "searching_metadata", Source?.Name ?? string.Empty);
             if (_failure is not null || Choices is not { Count: var count })
@@ -129,17 +140,17 @@ internal sealed class MetadataDraft : IDraft
 
     // The query's results no longer apply. The status and the error stay until
     // the new query's protection is read, so typing does not make them flicker.
-    internal async Task Edit(string query, int? year)
+    internal async Task Edit(string query, string year)
     {
-        if (Query == query && Year == year)
+        if (Query == query && YearInput == year)
             return;
         Query = query;
-        Year = year;
+        YearInput = year;
         Stop();
         _block = null;
         _failure = null;
         IsBroadened = false;
-        if (string.IsNullOrWhiteSpace(Query))
+        if (!CanSearch)
         {
             Clear();
             Raise();
@@ -165,9 +176,8 @@ internal sealed class MetadataDraft : IDraft
 
     private async Task ReadProtection(CancellationToken cancellation, bool automatic = false)
     {
-        if (Source is not { } source || string.IsNullOrWhiteSpace(Query))
+        if (Source is not { } source || !CanSearch)
             return;
-        var revision = _revision;
         RequestBlock? block;
         try
         {
@@ -189,11 +199,11 @@ internal sealed class MetadataDraft : IDraft
         }
         catch (Exception error)
         {
-            if (!cancellation.IsCancellationRequested && revision == _revision)
+            if (!cancellation.IsCancellationRequested)
                 Report(error);
             return;
         }
-        if (cancellation.IsCancellationRequested || revision != _revision)
+        if (cancellation.IsCancellationRequested)
             return;
         _block = block;
         if (IsBlocked || block is not null && Choices is null)
@@ -203,7 +213,7 @@ internal sealed class MetadataDraft : IDraft
 
     internal async Task Find(bool user = false)
     {
-        if (Source is not { } source || string.IsNullOrWhiteSpace(Query))
+        if (Source is not { } source || !CanSearch)
             return;
         var scope =
             user && _block?.CanForce == true ? FetchScope.Missing
@@ -303,7 +313,6 @@ internal sealed class MetadataDraft : IDraft
 
     public void Stop()
     {
-        _revision++;
         _request?.Cancel();
         _protection?.Cancel();
     }

@@ -177,8 +177,10 @@ public sealed partial class Browser : INotifyPropertyChanged, IDisposable, IAsyn
                 : count;
         }
     }
-    internal string StatusGlyph =>
-        RowsConfiguration switch
+    internal string StatusGlyph => Glyph(RowsConfiguration);
+
+    internal static string Glyph(LibraryConfiguration configuration) =>
+        configuration switch
         {
             LibraryConfiguration.Videos => Segoe.Film,
             LibraryConfiguration.Music => Segoe.Music,
@@ -1456,10 +1458,17 @@ public sealed class LibraryRow(Entry entry, Browser library) : INotifyPropertyCh
     public string Artist => Entry.Artist;
     public string Album => Entry.Album;
     public string Subtitles =>
-        Entry.Subtitles.Count == 1
+        HasOneSubtitle
             ? Text.LanguageName(Entry.Subtitles[0])
             : string.Join(", ", Entry.Subtitles.Select(language => language.ToUpperInvariant()));
-    public string SubtitlesTip => string.Join(", ", Entry.Subtitles.Select(Text.LanguageName));
+
+    // The cell shows one language by its name and several by their codes, which
+    // the tooltip names.
+    public bool HasOneSubtitle => Entry.Subtitles.Count == 1;
+    public string? SubtitlesTip =>
+        Entry.Subtitles.Count > 1
+            ? string.Join(", ", Entry.Subtitles.Select(Text.LanguageName))
+            : null;
     public string Track => Entry.Track?.ToString() ?? string.Empty;
     public string Duration =>
         Entry.Duration is { } seconds

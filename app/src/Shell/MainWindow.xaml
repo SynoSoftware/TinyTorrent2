@@ -121,13 +121,18 @@
           <AutoSuggestBox.ItemTemplate>
             <DataTemplate x:DataType="local:Suggestion">
               <StackPanel Spacing="2" Margin="0,4">
-                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" />
+                <TextBlock
+                  Text="{x:Bind Label}"
+                  TextTrimming="CharacterEllipsis"
+                  controls:Trimming.ShowsToolTip="True"
+                />
                 <TextBlock
                   Text="{x:Bind Detail}"
                   Visibility="{x:Bind HasDetail}"
                   Style="{StaticResource CaptionTextBlockStyle}"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                  TextWrapping="Wrap"
+                  TextWrapping="NoWrap"
+                  controls:Trimming.ShowsToolTip="True"
                 />
               </StackPanel>
             </DataTemplate>
@@ -272,8 +277,8 @@
                       <TextBlock
                         Grid.Column="1"
                         Text="{x:Bind Label, Mode=OneWay}"
-                        TextWrapping="Wrap"
                         Style="{StaticResource TinyTorrentStatusTextStyle}"
+                        controls:Trimming.ShowsToolTip="True"
                       />
                       <TextBlock
                         Grid.Column="2"
@@ -497,7 +502,6 @@
                     <StackPanel
                       HorizontalAlignment="Center"
                       VerticalAlignment="Center"
-                      MaxWidth="420"
                       Margin="24"
                       Spacing="12"
                     >
@@ -510,7 +514,8 @@
                       <TextBlock
                         x:Name="EmptyInstruction"
                         Text="{x:Bind Model.EmptyInstruction, Mode=OneWay}"
-                        TextWrapping="Wrap"
+                        TextTrimming="CharacterEllipsis"
+                        controls:Trimming.ShowsToolTip="True"
                         TextAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                       />

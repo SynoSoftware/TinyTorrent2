@@ -25,12 +25,6 @@
       />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
         <Button
-          x:Name="Priority"
-          Content="{x:Bind Model.Text.Get('files', 'priority'), Mode=OneWay}"
-          Click="OnPriority"
-          IsEnabled="False"
-        />
-        <Button
           Style="{StaticResource TinyTorrentSubtleButtonStyle}"
           Click="OnExpand"
           Visibility="{x:Bind Model.CanExpand, Mode=OneWay}"
@@ -91,7 +85,7 @@
           </table:Column.Header>
           <table:Column.CellTemplate>
             <DataTemplate x:DataType="local:FileNode">
-              <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind Path}">
+              <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind PathTip}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="Auto" />
@@ -118,6 +112,7 @@
                   Style="{StaticResource TinyTorrentIdentityTextStyle}"
                   VerticalAlignment="Center"
                   TextTrimming="CharacterEllipsis"
+                  local:Trimming.ShowsToolTip="{x:Bind IsTopLevel}"
                 />
                 <ProgressRing
                   Grid.Column="3"

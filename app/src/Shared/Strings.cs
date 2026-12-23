@@ -146,6 +146,9 @@ public sealed class Strings
 
     public string Get(string group, string key) => Find(group, key) ?? group + "." + key;
 
+    /// <summary>The access key of the menu or the menu entry with this name.</summary>
+    internal string MenuKey(string name) => Get("menus", name + "_key");
+
     internal string Get(WorkDescription description, bool library = false) =>
         Get(
             "work",

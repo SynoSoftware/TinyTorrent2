@@ -624,7 +624,8 @@
             Text="{x:Bind Model.Text.Get('pieces', 'metadata')}"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
-            TextWrapping="Wrap"
+            TextTrimming="CharacterEllipsis"
+            controls:Trimming.ShowsToolTip="True"
             Visibility="{x:Bind controls:Visibilities.Unless(Model.HasFiles), Mode=OneWay}"
           />
         </Grid>
@@ -749,7 +750,8 @@
                 Text="{x:Bind Model.Text.Get('peers', 'empty')}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                TextWrapping="Wrap"
+                TextTrimming="CharacterEllipsis"
+                controls:Trimming.ShowsToolTip="True"
               />
             </table:Table.EmptyContent>
             <table:Table.Columns>
@@ -1083,7 +1085,8 @@
                 Text="{x:Bind Model.Text.Get('trackers', 'empty')}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                TextWrapping="Wrap"
+                TextTrimming="CharacterEllipsis"
+                controls:Trimming.ShowsToolTip="True"
               />
             </table:Table.EmptyContent>
             <table:Table.Columns>
@@ -1297,7 +1300,8 @@
             x:Name="EmptyText"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             TextAlignment="Center"
-            TextWrapping="Wrap"
+            TextTrimming="CharacterEllipsis"
+            controls:Trimming.ShowsToolTip="True"
           />
         </StackPanel>
       </Grid>

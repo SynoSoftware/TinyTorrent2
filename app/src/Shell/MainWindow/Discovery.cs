@@ -47,6 +47,7 @@ public sealed partial class MainWindow
             Model.RefreshDiscovery
         )
         {
+            AccessKey = Model.Text.MenuKey("refresh_files"),
             Shortcut = ShortcutText(Model.RefreshDiscovery),
         };
     }
@@ -85,6 +86,7 @@ public sealed partial class MainWindow
             ]
         )
         {
+            AccessKey = Model.Text.MenuKey("leave_out"),
             IsEnabled = folders.Count > 0,
         };
     }

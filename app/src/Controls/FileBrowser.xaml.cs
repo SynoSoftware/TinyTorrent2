@@ -51,7 +51,6 @@ public sealed partial class FileBrowser : UserControl
             .SortKey(PriorityColumn, node => node.Priority);
         if (Model.ShowsProgress)
             schema.SortKey(ProgressColumn, node => node.Progress);
-        Files.SelectionChanged += (_, _) => RefreshActions();
         Files.ItemContextRequested += (_, args) =>
             ShowPriority(
                 args.Target,
@@ -64,7 +63,7 @@ public sealed partial class FileBrowser : UserControl
         {
             Model.Changed -= OnChanged;
             Model.Changed += OnChanged;
-            RefreshActions();
+            RefreshEnabled();
         };
         Unloaded += (_, _) =>
         {
@@ -92,7 +91,7 @@ public sealed partial class FileBrowser : UserControl
         }
         browser.Files.Selection = Selection.Empty;
         browser.RefreshText();
-        browser.RefreshActions();
+        browser.RefreshEnabled();
     }
 
     /// <summary>
@@ -139,7 +138,7 @@ public sealed partial class FileBrowser : UserControl
 
     private void OnChanged(object? sender, bool changed)
     {
-        RefreshActions();
+        RefreshEnabled();
         if (
             changed
             && Files.Sort is { } sort
@@ -148,11 +147,7 @@ public sealed partial class FileBrowser : UserControl
             Files.RefreshView();
     }
 
-    private void RefreshActions()
-    {
-        Files.IsEnabled = Model.IsEnabled;
-        Priority.IsEnabled = Model.IsEnabled && Files.Selection.Items.Count > 0;
-    }
+    private void RefreshEnabled() => Files.IsEnabled = Model.IsEnabled;
 
     private void OnAll(object sender, RoutedEventArgs args)
     {
@@ -172,10 +167,7 @@ public sealed partial class FileBrowser : UserControl
         Files.RefreshView();
     }
 
-    private void OnPriority(object sender, RoutedEventArgs args) =>
-        ShowPriority(Priority, Files.Selection.Items.OfType<FileNode>().ToArray());
-
-    private void ShowPriority(FrameworkElement target, FileNode[] nodes, Point? position = null)
+    internal void ShowPriority(FrameworkElement target, FileNode[] nodes, Point? position = null)
     {
         if (!Model.IsEnabled || nodes.Length == 0)
             return;

@@ -238,15 +238,14 @@ public sealed partial class MainWindow
         foreach (var configuration in Enum.GetValues<LibraryConfiguration>())
             yield return new MenuChoice(
                 Model.Text.Get(configuration),
-                configuration switch
-                {
-                    LibraryConfiguration.Videos => Syno.Segoe.Film,
-                    LibraryConfiguration.Music => Syno.Segoe.Music,
-                    _ => Syno.Segoe.Files,
-                },
+                LibraryBrowser.Glyph(configuration),
                 Model.Library.Configuration == configuration,
                 new RelayCommand(() => Model.Library.Configuration = configuration, () => true)
-            ) { Group = "LibraryConfiguration" };
+            )
+            {
+                AccessKey = Model.Text.MenuKey(configuration.ToString().ToLowerInvariant()),
+                Group = "LibraryConfiguration",
+            };
     }
 
     private Task ShowKey(ProviderOption option, bool enableAutomaticDownload = false)

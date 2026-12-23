@@ -11,6 +11,7 @@ internal static class MetadataActions
     internal static MenuSubmenu Create(Browser browser) =>
         new(browser.FetchMetadataLabel, browser.FetchMetadataGlyph, [.. Providers(browser)])
         {
+            AccessKey = browser.Text.MenuKey("fetch_metadata"),
             IsEnabled = browser.FetchMetadata.CanExecute(null),
         };
 
@@ -31,14 +32,23 @@ internal static class MetadataActions
         [
             new MenuSeparator(),
             Create(browser),
-            new MenuCommand(text.Get("library", "refresh_metadata"), Segoe.RefreshCw, browser.RefreshMetadata),
+            new MenuCommand(text.Get("library", "refresh_metadata"), Segoe.RefreshCw, browser.RefreshMetadata)
+            {
+                AccessKey = text.MenuKey("refresh_metadata"),
+            },
             new MenuCommand(
                 text.Get("subtitles", browser.Selection.Items.Count == 1 ? "choose" : "download_title"),
                 Segoe.Download,
                 subtitles
-            ),
+            )
+            {
+                AccessKey = text.MenuKey("subtitles"),
+            },
             new MenuSeparator(),
-            new MenuCommand(text.Get("library", "erase_metadata"), Segoe.Eraser, browser.EraseMetadata),
+            new MenuCommand(text.Get("library", "erase_metadata"), Segoe.Eraser, browser.EraseMetadata)
+            {
+                AccessKey = text.MenuKey("erase_metadata"),
+            },
         ];
     }
 

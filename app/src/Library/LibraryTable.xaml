@@ -73,11 +73,13 @@
       />
     </DataTemplate>
     <DataTemplate x:Key="Subtitles" x:DataType="local:LibraryRow">
-      <TextBlock
-        Text="{x:Bind Subtitles, Mode=OneWay}"
-        ToolTipService.ToolTip="{x:Bind SubtitlesTip, Mode=OneWay}"
-        Style="{StaticResource TinyTorrentBodyTextStyle}"
-      />
+      <Grid ToolTipService.ToolTip="{x:Bind SubtitlesTip, Mode=OneWay}">
+        <TextBlock
+          Text="{x:Bind Subtitles, Mode=OneWay}"
+          Style="{StaticResource TinyTorrentBodyTextStyle}"
+          controls:Trimming.ShowsToolTip="{x:Bind HasOneSubtitle, Mode=OneWay}"
+        />
+      </Grid>
     </DataTemplate>
     <DataTemplate x:Key="ImdbRating" x:DataType="local:LibraryRow">
       <TextBlock

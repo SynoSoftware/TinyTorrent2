@@ -145,11 +145,14 @@
                      bar's free space. -->
                 <Grid MinHeight="32">
                   <Grid Visibility="{x:Bind controls:Visibilities.Unless(Model.AddDraft.HasDestinationError), Mode=OneWay}">
-                    <StackPanel
-                      Orientation="Horizontal"
-                      Spacing="6"
+                    <Grid
+                      ColumnSpacing="6"
                       Visibility="{x:Bind Model.AddDraft.HasSpace, Mode=OneWay}"
                     >
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
                       <FontIcon
                         Style="{StaticResource TinyTorrentStatusIconStyle}"
                         FontFamily="{x:Bind icons:Segoe.Font}"
@@ -157,7 +160,7 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         AutomationProperties.AccessibilityView="Raw"
                       />
-                      <Grid>
+                      <Grid Grid.Column="1">
                         <TextBlock
                           Text="{x:Bind Model.AddDraft.Space, Mode=OneWay}"
                           Style="{StaticResource TinyTorrentSecondaryStatusStyle}"
@@ -172,13 +175,16 @@
                           Visibility="{x:Bind Model.AddDraft.LacksSpace, Mode=OneWay}"
                         />
                       </Grid>
-                    </StackPanel>
+                    </Grid>
                   </Grid>
-                  <StackPanel
-                    Orientation="Horizontal"
-                    Spacing="6"
+                  <Grid
+                    ColumnSpacing="6"
                     Visibility="{x:Bind Model.AddDraft.HasDestinationError, Mode=OneWay}"
                   >
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <FontIcon
                       Style="{StaticResource TinyTorrentStatusIconStyle}"
                       FontFamily="{x:Bind icons:Segoe.Font}"
@@ -186,8 +192,11 @@
                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                       AutomationProperties.AccessibilityView="Raw"
                     />
-                    <controls:FieldHeader Error="{x:Bind Model.AddDraft.DestinationMessage, Mode=OneWay}" />
-                  </StackPanel>
+                    <controls:FieldHeader
+                      Grid.Column="1"
+                      Error="{x:Bind Model.AddDraft.DestinationMessage, Mode=OneWay}"
+                    />
+                  </Grid>
                 </Grid>
                 <CheckBox
                   x:Name="SaveDestination"
@@ -198,7 +207,7 @@
                   <TextBlock
                     Text="{x:Bind Model.Text.Get('add', 'default_folder'), Mode=OneWay}"
                     Style="{StaticResource TinyTorrentBodyTextStyle}"
-                    TextWrapping="Wrap"
+                    controls:Trimming.ShowsToolTip="True"
                   />
                 </CheckBox>
                 <!-- An empty TextBlock still takes a line, so the line
@@ -383,12 +392,17 @@
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:AddSource">
                   <StackPanel Spacing="4" Padding="0,4">
-                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                      Text="{x:Bind Name, Mode=OneWay}"
+                      TextTrimming="CharacterEllipsis"
+                      controls:Trimming.ShowsToolTip="True"
+                    />
                     <TextBlock
                       Text="{x:Bind Description, Mode=OneWay}"
                       Style="{StaticResource CaptionTextBlockStyle}"
                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                      TextWrapping="Wrap"
+                      TextWrapping="NoWrap"
+                      controls:Trimming.ShowsToolTip="True"
                     />
                     <CheckBox
                       Content="{x:Bind MergeLabel, Mode=OneWay}"

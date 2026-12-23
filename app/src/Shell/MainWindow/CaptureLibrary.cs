@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Torrents;
 using Windows.Graphics;
 
@@ -374,11 +375,10 @@ public sealed partial class MainWindow
         }
         async Task ChoosePriority(string key)
         {
-            CaptureInvoke(
-                CaptureElements(InspectorContent)
-                    .OfType<Button>()
-                    .Single(button => button.Name == "Priority")
-            );
+            CaptureElements(InspectorContent)
+                .OfType<FileBrowser>()
+                .Single()
+                .ShowPriority(table, table.Selection.Items.OfType<FileNode>().ToArray());
             await CaptureLayout();
             var item = VisualTreeHelper
                 .GetOpenPopupsForXamlRoot(Root.XamlRoot)

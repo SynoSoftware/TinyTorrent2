@@ -215,14 +215,17 @@ public sealed partial class MainViewModel
                 )
                 .ToArray();
 
+        // Torrents and actions each keep half of the list when both would fill
+        // it: "s" matches every setting, and "pause" every paused torrent.
+        const int limit = 30;
         var actions = commands
             .Concat(SettingSuggestions())
             .Where(suggestion => MatchesQuery(suggestion, words))
-            .Take(30)
+            .Take(limit)
             .ToArray();
         var torrents = Torrents
             .Where(torrent => FileName.Matches(torrent.SearchText, words))
-            .Take(30 - actions.Length)
+            .Take(Math.Max(limit / 2, limit - actions.Length))
             .Select(torrent => new Suggestion(
                 torrent.Name,
                 Text.Format("finding", "torrent_detail", torrent.SizeText, torrent.Status),
@@ -231,8 +234,9 @@ public sealed partial class MainViewModel
                     () => Jump(torrent.TorrentId),
                     () => _byId.ContainsKey(torrent.TorrentId)
                 )
-            ));
-        return [.. torrents, .. actions];
+            ))
+            .ToArray();
+        return [.. torrents, .. actions.Take(limit - torrents.Length)];
     }
 
     private IEnumerable<Suggestion> CommandSuggestions()

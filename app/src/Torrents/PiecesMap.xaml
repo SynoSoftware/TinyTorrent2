@@ -3,6 +3,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:icons="using:Syno"
+  xmlns:controls="using:Syno.TinyTorrent.Controls"
   IsTabStop="True"
   UseSystemFocusVisuals="True"
   KeyDown="OnKey"
@@ -310,6 +311,7 @@
         x:Name="Hint"
         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
         TextTrimming="CharacterEllipsis"
+        controls:Trimming.ShowsToolTip="True"
       />
       <!-- Facts wider than the line are clipped by this column, so the scale keeps its place. -->
       <Grid ColumnSpacing="16">

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Microsoft.UI.Xaml;
@@ -151,6 +152,8 @@ internal static partial class MenuItems
         var lines = entries
             .SelectMany(entry => entry is MenuHeading ? new[] { entry, Separator } : [entry])
             .ToArray();
+        // Each language has its own keys, so a clash can exist in one of them alone.
+        Debug.Assert(HasUniqueKeys(lines), "Two entries of one menu share an access key.");
         // A native check reserves a second column for every row. Keep it only
         // when choices have content icons to show beside their state.
         var checks = lines.OfType<MenuChoice>().All(choice =>
@@ -175,6 +178,20 @@ internal static partial class MenuItems
             items.Insert(index, Create(lines[index], items, checks, retain?.Invoke(lines[index])));
         for (var index = 0; index < lines.Length; index++)
             Update(items[index], lines[index], text, retain);
+    }
+
+    private static bool HasUniqueKeys(IEnumerable<MenuEntry> lines)
+    {
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return lines
+            .Select(line => line switch
+            {
+                MenuCommand command => command.AccessKey,
+                MenuChoice choice => choice.AccessKey,
+                MenuSubmenu submenu => submenu.AccessKey,
+                _ => string.Empty,
+            })
+            .All(key => key.Length == 0 || used.Add(key));
     }
 
     private static bool Matches(MenuFlyoutItemBase item, MenuEntry line, bool checks, bool retained) =>
