@@ -18,6 +18,8 @@ public sealed partial class MainWindow
 {
     private async Task CaptureLibraryFiles(List<object> outcomes, List<string> completed)
     {
+        Model.Features.CanStart = true;
+        Model.RequestSnapshot();
         var fixture = Path.Combine(Model.DataDirectory!, "library-timing.json");
         if (File.Exists(fixture))
         {
@@ -505,7 +507,7 @@ public sealed partial class MainWindow
             .Library.Selection.Items.Cast<LibraryRow>()
             .Select(row => row.Entry.EntryId)
             .ToHashSet();
-        if (await subtitles.Count(SubtitleScope.All, entries) != 2)
+        if ((await subtitles.Count(entries))[(int)SubtitleScope.All] != 2)
             throw new InvalidOperationException("Subtitle batch count lost the selected movies.");
         foreach (var language in new[] { "en", "es" })
         foreach (var theme in new[] { "light", "dark" })

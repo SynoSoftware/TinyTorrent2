@@ -4,11 +4,396 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Syno.TinyTorrent.Shared.Engine;
+using Syno.TinyTorrent.Torrents;
 
 namespace Syno.TinyTorrent.Shell;
 
 public sealed partial class MainWindow
 {
+    // Shows the workspace's headers, its messages and the Add dialog.
+    private async Task CaptureAddLayout(Torrent target, List<object> outcomes, List<string> completed)
+    {
+        await Model.AddDraft.Discard();
+        await CaptureMatrix(
+            async (_, size) =>
+            {
+                var language = Model.Text.Language;
+                var theme = Model.Theme;
+                var prefix =
+                    "add-layout-"
+                    + language
+                    + "-"
+                    + theme
+                    + "-"
+                    + size.Width
+                    + "x"
+                    + size.Height
+                    + "-";
+                await ShowTorrents();
+                Model.CloseInspector();
+                await CapturePage(prefix + "header");
+                if (language == "en" && size.Width == 1040)
+                {
+                    var states = new[] { (ThemeButton, "PointerOver") };
+                    try
+                    {
+                        foreach (var (button, state) in states)
+                            if (!VisualStateManager.GoToState(button, state, false))
+                                throw new InvalidOperationException(
+                                    "The caption state is unavailable: " + state
+                                );
+                        await CaptureUi(prefix + "caption-states");
+                    }
+                    finally
+                    {
+                        foreach (var (button, _) in states)
+                            VisualStateManager.GoToState(
+                                button,
+                                button.IsEnabled ? "Normal" : "Disabled",
+                                false
+                            );
+                    }
+                }
+                Torrents.Selection = new Syno.TableView.Selection([target], target);
+                await SelectTorrent();
+                Run(Model.Properties);
+                Model.Inspector.Select(InspectorSection.General);
+                await CaptureReady(Model.Inspector, () => !Model.Inspector.IsLoading);
+                await CapturePage(
+                    prefix + "headers",
+                    InspectorContent.Content as FrameworkElement
+                );
+                var before = new
+                {
+                    height = Torrents.ActualHeight,
+                    inspector = InspectorContent
+                        .TransformToVisual(Root)
+                        .TransformPoint(new Windows.Foundation.Point())
+                        .Y,
+                    detail = InspectorContent.ActualHeight,
+                    footer = StatusBar
+                        .TransformToVisual(Root)
+                        .TransformPoint(new Windows.Foundation.Point())
+                        .Y,
+                };
+                if (CommandErrorToast is not null)
+                    throw new InvalidOperationException(
+                        "The layout fixture already has a command failure."
+                    );
+                try
+                {
+                    Model.Notifications.Report(
+                        new InvalidOperationException(
+                            Model.Text.Get("errors", "invalid_destination")
+                        )
+                    );
+                    await CapturePage(
+                        prefix + "command-error",
+                        InspectorContent.Content as FrameworkElement
+                    );
+                    outcomes.Add(
+                        new
+                        {
+                            journey = prefix + "command-error layout",
+                            scope = "Simulated command failure; no engine operation",
+                            before,
+                            after = new
+                            {
+                                height = Torrents.ActualHeight,
+                                inspector = InspectorContent
+                                    .TransformToVisual(Root)
+                                    .TransformPoint(new Windows.Foundation.Point())
+                                    .Y,
+                                detail = InspectorContent.ActualHeight,
+                                footer = StatusBar
+                                    .TransformToVisual(Root)
+                                    .TransformPoint(new Windows.Foundation.Point())
+                                    .Y,
+                            },
+                        }
+                    );
+                }
+                finally
+                {
+                    Model.Notifications.ClearError();
+                }
+                await CaptureLayout();
+                var stopped = new MainViewModel.Status(
+                    Model.Text.Get("notifications", "stopped"),
+                    Model.Text.Get("window", "disconnected"),
+                    InfoBarSeverity.Error,
+                    new(
+                        Model.Restart,
+                        Model.RestartText,
+                        Syno.Segoe.RotateCcw,
+                        Model.Text.Get("connection", "restart_tip")
+                    )
+                );
+                var workspace = new
+                {
+                    width = Torrents.ActualWidth,
+                    height = Torrents.ActualHeight,
+                    footer = StatusBar
+                        .TransformToVisual(Root)
+                        .TransformPoint(new Windows.Foundation.Point())
+                        .Y,
+                };
+                try
+                {
+                    Model.PresentedStatus = stopped;
+                    await CapturePage(prefix + "connection-overlay");
+                    outcomes.Add(
+                        new
+                        {
+                            journey = prefix + "overlay layout",
+                            scope = "Presentation only; the engine remains connected",
+                            before = workspace,
+                            after = new
+                            {
+                                width = Torrents.ActualWidth,
+                                height = Torrents.ActualHeight,
+                                footer = StatusBar
+                                    .TransformToVisual(Root)
+                                    .TransformPoint(new Windows.Foundation.Point())
+                                    .Y,
+                            },
+                            caption = new
+                            {
+                                theme = ThemeButton.ActualWidth,
+                                inset = AppWindow.TitleBar.RightInset,
+                            },
+                        }
+                    );
+                    Model.Notifications.Report(
+                        new InvalidOperationException(
+                            Model.Text.Get("errors", "invalid_destination")
+                        )
+                    );
+                    await CapturePage(prefix + "combined-errors");
+                    CaptureInvoke(
+                        CaptureElements(ToastStack)
+                            .OfType<Button>()
+                            .Single(button =>
+                                button is not Controls.ActionButton
+                                && button.DataContext
+                                    is Toast.CommandError { Key: null }
+                            )
+                    );
+                    await CaptureLayout();
+                    if (CommandErrorToast is not null || Model.CurrentStatus != stopped)
+                        throw new InvalidOperationException(
+                            "Dismissing a command error changed connection state or retained the error."
+                        );
+                    outcomes.Add(
+                        new
+                        {
+                            journey = prefix + "error dismissal",
+                            scope = "Simulated messages; the engine remains connected",
+                            commandCleared = true,
+                            connectionStateUnchanged = true,
+                        }
+                    );
+                }
+                finally
+                {
+                    Model.Notifications.ClearError();
+                    Model.PresentedStatus = null;
+                }
+                await CaptureNotifications(prefix, target);
+                Model.CloseInspector();
+                Model.AddDraft.EditingMagnet = true;
+                var closed = ShowAdd();
+                await CaptureLayout();
+                var dialog =
+                    _interaction?.Dialog
+                    ?? throw new InvalidOperationException(
+                        "The Add dialog did not open: " + CommandErrorToast?.Message
+                    );
+                try
+                {
+                    await CapturePage(prefix + "add", dialog.Content as FrameworkElement);
+                    var editor = CaptureElements(dialog)
+                        .OfType<TextBox>()
+                        .Single(control => control.Name == "MagnetInput");
+                    var magnet =
+                        "magnet:?xt=urn:btih:"
+                        + target.Hashes[0]
+                        + "&dn=Example%20download"
+                        + string.Concat(
+                            Enumerable
+                                .Range(1, 12)
+                                .Select(index =>
+                                    "&tr=https%3A%2F%2Ftracker"
+                                    + index
+                                    + ".example.invalid%2Fannounce"
+                                )
+                        );
+                    editor.Text = magnet;
+                    await CapturePage(
+                        prefix + "long-magnet",
+                        dialog.Content as FrameworkElement
+                    );
+                    if (Model.AddDraft.Magnet != magnet)
+                        throw new InvalidOperationException(
+                            "The wrapped magnet editor changed its input."
+                        );
+                    editor.Text = "invalid magnet";
+                    var preview = CaptureElements(dialog)
+                        .OfType<Button>()
+                        .Single(control => control.Name == "Preview");
+                    var previewTop = preview
+                        .TransformToVisual(dialog)
+                        .TransformPoint(new Windows.Foundation.Point())
+                        .Y;
+                    CaptureInvoke(preview);
+                    await CaptureReady(
+                        Model.AddDraft,
+                        () => Model.AddDraft.HasMagnetError && !Model.AddDraft.IsBusy
+                    );
+                    if (
+                        editor.Text != "invalid magnet"
+                        || Model.AddDraft.Magnet != "invalid magnet"
+                    )
+                        throw new InvalidOperationException(
+                            "The magnet editor lost its rejected input."
+                        );
+                    await CapturePage(
+                        prefix + "magnet-error",
+                        dialog.Content as FrameworkElement
+                    );
+                    outcomes.Add(
+                        new
+                        {
+                            journey = prefix + "magnet validation",
+                            before = previewTop,
+                            after = preview
+                                .TransformToVisual(dialog)
+                                .TransformPoint(new Windows.Foundation.Point())
+                                .Y,
+                            rejectedInputRetained = true,
+                        }
+                    );
+                    if (language == "es" && theme == "dark" && size.Width == 720)
+                    {
+                        editor.Text = "magnet:?xt=urn:btih:" + target.Hashes[0];
+                        CaptureInvoke(preview);
+                        await CaptureReady(
+                            Model.AddDraft,
+                            () => Model.AddDraft.HasSources && !Model.AddDraft.IsBusy
+                        );
+                        await CapturePage(
+                            prefix + "magnet-preview",
+                            dialog.Content as FrameworkElement
+                        );
+                        outcomes.Add(
+                            new
+                            {
+                                journey = "magnet preview",
+                                rejectedInputRetained = true,
+                                previewVisible = Model.AddDraft.HasSources,
+                            }
+                        );
+                    }
+                    await Model.AddDraft.Discard();
+                    Model.AddDraft.EditingMagnet = true;
+                    Model.AddDraft.Paused = true;
+                    var hash = Guid.NewGuid().ToString("N") + "01234567";
+                    editor.Text = "magnet:?xt=urn:btih:" + hash;
+                    await CaptureLayout();
+                    var destination = CaptureElements(dialog)
+                        .OfType<ComboBox>()
+                        .Single(control => control.Name == "Destination");
+                    var folder = CaptureElements(destination)
+                        .OfType<TextBox>()
+                        .Single(control => control.Name == "EditableText");
+                    var original = Model.AddDraft.Destination;
+                    folder.Focus(FocusState.Programmatic);
+                    folder.Text = "relative-download-folder";
+                    await CaptureLayout();
+                    if (Model.AddDraft.Destination != "relative-download-folder")
+                        throw new InvalidOperationException(
+                            $"The folder edit did not reach the draft: editor={folder.Text}, control={destination.Text}, draft={Model.AddDraft.Destination}."
+                        );
+                    CaptureInvoke(dialog);
+                    await CaptureReady(
+                        Model.AddDraft,
+                        () => !Model.AddDraft.IsBusy && Model.AddDraft.Failure is not null
+                    );
+                    if (
+                        Model.AddDraft.Failure
+                        is not CommandException
+                        {
+                            Command: "add",
+                            Reason: EngineFailure.Destination
+                        }
+                    )
+                        throw new InvalidOperationException(
+                            "The destination fixture failed before its Add command."
+                        );
+                    await CaptureLayout();
+                    if (
+                        FocusManager.GetFocusedElement(Root.XamlRoot)
+                            is not DependencyObject focused
+                        || !CaptureElements(destination).Contains(focused)
+                    )
+                        throw new InvalidOperationException(
+                            "A destination refusal did not focus the folder editor."
+                        );
+                    await CapturePage(
+                        prefix + "destination-error",
+                        dialog.Content as FrameworkElement
+                    );
+                    outcomes.Add(
+                        new
+                        {
+                            journey = prefix + "destination refusal",
+                            message = Model.Text.Error(Model.AddDraft.Failure),
+                            focus = (
+                                FocusManager.GetFocusedElement(Root.XamlRoot)
+                                as FrameworkElement
+                            )?.Name,
+                            folderRetained = folder.Text == "relative-download-folder",
+                            sources = Model.AddDraft.Sources.Count,
+                        }
+                    );
+                    folder.Text = original;
+                    await CaptureReady(
+                        Model.AddDraft,
+                        () => Model.AddDraft.CanSubmit && Model.AddDraft.Failure is null
+                    );
+                    await CapturePage(
+                        prefix + "destination-corrected",
+                        dialog.Content as FrameworkElement
+                    );
+                    if (language == "en" && theme == "light" && size.Width == 720)
+                    {
+                        CaptureInvoke(dialog);
+                        await closed.WaitAsync(TimeSpan.FromSeconds(20));
+                        await CaptureReady(
+                            Model,
+                            () =>
+                                Model.Torrents.Any(torrent => torrent.Hashes.Contains(hash))
+                        );
+                        outcomes.Add(
+                            new
+                            {
+                                journey = "destination correction retry",
+                                accepted = true,
+                            }
+                        );
+                    }
+                }
+                finally
+                {
+                    dialog.Hide();
+                    await closed;
+                }
+                completed.Add(prefix);
+            },
+            ["en", "es"]
+        );
+    }
+
     private async Task CaptureRecovery(List<object> outcomes, List<string> completed)
     {
         await ShowTorrents();

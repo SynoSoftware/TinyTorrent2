@@ -26,62 +26,69 @@ namespace Syno.TinyTorrent.Shell;
 
 public sealed partial class MainWindow
 {
-    internal static bool IsCaptureReview { get; }
+    private delegate Task CaptureJourney(MainWindow window, List<object> outcomes, List<string> completed);
+
+    // The mode the review runs, or null when the person uses the window.
+    private static readonly string? ReviewMode =
+        Environment.GetEnvironmentVariable("TINYTORRENT_CAPTURE_REVIEW") is { Length: > 0 } mode ? mode : null;
+
+    // Capture.ps1 lists the same modes for its -Review parameter.
+    private static readonly Dictionary<string, CaptureJourney> CaptureJourneys = new()
+    {
+        ["1"] = (window, outcomes, completed) => window.CaptureFull(window.FirstTorrent(), outcomes, completed),
+        ["smoke"] = (window, outcomes, _) => window.CaptureSmoke(window.FirstTorrent(), outcomes),
+        ["shell"] = (window, outcomes, _) => window.CaptureShell(window.FirstTorrent(), outcomes),
+        ["menus"] = (window, outcomes, _) => window.CaptureMenus(window.FirstTorrent(), outcomes),
+        ["menu-choices"] = (window, outcomes, _) => window.CaptureChoices(outcomes),
+        ["peer-preferences"] = (window, outcomes, _) => window.CapturePreferences(outcomes),
+        ["update-check"] = (window, outcomes, _) => window.CaptureUpdateCheck(outcomes),
+        ["location-warning"] = (window, outcomes, _) => window.CaptureLocationWarning(outcomes),
+        ["schedule"] = (window, outcomes, completed) => window.CaptureSchedule(outcomes, completed),
+        ["desktop"] = (window, outcomes, completed) => window.CaptureDesktop(window.FirstTorrent(), outcomes, completed),
+        ["dialogs"] = (window, outcomes, completed) => window.CaptureDialogs(outcomes, completed),
+        ["recovery"] = (window, outcomes, completed) => window.CaptureRecovery(outcomes, completed),
+        ["details"] = (window, outcomes, _) => window.CaptureDetails(window.FirstTorrent(), outcomes),
+        ["details-files"] = (window, outcomes, completed) =>
+            window.CaptureDetailsFiles(window.FirstTorrent(), outcomes, completed),
+        ["file-controls"] = (window, outcomes, _) => window.CaptureFileControls(window.FirstTorrent(), outcomes),
+        ["files"] = (window, outcomes, completed) => window.CaptureFiles(outcomes, completed),
+        ["files-layout"] = (window, outcomes, completed) => window.CaptureFiles(outcomes, completed, layoutOnly: true),
+        ["search"] = (window, outcomes, completed) => window.CaptureSearch(window.FirstTorrent(), outcomes, completed),
+        ["library"] = (window, outcomes, completed) => window.CaptureLibrary(outcomes, completed),
+        ["library-files"] = (window, outcomes, completed) => window.CaptureLibraryFiles(outcomes, completed),
+        ["traffic"] = (window, outcomes, completed) => window.CaptureTraffic(window.FirstTorrent(), outcomes, completed),
+        ["peers"] = (window, outcomes, completed) => window.CapturePeers(window.FirstTorrent(), outcomes, completed),
+        ["peer-switch"] = (window, outcomes, completed) =>
+            window.CapturePeerSwitch(window.FirstTorrent(), outcomes, completed),
+        ["map"] = (window, outcomes, _) => window.CaptureMap(outcomes),
+        ["map-performance"] = (window, outcomes, _) => window.CaptureMapPerformance(outcomes),
+        ["map-geography"] = (window, outcomes, _) => window.CaptureMapPerformance(outcomes, geographyOnly: true),
+        ["map-arcs"] = (window, outcomes, _) => window.CaptureMapPerformance(outcomes, arcsOnly: true),
+        ["map-composition"] = (window, outcomes, _) => window.CaptureMapComposition(outcomes),
+        ["map-handoff"] = (window, outcomes, _) => window.CaptureMapComposition(outcomes, handoffOnly: true),
+        ["selection"] = (window, outcomes, _) => window.CaptureSelection(outcomes),
+        ["selection-frame"] = (window, outcomes, _) => window.CaptureSelectionFrame(outcomes),
+        ["performance"] = (window, outcomes, _) => window.CapturePerformance(outcomes),
+        ["performance-map"] = (window, outcomes, _) => window.CapturePerformance(outcomes, mapOnly: true),
+        ["performance-selection"] = (window, outcomes, _) => window.CapturePerformance(outcomes, selectionOnly: true),
+        ["connections"] = (window, outcomes, completed) =>
+            window.CaptureConnections(window.FirstTorrent(), outcomes, completed),
+        ["edits"] = (window, outcomes, completed) => window.CaptureEdits(window.FirstTorrent(), outcomes, completed),
+        ["add-layout"] = (window, outcomes, completed) =>
+            window.CaptureAddLayout(window.FirstTorrent(), outcomes, completed),
+        ["settings-layout"] = (window, outcomes, completed) => window.CaptureSettingsLayout(outcomes, completed),
+        ["settings-prototype"] = (window, outcomes, completed) => window.CaptureSettingsPrototype(outcomes, completed),
+        ["subtitle-tasks"] = (window, outcomes, completed) => window.CaptureSubtitleTasks(outcomes, completed),
+        ["memory"] = (window, outcomes, _) => window.CaptureMemory(outcomes),
+        ["footer"] = (window, outcomes, completed) => window.CaptureFooter(window.FirstTorrent(), outcomes, completed),
+        ["workspace"] = (window, outcomes, completed) => window.CaptureWorkspace(outcomes, completed),
+        ["discovery"] = (window, outcomes, completed) => window.CaptureDiscovery(outcomes, completed),
+    };
 
     private string? _captureDirectory;
     private Task? _capture;
-    private static readonly CaptureMode ReviewMode = Environment.GetEnvironmentVariable(
-        "TINYTORRENT_CAPTURE_REVIEW"
-    ) switch
-    {
-        "1" => CaptureMode.Full,
-        "smoke" => CaptureMode.Smoke,
-        "shell" => CaptureMode.Shell,
-        "menus" => CaptureMode.Menus,
-        "menu-choices" => CaptureMode.MenuChoices,
-        "peer-preferences" => CaptureMode.PeerPreferences,
-        "update-check" => CaptureMode.UpdateCheck,
-        "location-warning" => CaptureMode.LocationWarning,
-        "schedule" => CaptureMode.Schedule,
-        "desktop" => CaptureMode.Desktop,
-        "dialogs" => CaptureMode.Dialogs,
-        "recovery" => CaptureMode.Recovery,
-        "details" => CaptureMode.Details,
-        "details-files" => CaptureMode.DetailsFiles,
-        "file-controls" => CaptureMode.FileControls,
-        "files" => CaptureMode.Files,
-        "files-layout" => CaptureMode.FilesLayout,
-        "search" => CaptureMode.Search,
-        "library" => CaptureMode.Library,
-        "library-files" => CaptureMode.LibraryFiles,
-        "traffic" => CaptureMode.Traffic,
-        "peers" => CaptureMode.Peers,
-        "peer-switch" => CaptureMode.PeerSwitch,
-        "map" => CaptureMode.Map,
-        "map-performance" => CaptureMode.MapPerformance,
-        "map-geography" => CaptureMode.MapGeography,
-        "map-arcs" => CaptureMode.MapArcs,
-        "map-composition" => CaptureMode.MapComposition,
-        "map-handoff" => CaptureMode.MapHandoff,
-        "selection" => CaptureMode.Selection,
-        "selection-frame" => CaptureMode.SelectionFrame,
-        "performance" => CaptureMode.Performance,
-        "performance-map" => CaptureMode.PerformanceMap,
-        "performance-selection" => CaptureMode.PerformanceSelection,
-        "connections" => CaptureMode.Connections,
-        "edits" => CaptureMode.Edits,
-        "add-layout" => CaptureMode.AddLayout,
-        "settings-layout" => CaptureMode.SettingsLayout,
-        "settings-prototype" => CaptureMode.SettingsPrototype,
-        "subtitle-tasks" => CaptureMode.SubtitleTasks,
-        "memory" => CaptureMode.Memory,
-        "footer" => CaptureMode.Footer,
-        "workspace" => CaptureMode.Workspace,
-        "discovery" => CaptureMode.Discovery,
-        _ => CaptureMode.None,
-    };
 
-    static MainWindow() => IsCaptureReview = ReviewMode != CaptureMode.None;
+    internal static bool IsCaptureReview => ReviewMode is not null;
 
     internal void ShowCaptureReview()
     {
@@ -152,14 +159,14 @@ public sealed partial class MainWindow
             return;
         }
         _captureDirectory = directory;
-        if (IsCaptureReview)
+        if (ReviewMode is { } mode)
         {
             Root.Loaded += (_, _) =>
             {
                 if (_capture is null)
                 {
                     Bindings.Initialize();
-                    _capture = CaptureReview();
+                    _capture = CaptureReview(mode);
                 }
             };
             return;
@@ -887,6 +894,8 @@ public sealed partial class MainWindow
 
     private async Task CaptureSmoke(Torrent target, List<object> outcomes)
     {
+        AppWindow.Resize(new SizeInt32(1040, 680));
+        await ShowTorrents();
         Torrents.Selection = new Syno.TableView.Selection([target], target);
         await SelectTorrent();
         Run(Model.Properties);
@@ -2339,7 +2348,88 @@ public sealed partial class MainWindow
         );
     }
 
-    private async Task CaptureReview()
+    private async Task CaptureFull(Torrent target, List<object> outcomes, List<string> completed)
+    {
+        await CaptureMatrix(
+            async (_, size) =>
+            {
+                var prefix = Model.Theme + "-" + size.Width + "x" + size.Height + "-";
+                await ShowTorrents();
+                Model.CloseInspector();
+                await CapturePage(prefix + "torrents");
+                Model.IsFilterOpen = true;
+                await CapturePage(prefix + "filters");
+                Model.IsFilterOpen = false;
+                Torrents.Selection = new Syno.TableView.Selection([target], target);
+                await SelectTorrent();
+                Run(Model.Properties);
+                foreach (var section in Enum.GetValues<InspectorSection>())
+                {
+                    Model.Inspector.Select(section);
+                    await CaptureLayout();
+                    await CaptureReady(Model.Inspector, () => !Model.Inspector.IsLoading);
+                    await CapturePage(
+                        prefix + "properties-" + section,
+                        InspectorContent.Content as FrameworkElement
+                    );
+                }
+                Model.CloseInspector();
+                foreach (var category in Enum.GetValues<SettingsCategory>())
+                {
+                    await ShowSettings(new(category));
+                    await CapturePage(prefix + "settings-" + category, _settingsPage);
+                    if (
+                        category == SettingsCategory.Schedule
+                        && Model.Settings.Schedule.Periods.FirstOrDefault() is { } period
+                    )
+                    {
+                        await Model.Settings.Schedule.Open(period);
+                        await CaptureLayout();
+                        await CaptureUi(prefix + "period-editor");
+                        await Model.Settings.Schedule.Close();
+                    }
+                }
+                await ShowAbout();
+                await CapturePage(prefix + "about");
+                await ShowCredits();
+                await CapturePage(prefix + "credits");
+                await ShowTorrents();
+                await CaptureDialog(
+                    prefix + "remove",
+                    () => ShowRemoval([target], DeletionMode.Recycle),
+                    () => _interaction?.Dialog
+                );
+                await CaptureDialog(
+                    prefix + "move",
+                    () => ShowMove([target]),
+                    () => _interaction?.Dialog
+                );
+                await CaptureDialog(
+                    prefix + "delete",
+                    () => ShowRemoval([target], DeletionMode.Permanent),
+                    () => _interaction?.Dialog
+                );
+                Model.AddDraft.EditingMagnet = true;
+                await CaptureDialog(prefix + "add", ShowAdd, () => _interaction?.Dialog);
+                completed.Add(prefix);
+            },
+            [Model.Text.Language]
+        );
+        Model.SelectLanguage("es");
+        await CaptureReady(Model, () => Model.CanClose && Model.Text.Language == "es");
+        await ShowSettings(new(SettingsCategory.Limits));
+        await CapturePage("spanish-limits", _settingsPage);
+        Model.SelectLanguage("en");
+        await CaptureReady(Model, () => Model.CanClose && Model.Text.Language == "en");
+        await CaptureSmoke(target, outcomes);
+    }
+
+    private Torrent FirstTorrent() =>
+        Model.Torrents.FirstOrDefault()
+        ?? throw new InvalidOperationException("The review store has no torrent.");
+
+    // Runs the mode's journey, saves its report and closes the window.
+    private async Task CaptureReview(string mode)
     {
         var clock = Stopwatch.StartNew();
         var completed = new List<string>();
@@ -2347,6 +2437,10 @@ public sealed partial class MainWindow
         Exception? failure = null;
         try
         {
+            if (!CaptureJourneys.TryGetValue(mode, out var journey))
+                throw new InvalidOperationException(
+                    $"There is no capture mode \"{mode}\". The modes are {string.Join(", ", CaptureJourneys.Keys)}."
+                );
             var store = Environment.GetEnvironmentVariable("TINYTORRENT_CAPTURE_STORE");
             if (store is null || !Path.IsPathFullyQualified(store))
                 throw new InvalidOperationException(
@@ -2358,984 +2452,7 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException(
                     "The connected engine does not own the capture store."
                 );
-            if (ReviewMode == CaptureMode.Memory)
-            {
-                await CaptureMemory(outcomes);
-                return;
-            }
-            if (IsPerformanceReview)
-            {
-                await CapturePerformance(outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Map)
-            {
-                await CaptureMap(outcomes);
-                return;
-            }
-            if (ReviewMode is CaptureMode.MapComposition or CaptureMode.MapHandoff)
-            {
-                await CaptureMapComposition(outcomes);
-                return;
-            }
-            if (ReviewMode is CaptureMode.MapPerformance or CaptureMode.MapGeography or CaptureMode.MapArcs)
-            {
-                await CaptureMapPerformance(outcomes);
-                return;
-            }
-            if (ReviewMode is CaptureMode.SettingsPrototype or CaptureMode.SubtitleTasks)
-            {
-                await CaptureSettings(outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.LibraryFiles)
-            {
-                Model.Features.CanStart = true;
-                Model.RequestSnapshot();
-                await CaptureLibraryFiles(outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.SettingsLayout)
-            {
-                await CaptureMatrix(
-                    async (suffix, size) =>
-                    {
-                        var language = Model.Text.Language;
-                        var theme = Model.Theme;
-                        await ShowSettings(new(SettingsCategory.General));
-                        var page =
-                            _settingsPage
-                            ?? throw new InvalidOperationException(
-                                "The settings page did not open."
-                            );
-                        await CaptureReady(
-                            Model.Settings,
-                            () => Model.Settings.HasRegistration && !Model.Settings.IsPending
-                        );
-                        var name = "settings-" + suffix;
-                        await CapturePage(name, page);
-                        if (language == "en" && theme == "light" && size.Width == 720)
-                        {
-                            var startup = CaptureElements(page)
-                                .OfType<ToggleSwitch>()
-                                .First(control => control.Name == "Startup");
-                            var handlers = CaptureElements(page)
-                                .OfType<ToggleSwitch>()
-                                .First(control => control.Name == "Handlers");
-                            var matches =
-                                startup.IsOn == Model.Settings.Startup
-                                && handlers.IsOn == Model.Settings.Handlers
-                                && startup.IsEnabled == Model.Settings.CanRegister
-                                && handlers.IsEnabled == Model.Settings.CanRegister;
-                            outcomes.Add(
-                                new
-                                {
-                                    journey = "observed native registration",
-                                    startup = startup.IsOn,
-                                    handlers = handlers.IsOn,
-                                    observedStartup = Model.Settings.Startup,
-                                    observedHandlers = Model.Settings.Handlers,
-                                    startupEnabled = startup.IsEnabled,
-                                    handlersEnabled = handlers.IsEnabled,
-                                    canRegister = Model.Settings.CanRegister,
-                                    matches,
-                                }
-                            );
-                            if (!matches)
-                                throw new InvalidOperationException(
-                                    "Native registration switches do not match their settled observed state."
-                                );
-                        }
-                        foreach (var section in new[] { "IntegrationSection", "LifecycleSection" })
-                        {
-                            var element =
-                                CaptureElements(page)
-                                    .FirstOrDefault(element => element.Name == section)
-                                ?? throw new InvalidOperationException(
-                                    "The registration section did not load."
-                                );
-                            element.StartBringIntoView(
-                                new BringIntoViewOptions
-                                {
-                                    AnimationDesired = false,
-                                    VerticalAlignmentRatio = 0,
-                                }
-                            );
-                            await CaptureLayout();
-                            await CaptureUi(
-                                name
-                                    + "-"
-                                    + section.Replace("Section", string.Empty).ToLowerInvariant()
-                            );
-                        }
-                        if (
-                            page.FindName("NotificationsSection")
-                            is Controls.SettingsSection notifications
-                        )
-                        {
-                            notifications.IsExpanded = true;
-                            notifications.StartBringIntoView(
-                                new BringIntoViewOptions
-                                {
-                                    AnimationDesired = false,
-                                    VerticalAlignmentRatio = 0,
-                                }
-                            );
-                            await CaptureLayout();
-                            await CaptureUi(name + "-notifications");
-                        }
-                        if (language == "en" && theme == "light" && size.Width == 1040)
-                        {
-                            var setting = Model.Settings.AddedNotifications;
-                            var toggle = Field<ToggleSwitch>(page, setting);
-                            var original = setting.ConfirmedOn == true;
-                            toggle.IsOn = !original;
-                            await CaptureReady(
-                                setting,
-                                () =>
-                                    !setting.IsPending
-                                    && !setting.HasDraft
-                                    && setting.ConfirmedOn == !original
-                            );
-                            toggle.IsOn = original;
-                            await CaptureReady(
-                                setting,
-                                () =>
-                                    !setting.IsPending
-                                    && !setting.HasDraft
-                                    && setting.ConfirmedOn == original
-                            );
-                            outcomes.Add(
-                                new
-                                {
-                                    journey = "notification setting",
-                                    nativeToggleCommitted = true,
-                                    originalRestored = true,
-                                }
-                            );
-                        }
-                        await ShowTorrents();
-                        // One more toast than the stack holds, so the
-                        // capture shows the oldest one giving way.
-                        var finished = Model.Torrents.Take(5).ToArray();
-                        Toast.Completion[] Completions() =>
-                            Model.Notifications.Toasts.OfType<Toast.Completion>().ToArray();
-                        foreach (var torrent in finished)
-                            Model.Notifications.Receive(
-                                JsonSerializer.SerializeToElement(
-                                    new
-                                    {
-                                        type = "toast",
-                                        kind = "completed",
-                                        @switch = "finished",
-                                        torrent_id = torrent.TorrentId,
-                                        name = torrent.Name,
-                                        detail = string.Empty,
-                                        count = 1,
-                                    }
-                                )
-                            );
-                        await CaptureLayout();
-                        if (
-                            ToastStack.Visibility != Visibility.Visible
-                            || Completions().Length != Math.Min(finished.Length, 4)
-                            || Completions()[^1].Subject != finished[^1].Name
-                        )
-                            throw new InvalidOperationException(
-                                "The completion toasts do not show the newest finished downloads."
-                            );
-                        await CapturePage(name + "-completion");
-                        if (language == "en" && theme == "light" && size.Width == 1040)
-                        {
-                            Search.Focus(FocusState.Programmatic);
-                            await CaptureLayout();
-                            if (
-                                !HasEditorFocus()
-                                || ToastStack.Visibility != Visibility.Collapsed
-                                || Completions().Length != 0
-                            )
-                                throw new InvalidOperationException(
-                                    "Editing search did not retire the shown completion toasts."
-                                );
-                            var waiting = finished[^1];
-                            Model.Notifications.Receive(
-                                JsonSerializer.SerializeToElement(
-                                    new
-                                    {
-                                        type = "toast",
-                                        kind = "completed",
-                                        @switch = "finished",
-                                        torrent_id = waiting.TorrentId,
-                                        name = waiting.Name,
-                                        detail = string.Empty,
-                                        count = 1,
-                                    }
-                                )
-                            );
-                            await CaptureLayout();
-                            if (
-                                ToastStack.Visibility != Visibility.Collapsed
-                                || Completions().Length != 1
-                            )
-                                throw new InvalidOperationException(
-                                    "A completion received while editing did not wait."
-                                );
-                            Torrents.FocusRows(FocusState.Programmatic);
-                            await CaptureLayout();
-                            if (
-                                ToastStack.Visibility != Visibility.Visible
-                                || Completions().Length != 1
-                            )
-                                throw new InvalidOperationException(
-                                    "The waiting completion did not show after editing."
-                                );
-                            await CaptureReady(Model, () => Completions().Length == 0);
-                            outcomes.Add(
-                                new
-                                {
-                                    journey = "completion lifetime",
-                                    retiredWhileEditing = true,
-                                    waitedWhileEditing = true,
-                                    shownAfterEditing = true,
-                                    dismissedAfterTimeout = true,
-                                }
-                            );
-                        }
-                        foreach (var toast in Completions())
-                            Model.Notifications.Dismiss(toast);
-                        completed.Add(name);
-                    }
-                );
-                outcomes.Add(
-                    new
-                    {
-                        journey = "completion presentation",
-                        scope = "Simulated engine toast through the production UI handler; no download or Explorer launch",
-                    }
-                );
-                return;
-            }
-            if (ReviewMode == CaptureMode.Schedule)
-            {
-                await CaptureSchedule(outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Dialogs)
-            {
-                await CaptureDialogs(outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Recovery)
-            {
-                await CaptureRecovery(outcomes, completed);
-                return;
-            }
-            if (ReviewMode is CaptureMode.Files or CaptureMode.FilesLayout)
-            {
-                await CaptureFiles(outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Library)
-            {
-                await CaptureLibrary(outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Discovery)
-            {
-                await CaptureDiscovery(outcomes, completed);
-                return;
-            }
-            var target =
-                Model.Torrents.FirstOrDefault()
-                ?? throw new InvalidOperationException("The review store has no torrent.");
-            if (ReviewMode == CaptureMode.Footer)
-            {
-                await CaptureFooter(target, outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Details)
-            {
-                await CaptureDetails(target, outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.FileControls)
-            {
-                await CaptureFileControls(target, outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Edits)
-            {
-                await CaptureEdits(target, outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Traffic)
-            {
-                await CaptureTraffic(target, outcomes, completed);
-                return;
-            }
-            if (ReviewMode is CaptureMode.Peers or CaptureMode.PeerSwitch)
-            {
-                await CapturePeers(target, outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.SelectionFrame)
-            {
-                await CaptureSelectionFrame(outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Selection)
-            {
-                await CaptureSelection(outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Connections)
-            {
-                await CaptureConnections(target, outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Search)
-            {
-                await CaptureSearch(target, outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Workspace)
-            {
-                await CaptureWorkspace(outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Desktop)
-            {
-                await CaptureDesktop(target, outcomes, completed);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Shell)
-            {
-                await CaptureShell(target, outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.Menus)
-            {
-                await CaptureMenus(target, outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.MenuChoices)
-            {
-                await CaptureChoices(outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.PeerPreferences)
-            {
-                await CapturePreferences(outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.UpdateCheck)
-            {
-                await CaptureUpdateCheck(outcomes);
-                return;
-            }
-            if (ReviewMode == CaptureMode.LocationWarning)
-            {
-                await CaptureLocationWarning(outcomes);
-                return;
-            }
-            var filesOnly = ReviewMode == CaptureMode.DetailsFiles;
-            var addOnly = ReviewMode == CaptureMode.AddLayout;
-            if (addOnly)
-                await Model.AddDraft.Discard();
-            var settingValues = Model
-                .Settings.All.Select(setting => (setting.Name, setting.Input, setting.IsOn))
-                .ToArray();
-            (int Index, int Priority)[]? priorities = null;
-            string[] languages =
-                ReviewMode == CaptureMode.Smoke ? []
-                : filesOnly || addOnly ? ["en", "es"]
-                : [Model.Text.Language];
-            await CaptureMatrix(
-                async (_, size) =>
-                {
-                    var language = Model.Text.Language;
-                    var theme = Model.Theme;
-                    var prefix =
-                        (
-                            addOnly ? "add-layout-" + language + "-"
-                            : filesOnly ? "details-" + language + "-"
-                            : string.Empty
-                        )
-                        + theme
-                        + "-"
-                        + size.Width
-                        + "x"
-                        + size.Height
-                        + "-";
-                    await ShowTorrents();
-                    if (!filesOnly)
-                        Model.CloseInspector();
-                    if (addOnly)
-                    {
-                        await CapturePage(prefix + "header");
-                        if (language == "en" && size.Width == 1040)
-                        {
-                            var states = new[] { (ThemeButton, "PointerOver") };
-                            try
-                            {
-                                foreach (var (button, state) in states)
-                                    if (!VisualStateManager.GoToState(button, state, false))
-                                        throw new InvalidOperationException(
-                                            "The caption state is unavailable: " + state
-                                        );
-                                await CaptureUi(prefix + "caption-states");
-                            }
-                            finally
-                            {
-                                foreach (var (button, _) in states)
-                                    VisualStateManager.GoToState(
-                                        button,
-                                        button.IsEnabled ? "Normal" : "Disabled",
-                                        false
-                                    );
-                            }
-                        }
-                        Torrents.Selection = new Syno.TableView.Selection([target], target);
-                        await SelectTorrent();
-                        Run(Model.Properties);
-                        Model.Inspector.Select(InspectorSection.General);
-                        await CaptureReady(Model.Inspector, () => !Model.Inspector.IsLoading);
-                        await CapturePage(
-                            prefix + "headers",
-                            InspectorContent.Content as FrameworkElement
-                        );
-                        var before = new
-                        {
-                            height = Torrents.ActualHeight,
-                            inspector = InspectorContent
-                                .TransformToVisual(Root)
-                                .TransformPoint(new Windows.Foundation.Point())
-                                .Y,
-                            detail = InspectorContent.ActualHeight,
-                            footer = StatusBar
-                                .TransformToVisual(Root)
-                                .TransformPoint(new Windows.Foundation.Point())
-                                .Y,
-                        };
-                        if (CommandErrorToast is not null)
-                            throw new InvalidOperationException(
-                                "The layout fixture already has a command failure."
-                            );
-                        try
-                        {
-                            Model.Notifications.Report(
-                                new InvalidOperationException(
-                                    Model.Text.Get("errors", "invalid_destination")
-                                )
-                            );
-                            await CapturePage(
-                                prefix + "command-error",
-                                InspectorContent.Content as FrameworkElement
-                            );
-                            outcomes.Add(
-                                new
-                                {
-                                    journey = prefix + "command-error layout",
-                                    scope = "Simulated command failure; no engine operation",
-                                    before,
-                                    after = new
-                                    {
-                                        height = Torrents.ActualHeight,
-                                        inspector = InspectorContent
-                                            .TransformToVisual(Root)
-                                            .TransformPoint(new Windows.Foundation.Point())
-                                            .Y,
-                                        detail = InspectorContent.ActualHeight,
-                                        footer = StatusBar
-                                            .TransformToVisual(Root)
-                                            .TransformPoint(new Windows.Foundation.Point())
-                                            .Y,
-                                    },
-                                }
-                            );
-                        }
-                        finally
-                        {
-                            Model.Notifications.ClearError();
-                        }
-                        await CaptureLayout();
-                        var stopped = new MainViewModel.Status(
-                            Model.Text.Get("notifications", "stopped"),
-                            Model.Text.Get("window", "disconnected"),
-                            InfoBarSeverity.Error,
-                            new(
-                                Model.Restart,
-                                Model.RestartText,
-                                Syno.Segoe.RotateCcw,
-                                Model.Text.Get("connection", "restart_tip")
-                            )
-                        );
-                        var workspace = new
-                        {
-                            width = Torrents.ActualWidth,
-                            height = Torrents.ActualHeight,
-                            footer = StatusBar
-                                .TransformToVisual(Root)
-                                .TransformPoint(new Windows.Foundation.Point())
-                                .Y,
-                        };
-                        try
-                        {
-                            Model.PresentedStatus = stopped;
-                            await CapturePage(prefix + "connection-overlay");
-                            outcomes.Add(
-                                new
-                                {
-                                    journey = prefix + "overlay layout",
-                                    scope = "Presentation only; the engine remains connected",
-                                    before = workspace,
-                                    after = new
-                                    {
-                                        width = Torrents.ActualWidth,
-                                        height = Torrents.ActualHeight,
-                                        footer = StatusBar
-                                            .TransformToVisual(Root)
-                                            .TransformPoint(new Windows.Foundation.Point())
-                                            .Y,
-                                    },
-                                    caption = new
-                                    {
-                                        theme = ThemeButton.ActualWidth,
-                                        inset = AppWindow.TitleBar.RightInset,
-                                    },
-                                }
-                            );
-                            Model.Notifications.Report(
-                                new InvalidOperationException(
-                                    Model.Text.Get("errors", "invalid_destination")
-                                )
-                            );
-                            await CapturePage(prefix + "combined-errors");
-                            CaptureInvoke(
-                                CaptureElements(ToastStack)
-                                    .OfType<Button>()
-                                    .Single(button =>
-                                        button is not Controls.ActionButton
-                                        && button.DataContext
-                                            is Toast.CommandError { Key: null }
-                                    )
-                            );
-                            await CaptureLayout();
-                            if (CommandErrorToast is not null || Model.CurrentStatus != stopped)
-                                throw new InvalidOperationException(
-                                    "Dismissing a command error changed connection state or retained the error."
-                                );
-                            outcomes.Add(
-                                new
-                                {
-                                    journey = prefix + "error dismissal",
-                                    scope = "Simulated messages; the engine remains connected",
-                                    commandCleared = true,
-                                    connectionStateUnchanged = true,
-                                }
-                            );
-                        }
-                        finally
-                        {
-                            Model.Notifications.ClearError();
-                            Model.PresentedStatus = null;
-                        }
-                        await CaptureNotifications(prefix, target);
-                        Model.CloseInspector();
-                        Model.AddDraft.EditingMagnet = true;
-                        var closed = ShowAdd();
-                        await CaptureLayout();
-                        var dialog =
-                            _interaction?.Dialog
-                            ?? throw new InvalidOperationException(
-                                "The Add dialog did not open: " + CommandErrorToast?.Message
-                            );
-                        try
-                        {
-                            await CapturePage(prefix + "add", dialog.Content as FrameworkElement);
-                            var editor = CaptureElements(dialog)
-                                .OfType<TextBox>()
-                                .Single(control => control.Name == "MagnetInput");
-                            var magnet =
-                                "magnet:?xt=urn:btih:"
-                                + target.Hashes[0]
-                                + "&dn=Example%20download"
-                                + string.Concat(
-                                    Enumerable
-                                        .Range(1, 12)
-                                        .Select(index =>
-                                            "&tr=https%3A%2F%2Ftracker"
-                                            + index
-                                            + ".example.invalid%2Fannounce"
-                                        )
-                                );
-                            editor.Text = magnet;
-                            await CapturePage(
-                                prefix + "long-magnet",
-                                dialog.Content as FrameworkElement
-                            );
-                            if (Model.AddDraft.Magnet != magnet)
-                                throw new InvalidOperationException(
-                                    "The wrapped magnet editor changed its input."
-                                );
-                            editor.Text = "invalid magnet";
-                            var preview = CaptureElements(dialog)
-                                .OfType<Button>()
-                                .Single(control => control.Name == "Preview");
-                            var previewTop = preview
-                                .TransformToVisual(dialog)
-                                .TransformPoint(new Windows.Foundation.Point())
-                                .Y;
-                            CaptureInvoke(preview);
-                            await CaptureReady(
-                                Model.AddDraft,
-                                () => Model.AddDraft.HasMagnetError && !Model.AddDraft.IsBusy
-                            );
-                            if (
-                                editor.Text != "invalid magnet"
-                                || Model.AddDraft.Magnet != "invalid magnet"
-                            )
-                                throw new InvalidOperationException(
-                                    "The magnet editor lost its rejected input."
-                                );
-                            await CapturePage(
-                                prefix + "magnet-error",
-                                dialog.Content as FrameworkElement
-                            );
-                            outcomes.Add(
-                                new
-                                {
-                                    journey = prefix + "magnet validation",
-                                    before = previewTop,
-                                    after = preview
-                                        .TransformToVisual(dialog)
-                                        .TransformPoint(new Windows.Foundation.Point())
-                                        .Y,
-                                    rejectedInputRetained = true,
-                                }
-                            );
-                            if (language == "es" && theme == "dark" && size.Width == 720)
-                            {
-                                editor.Text = "magnet:?xt=urn:btih:" + target.Hashes[0];
-                                CaptureInvoke(preview);
-                                await CaptureReady(
-                                    Model.AddDraft,
-                                    () => Model.AddDraft.HasSources && !Model.AddDraft.IsBusy
-                                );
-                                await CapturePage(
-                                    prefix + "magnet-preview",
-                                    dialog.Content as FrameworkElement
-                                );
-                                outcomes.Add(
-                                    new
-                                    {
-                                        journey = "magnet preview",
-                                        rejectedInputRetained = true,
-                                        previewVisible = Model.AddDraft.HasSources,
-                                    }
-                                );
-                            }
-                            await Model.AddDraft.Discard();
-                            Model.AddDraft.EditingMagnet = true;
-                            Model.AddDraft.Paused = true;
-                            var hash = Guid.NewGuid().ToString("N") + "01234567";
-                            editor.Text = "magnet:?xt=urn:btih:" + hash;
-                            await CaptureLayout();
-                            var destination = CaptureElements(dialog)
-                                .OfType<ComboBox>()
-                                .Single(control => control.Name == "Destination");
-                            var folder = CaptureElements(destination)
-                                .OfType<TextBox>()
-                                .Single(control => control.Name == "EditableText");
-                            var original = Model.AddDraft.Destination;
-                            folder.Focus(FocusState.Programmatic);
-                            folder.Text = "relative-download-folder";
-                            await CaptureLayout();
-                            if (Model.AddDraft.Destination != "relative-download-folder")
-                                throw new InvalidOperationException(
-                                    $"The folder edit did not reach the draft: editor={folder.Text}, control={destination.Text}, draft={Model.AddDraft.Destination}."
-                                );
-                            CaptureInvoke(dialog);
-                            await CaptureReady(
-                                Model.AddDraft,
-                                () => !Model.AddDraft.IsBusy && Model.AddDraft.Failure is not null
-                            );
-                            if (
-                                Model.AddDraft.Failure
-                                is not CommandException
-                                {
-                                    Command: "add",
-                                    Reason: EngineFailure.Destination
-                                }
-                            )
-                                throw new InvalidOperationException(
-                                    "The destination fixture failed before its Add command."
-                                );
-                            await CaptureLayout();
-                            if (
-                                FocusManager.GetFocusedElement(Root.XamlRoot)
-                                    is not DependencyObject focused
-                                || !CaptureElements(destination).Contains(focused)
-                            )
-                                throw new InvalidOperationException(
-                                    "A destination refusal did not focus the folder editor."
-                                );
-                            await CapturePage(
-                                prefix + "destination-error",
-                                dialog.Content as FrameworkElement
-                            );
-                            outcomes.Add(
-                                new
-                                {
-                                    journey = prefix + "destination refusal",
-                                    message = Model.Text.Error(Model.AddDraft.Failure),
-                                    focus = (
-                                        FocusManager.GetFocusedElement(Root.XamlRoot)
-                                        as FrameworkElement
-                                    )?.Name,
-                                    folderRetained = folder.Text == "relative-download-folder",
-                                    sources = Model.AddDraft.Sources.Count,
-                                }
-                            );
-                            folder.Text = original;
-                            await CaptureReady(
-                                Model.AddDraft,
-                                () => Model.AddDraft.CanSubmit && Model.AddDraft.Failure is null
-                            );
-                            await CapturePage(
-                                prefix + "destination-corrected",
-                                dialog.Content as FrameworkElement
-                            );
-                            if (language == "en" && theme == "light" && size.Width == 720)
-                            {
-                                CaptureInvoke(dialog);
-                                await closed.WaitAsync(TimeSpan.FromSeconds(20));
-                                await CaptureReady(
-                                    Model,
-                                    () =>
-                                        Model.Torrents.Any(torrent => torrent.Hashes.Contains(hash))
-                                );
-                                outcomes.Add(
-                                    new
-                                    {
-                                        journey = "destination correction retry",
-                                        accepted = true,
-                                    }
-                                );
-                            }
-                        }
-                        finally
-                        {
-                            dialog.Hide();
-                            await closed;
-                        }
-                        completed.Add(prefix);
-                        return;
-                    }
-                    if (!filesOnly)
-                    {
-                        await CapturePage(prefix + "torrents");
-                        Model.IsFilterOpen = true;
-                        await CapturePage(prefix + "filters");
-                        Model.IsFilterOpen = false;
-                    }
-                    Torrents.Selection = new Syno.TableView.Selection([target], target);
-                    await SelectTorrent();
-                    Run(Model.Properties);
-                    foreach (
-                        var section in filesOnly
-                            ? new[] { InspectorSection.Files }
-                            : Enum.GetValues<InspectorSection>()
-                    )
-                    {
-                        Model.Inspector.Select(section);
-                        await CaptureLayout();
-                        await CaptureReady(
-                            Model.Inspector,
-                            () =>
-                                !Model.Inspector.IsLoading
-                                && (!filesOnly || Model.Inspector.HasFiles)
-                        );
-                        if (filesOnly)
-                        {
-                            priorities ??= Model
-                                .Inspector.Files.Roots.SelectMany(root => root.Nodes())
-                                .Where(file => file.Index >= 0)
-                                .Select(file => (file.Index, file.Priority))
-                                .OrderBy(file => file.Index)
-                                .ToArray();
-                        }
-                        await CapturePage(
-                            prefix + "properties-" + section,
-                            InspectorContent.Content as FrameworkElement
-                        );
-                        if (filesOnly && section == InspectorSection.Files && size.Width == 720)
-                        {
-                            var priority = CaptureElements(InspectorContent)
-                                .OfType<ComboBox>()
-                                .First();
-                            priority.IsDropDownOpen = true;
-                            try
-                            {
-                                await CapturePage(prefix + "priority-choices");
-                            }
-                            finally
-                            {
-                                priority.IsDropDownOpen = false;
-                            }
-                        }
-                    }
-                    if (!filesOnly)
-                        Model.CloseInspector();
-                    foreach (
-                        var category in filesOnly
-                            ? new[] { SettingsCategory.Appearance, SettingsCategory.Network }
-                            : Enum.GetValues<SettingsCategory>()
-                    )
-                    {
-                        await ShowSettings(new(category));
-                        await CapturePage(prefix + "settings-" + category, _settingsPage);
-                        if (
-                            !filesOnly
-                            && category == SettingsCategory.Schedule
-                            && Model.Settings.Schedule.Periods.FirstOrDefault() is { } period
-                        )
-                        {
-                            await Model.Settings.Schedule.Open(period);
-                            await CaptureLayout();
-                            await CaptureUi(prefix + "period-editor");
-                            await Model.Settings.Schedule.Close();
-                        }
-                    }
-                    if (filesOnly)
-                    {
-                        completed.Add(prefix);
-                        return;
-                    }
-                    await ShowAbout();
-                    await CapturePage(prefix + "about");
-                    await ShowCredits();
-                    await CapturePage(prefix + "credits");
-                    await ShowTorrents();
-                    await CaptureDialog(
-                        prefix + "remove",
-                        () => ShowRemoval([target], DeletionMode.Recycle),
-                        () => _interaction?.Dialog
-                    );
-                    await CaptureDialog(
-                        prefix + "move",
-                        () => ShowMove([target]),
-                        () => _interaction?.Dialog
-                    );
-                    await CaptureDialog(
-                        prefix + "delete",
-                        () => ShowRemoval([target], DeletionMode.Permanent),
-                        () => _interaction?.Dialog
-                    );
-                    Model.AddDraft.EditingMagnet = true;
-                    await CaptureDialog(prefix + "add", ShowAdd, () => _interaction?.Dialog);
-                    completed.Add(prefix);
-                },
-                languages
-            );
-            if (addOnly)
-                return;
-            if (filesOnly)
-            {
-                await Model.Settings.Theme.Select("light");
-                await CaptureReady(Model, () => Model.CanClose && Model.Theme == "light");
-                Model.SelectLanguage("en");
-                await CaptureReady(Model, () => Model.CanClose && Model.Text.Language == "en");
-                var scale = Root.XamlRoot.RasterizationScale;
-                var minimum =
-                    (
-                        (Microsoft.UI.Windowing.OverlappedPresenter)AppWindow.Presenter
-                    ).PreferredMinimumWidth
-                    ?? 0;
-                AppWindow.Resize(
-                    new SizeInt32(Math.Max((int)(720 * scale), minimum), (int)(560 * scale))
-                );
-                await ShowTorrents();
-                await CapturePage(
-                    "details-en-light-720x560-reverse-properties-Files",
-                    InspectorContent.Content as FrameworkElement
-                );
-                foreach (
-                    var category in new[] { SettingsCategory.Appearance, SettingsCategory.Network }
-                )
-                {
-                    await ShowSettings(new(category));
-                    await CapturePage(
-                        "details-en-light-720x560-reverse-settings-" + category,
-                        _settingsPage
-                    );
-                }
-                var originalTheme = settingValues
-                    .Single(setting => setting.Name == Model.Settings.Theme.Name)
-                    .Input;
-                var originalLanguage = settingValues
-                    .Single(setting => setting.Name == Model.Settings.Language.Name)
-                    .Input;
-                await Model.Settings.Theme.Select(originalTheme);
-                await CaptureReady(Model, () => Model.CanClose && Model.Theme == originalTheme);
-                Model.SelectLanguage(originalLanguage);
-                await CaptureReady(
-                    Model,
-                    () => Model.CanClose && Model.Text.Language == originalLanguage
-                );
-                var prioritiesRetained =
-                    priorities is not null
-                    && priorities.SequenceEqual(
-                        Model
-                            .Inspector.Files.Roots.SelectMany(root => root.Nodes())
-                            .Where(file => file.Index >= 0)
-                            .Select(file => (file.Index, file.Priority))
-                            .OrderBy(file => file.Index)
-                    );
-                var settingsRetained = settingValues.SequenceEqual(
-                    Model.Settings.All.Select(setting =>
-                        (setting.Name, setting.Input, setting.IsOn)
-                    )
-                );
-                var fileChanges = Model.Inspector.HasFileChanges;
-                var settingDraft = Model.Settings.Schedule.HasDraft;
-                var pending = Model.Settings.IsPending;
-                outcomes.Add(
-                    new
-                    {
-                        journey = "live language selected choices",
-                        languages = new[] { "en", "es", "en" },
-                        prioritiesRetained,
-                        settingsRetained,
-                        fileChanges,
-                        settingDraft,
-                        pending,
-                    }
-                );
-                if (
-                    !prioritiesRetained
-                    || !settingsRetained
-                    || fileChanges
-                    || settingDraft
-                    || pending
-                )
-                    throw new InvalidOperationException(
-                        "Changing the capture language altered file priorities or settings."
-                    );
-                return;
-            }
-            if (completed.Count > 0)
-            {
-                Model.SelectLanguage("es");
-                await CaptureReady(Model, () => Model.CanClose && Model.Text.Language == "es");
-                await ShowSettings(new(SettingsCategory.Limits));
-                await CapturePage("spanish-limits", _settingsPage);
-                Model.SelectLanguage("en");
-                await CaptureReady(Model, () => Model.CanClose && Model.Text.Language == "en");
-            }
-            AppWindow.Resize(new SizeInt32(1040, 680));
-            await ShowTorrents();
-            await CaptureSmoke(target, outcomes);
+            await journey(this, outcomes, completed);
         }
         catch (Exception error)
         {
@@ -3364,9 +2481,6 @@ public sealed partial class MainWindow
                     )
                 );
             }
-            if (ReviewMode == CaptureMode.SettingsPrototype)
-                foreach (var setting in Model.Settings.All)
-                    setting.Cancel();
             await Model.CancelDraft();
             await CloseWindow(CloseRequest.Close);
         }

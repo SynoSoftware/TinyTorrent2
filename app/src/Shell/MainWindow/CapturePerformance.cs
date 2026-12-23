@@ -20,7 +20,7 @@ namespace Syno.TinyTorrent.Shell;
 
 public sealed partial class MainWindow
 {
-    private bool IsPerformanceReview => ReviewMode is CaptureMode.Performance or CaptureMode.PerformanceMap or CaptureMode.PerformanceSelection;
+    private bool IsPerformanceReview => ReviewMode is "performance" or "performance-map" or "performance-selection";
     private bool IsPerformanceReplay => IsPerformanceReview
         && Environment.GetEnvironmentVariable("TINYTORRENT_PERFORMANCE_REPLAY") == "1";
     // The selection replay's load without its journey, on the main display for the owner's hand.
@@ -31,10 +31,13 @@ public sealed partial class MainWindow
     // product's close while the review writes its report.
     private TaskCompletionSource? _holdClose;
 
-    private async Task CapturePerformance(List<object> outcomes)
+    // Measures the full-screen map and then the docked inspector's selection
+    // journey, or only one of them.
+    private async Task CapturePerformance(List<object> outcomes, bool mapOnly = false, bool selectionOnly = false)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         static T Read<T>(object owner, string name) => (T)owner.GetType().GetField(name, flags)!.GetValue(owner)!;
+        static T Property<T>(object owner, string name) => (T)owner.GetType().GetProperty(name, flags)!.GetValue(owner)!;
         static void Set(object owner, string name, object value) => owner.GetType().GetProperty(name)!.SetValue(owner, value);
         static object? Call(object owner, string name, params object[] arguments) =>
             owner.GetType().GetMethod(name, flags)!.Invoke(owner, arguments);
@@ -45,7 +48,7 @@ public sealed partial class MainWindow
         var replay = IsPerformanceReplay;
         var hold = IsPerformanceHold;
         var scopeReview = Environment.GetEnvironmentVariable("TINYTORRENT_PERFORMANCE_SCOPES") == "1";
-        if (scopeReview && (!replay || ReviewMode != CaptureMode.PerformanceSelection))
+        if (scopeReview && (!replay || !selectionOnly))
             throw new InvalidOperationException("Peer-scope attribution requires the offscreen selection replay.");
         using var input = replay ? null : new PerformanceInput(window);
         input?.BringToFront();
@@ -206,8 +209,16 @@ public sealed partial class MainWindow
             var pendingPress = presses.LastOrDefault(press => press.TorrentId == target.TorrentId && press.Selected == 0);
             if (pendingPress is not null) pendingPress.Selected = selection.Qpc;
         }
-        PerformanceGesture Gesture(string torrentId) => new(Read<object>(Torrents, "_gesture").ToString()!,
-            Read<bool>(Torrents, "_gestureDeferred"), (Read<object?>(Torrents, "_gestureItem") as Torrent)?.TorrentId == torrentId);
+        Torrent? PressedTorrent() => Read<object?>(Torrents, "_press") is { } press ? Property<object?>(press, "Item") as Torrent : null;
+        PerformanceGesture Gesture(string torrentId)
+        {
+            var press = Read<object?>(Torrents, "_press");
+            var gesture = press is null ? "None"
+                : Read<object?>(Torrents, "_marquee") is not null ? "Marquee"
+                : Read<object?>(Torrents, "_drag") is not null ? "RowDrag"
+                : "Pressed";
+            return new(gesture, press is not null && Property<bool>(press, "IsDeferred"), PressedTorrent()?.TorrentId == torrentId);
+        }
         void Releasing(object sender, PointerRoutedEventArgs args)
         {
             if (selecting && presses.Count > 0 && presses[^1] is { Release: null } press)
@@ -225,7 +236,7 @@ public sealed partial class MainWindow
                 for (var element = args.OriginalSource as DependencyObject; element is not null && container is null; element = VisualTreeHelper.GetParent(element))
                     container = element as ListViewItem;
                 // A press on no row records the row the table chose, if any, so every press has a record.
-                var torrent = (container is null ? null : CaptureRow<Torrent>(container)) ?? Read<object?>(Torrents, "_gestureItem") as Torrent;
+                var torrent = (container is null ? null : CaptureRow<Torrent>(container)) ?? PressedTorrent();
                 var torrentId = torrent?.TorrentId ?? string.Empty;
                 var selected = torrent is not null && selection.TorrentId == torrentId && selection.Qpc > lastPress ? selection.Qpc : 0;
                 var alreadySelected = torrent is not null && selected == 0 && ReferenceEquals(Torrents.Selection.Current, torrent);
@@ -600,7 +611,7 @@ public sealed partial class MainWindow
             {
                 await Measure("window-baseline", PerformanceInput.Idle(window, 500));
             }
-            if (ReviewMode != CaptureMode.PerformanceSelection)
+            if (!selectionOnly)
             {
                 await OpenMap("map-first-open");
                 await Screenshot("ready-full-screen-map");
@@ -637,7 +648,7 @@ public sealed partial class MainWindow
                 await Measure("map-1x-animation", PerformanceInput.Idle(window, 3000));
                 outcomes.Add(new { journey = "1x moving dots", frames = map!.MotionFrames - before, state = map!.MotionState });
                 await Screenshot("full-screen-map");
-                if (ReviewMode == CaptureMode.PerformanceMap) return;
+                if (mapOnly) return;
                 await GoBack();
             }
             var inspectorOpened = Stopwatch.GetTimestamp();
@@ -784,12 +795,12 @@ public sealed partial class MainWindow
             if (replay)
             {
                 Call(Torrents, "CancelGesture");
-                Call(Torrents, "SyncSelectionPolicy");
-                Field(Torrents, "_gestureOrigin", new Point(start.X, start.Y));
-                Field(Torrents, "_gestureCtrl", false);
-                Field(Torrents, "_gestureShift", false);
-                Field(Torrents, "_gestureSelection", Call(Read<object>(Torrents, "_selection"), "Capture"));
-                Call(Torrents, "BeginMarquee", surface);
+                // A press on empty row surface, without Ctrl or Shift.
+                var type = typeof(Syno.TableView.Table).Assembly.GetType("Syno.TableView.Press", throwOnError: true)!;
+                var press = Activator.CreateInstance(type, Read<object>(Torrents, "_selection"), null, false, false)!;
+                type.GetProperty("Origin", flags)!.SetValue(press, new Point(start.X, start.Y));
+                Field(Torrents, "_press", press);
+                Call(Torrents, "BeginMarquee", surface, press);
             }
             try
             {

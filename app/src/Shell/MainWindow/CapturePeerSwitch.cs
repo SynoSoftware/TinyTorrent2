@@ -7,13 +7,26 @@ namespace Syno.TinyTorrent.Shell;
 
 public sealed partial class MainWindow
 {
+    private Task CapturePeerSwitch(Torrent target, List<object> outcomes, List<string> completed) =>
+        CapturePeers(
+            target,
+            outcomes,
+            completed,
+            async (inspector, pane, peers, restore) =>
+            {
+                // The switch measures the table's default columns.
+                restore();
+                await MeasurePeerSwitch(inspector, pane, peers, outcomes);
+            }
+        );
+
     // Replays the peer table's part of a torrent click through the real
     // inspector: the peers of one torrent replace another's, as the peer cache
     // shows them, and the table, its layout and the map follow. It records the
     // UI thread's CPU cycles, because wall time on the owner's laptop depends on
     // whatever else runs, and the busiest frame, which holds back input and
     // painting.
-    private async Task CapturePeerSwitch(
+    private async Task MeasurePeerSwitch(
         Inspector inspector,
         InspectorPane pane,
         IReadOnlyList<Peer> located,

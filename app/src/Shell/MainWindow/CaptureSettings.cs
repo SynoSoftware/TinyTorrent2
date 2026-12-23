@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -13,7 +14,249 @@ namespace Syno.TinyTorrent.Shell;
 
 public sealed partial class MainWindow
 {
-    private async Task CaptureSettings(List<object> outcomes, List<string> completed)
+    private async Task CaptureSettingsLayout(List<object> outcomes, List<string> completed)
+    {
+        await CaptureMatrix(
+            async (suffix, size) =>
+            {
+                var language = Model.Text.Language;
+                var theme = Model.Theme;
+                await ShowSettings(new(SettingsCategory.General));
+                var page =
+                    _settingsPage
+                    ?? throw new InvalidOperationException(
+                        "The settings page did not open."
+                    );
+                var registration = Model.Settings.Registration;
+                await CaptureReady(
+                    Model.Settings,
+                    () => registration.IsKnown && !Model.Settings.IsPending
+                );
+                var name = "settings-" + suffix;
+                await CapturePage(name, page);
+                if (language == "en" && theme == "light" && size.Width == 720)
+                {
+                    var startup = CaptureElements(page)
+                        .OfType<ToggleSwitch>()
+                        .First(control => control.Name == "Startup");
+                    var handlers = CaptureElements(page)
+                        .OfType<ToggleSwitch>()
+                        .First(control => control.Name == "Handlers");
+                    var matches =
+                        startup.IsOn == registration.Startup
+                        && handlers.IsOn == registration.Handlers
+                        && startup.IsEnabled == registration.CanChange
+                        && handlers.IsEnabled == registration.CanChange;
+                    outcomes.Add(
+                        new
+                        {
+                            journey = "observed native registration",
+                            startup = startup.IsOn,
+                            handlers = handlers.IsOn,
+                            observedStartup = registration.Startup,
+                            observedHandlers = registration.Handlers,
+                            startupEnabled = startup.IsEnabled,
+                            handlersEnabled = handlers.IsEnabled,
+                            canRegister = registration.CanChange,
+                            matches,
+                        }
+                    );
+                    if (!matches)
+                        throw new InvalidOperationException(
+                            "Native registration switches do not match their settled observed state."
+                        );
+                }
+                foreach (var section in new[] { "IntegrationSection", "LifecycleSection" })
+                {
+                    var element =
+                        CaptureElements(page)
+                            .FirstOrDefault(element => element.Name == section)
+                        ?? throw new InvalidOperationException(
+                            "The registration section did not load."
+                        );
+                    element.StartBringIntoView(
+                        new BringIntoViewOptions
+                        {
+                            AnimationDesired = false,
+                            VerticalAlignmentRatio = 0,
+                        }
+                    );
+                    await CaptureLayout();
+                    await CaptureUi(
+                        name
+                            + "-"
+                            + section.Replace("Section", string.Empty).ToLowerInvariant()
+                    );
+                }
+                if (page.FindName("NotificationsSection") is SettingsSection notifications)
+                {
+                    notifications.IsExpanded = true;
+                    notifications.StartBringIntoView(
+                        new BringIntoViewOptions
+                        {
+                            AnimationDesired = false,
+                            VerticalAlignmentRatio = 0,
+                        }
+                    );
+                    await CaptureLayout();
+                    await CaptureUi(name + "-notifications");
+                }
+                if (language == "en" && theme == "light" && size.Width == 1040)
+                {
+                    var setting = Model.Settings.AddedNotifications;
+                    var toggle = Field<ToggleSwitch>(page, setting);
+                    var original = setting.ConfirmedOn == true;
+                    toggle.IsOn = !original;
+                    await CaptureReady(
+                        setting,
+                        () =>
+                            !setting.IsPending
+                            && !setting.HasDraft
+                            && setting.ConfirmedOn == !original
+                    );
+                    toggle.IsOn = original;
+                    await CaptureReady(
+                        setting,
+                        () =>
+                            !setting.IsPending
+                            && !setting.HasDraft
+                            && setting.ConfirmedOn == original
+                    );
+                    outcomes.Add(
+                        new
+                        {
+                            journey = "notification setting",
+                            nativeToggleCommitted = true,
+                            originalRestored = true,
+                        }
+                    );
+                }
+                await ShowTorrents();
+                // One more toast than the stack holds, so the capture shows the
+                // oldest one giving way.
+                var finished = Model.Torrents.Take(5).ToArray();
+                Toast.Completion[] Completions() =>
+                    Model.Notifications.Toasts.OfType<Toast.Completion>().ToArray();
+                foreach (var torrent in finished)
+                    Model.Notifications.Receive(
+                        JsonSerializer.SerializeToElement(
+                            new
+                            {
+                                type = "toast",
+                                kind = "completed",
+                                @switch = "finished",
+                                torrent_id = torrent.TorrentId,
+                                name = torrent.Name,
+                                detail = string.Empty,
+                                count = 1,
+                            }
+                        )
+                    );
+                await CaptureLayout();
+                if (
+                    ToastStack.Visibility != Visibility.Visible
+                    || Completions().Length != Math.Min(finished.Length, 4)
+                    || Completions()[^1].Subject != finished[^1].Name
+                )
+                    throw new InvalidOperationException(
+                        "The completion toasts do not show the newest finished downloads."
+                    );
+                await CapturePage(name + "-completion");
+                if (language == "en" && theme == "light" && size.Width == 1040)
+                {
+                    Search.Focus(FocusState.Programmatic);
+                    await CaptureLayout();
+                    if (
+                        !HasEditorFocus()
+                        || ToastStack.Visibility != Visibility.Collapsed
+                        || Completions().Length != 0
+                    )
+                        throw new InvalidOperationException(
+                            "Editing search did not retire the shown completion toasts."
+                        );
+                    var waiting = finished[^1];
+                    Model.Notifications.Receive(
+                        JsonSerializer.SerializeToElement(
+                            new
+                            {
+                                type = "toast",
+                                kind = "completed",
+                                @switch = "finished",
+                                torrent_id = waiting.TorrentId,
+                                name = waiting.Name,
+                                detail = string.Empty,
+                                count = 1,
+                            }
+                        )
+                    );
+                    await CaptureLayout();
+                    if (
+                        ToastStack.Visibility != Visibility.Collapsed
+                        || Completions().Length != 1
+                    )
+                        throw new InvalidOperationException(
+                            "A completion received while editing did not wait."
+                        );
+                    Torrents.FocusRows(FocusState.Programmatic);
+                    await CaptureLayout();
+                    if (
+                        ToastStack.Visibility != Visibility.Visible
+                        || Completions().Length != 1
+                    )
+                        throw new InvalidOperationException(
+                            "The waiting completion did not show after editing."
+                        );
+                    await CaptureReady(Model, () => Completions().Length == 0);
+                    outcomes.Add(
+                        new
+                        {
+                            journey = "completion lifetime",
+                            retiredWhileEditing = true,
+                            waitedWhileEditing = true,
+                            shownAfterEditing = true,
+                            dismissedAfterTimeout = true,
+                        }
+                    );
+                }
+                foreach (var toast in Completions())
+                    Model.Notifications.Dismiss(toast);
+                completed.Add(name);
+            }
+        );
+        outcomes.Add(
+            new
+            {
+                journey = "completion presentation",
+                scope = "Simulated engine toast through the production UI handler; no download or Explorer launch",
+            }
+        );
+    }
+
+    private async Task CaptureSubtitleTasks(List<object> outcomes, List<string> completed)
+    {
+        await StartFeatures();
+        await ShowSettings(new(SettingsCategory.Plugins, "subtitle_supplier"));
+        var page = _settingsPage ?? throw new InvalidOperationException("Settings did not open.");
+        var prefix = $"settings-{Model.Text.Language}-{Model.Theme}";
+        await CaptureSubtitleTasks(prefix, page, outcomes);
+        completed.Add(prefix);
+    }
+
+    private async Task CaptureSettingsPrototype(List<object> outcomes, List<string> completed)
+    {
+        try
+        {
+            await CaptureSettings(outcomes, completed);
+        }
+        finally
+        {
+            foreach (var setting in Model.Settings.All)
+                setting.Cancel();
+        }
+    }
+
+    // A capture review starts without the Library and Subtitles.
+    private async Task<Subtitles.Acquisition> StartFeatures()
     {
         Model.Features.CanStart = true;
         Model.RequestSnapshot();
@@ -33,15 +276,12 @@ public sealed partial class MainWindow
                 error
             );
         }
-        if (ReviewMode == CaptureMode.SubtitleTasks)
-        {
-            await ShowSettings(new(SettingsCategory.Plugins, "subtitle_supplier"));
-            var page = _settingsPage ?? throw new InvalidOperationException("Settings did not open.");
-            var prefix = $"settings-{Model.Text.Language}-{Model.Theme}";
-            await CaptureSubtitleTasks(prefix, page, outcomes);
-            completed.Add(prefix);
-            return;
-        }
+        return acquisition;
+    }
+
+    private async Task CaptureSettings(List<object> outcomes, List<string> completed)
+    {
+        var acquisition = await StartFeatures();
         var resizeScale = Root.XamlRoot.RasterizationScale;
         AppWindow.Resize(new SizeInt32((int)(1920 * resizeScale), (int)(680 * resizeScale)));
         await CaptureFill(outcomes);

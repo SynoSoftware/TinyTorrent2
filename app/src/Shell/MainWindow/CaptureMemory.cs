@@ -52,7 +52,17 @@ public sealed partial class MainWindow
             await Task.Delay(2200);
             await SampleMemory($"browse-{pass}-about", outcomes);
         }
-        await CapturePeers(Model.Torrents.First(), outcomes, []);
+        await CapturePeers(
+            Model.Torrents.First(),
+            outcomes,
+            [],
+            async (inspector, pane, _, restore) =>
+            {
+                OrderPeerColumns((Syno.TableView.Table)pane.FindName("Peers"));
+                restore();
+                await CaptureTableMemory(inspector, pane, outcomes);
+            }
+        );
         await ShowAbout();
         await Task.Delay(2200);
         await SampleMemory("after-peers", outcomes);

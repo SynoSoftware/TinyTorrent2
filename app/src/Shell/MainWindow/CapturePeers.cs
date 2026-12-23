@@ -45,6 +45,12 @@ public sealed partial class MainWindow
         return motion?.Renderer;
     }
 
+    private static MapArcs CaptureArcs(MapRenderer renderer) =>
+        (MapArcs)typeof(MapRenderer).GetField("_arcs", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(renderer)!;
+
+    private static MapLand CaptureLand(MapRenderer renderer) =>
+        (MapLand)typeof(MapRenderer).GetField("_land", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(renderer)!;
+
     /// <summary>Waits for something the map makes off the UI thread, such as its renderer or the places it shows.</summary>
     private static async Task<T> CaptureMapValue<T>(Func<T?> read, string missing)
         where T : class
@@ -69,7 +75,10 @@ public sealed partial class MainWindow
                 .All(name => !(bool)typeof(PeerMap).GetField(name, flags)!.GetValue(map)!);
     }
 
-    private async Task CaptureMapPerformance(List<object> outcomes)
+    // Draws detail transitions and world routes, and then crowded maps under
+    // load. With geographyOnly the journey ends before the load; with arcsOnly
+    // it checks only long arcs.
+    private async Task CaptureMapPerformance(List<object> outcomes, bool geographyOnly = false, bool arcsOnly = false)
     {
         const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
         static T Read<T>(object owner, string name) => (T)owner.GetType().GetField(name, Flags)!.GetValue(owner)!;
@@ -136,7 +145,7 @@ public sealed partial class MainWindow
             await Until(() => CaptureRenderer(map) is not null && map.MotionFrames > 0);
             var renderer = CaptureRenderer(map)!;
             var viewport = Read<MapViewport>(map, "_viewport");
-            var world = Read<Dictionary<string, Geography.Country>>(renderer, "_world");
+            var world = Read<Dictionary<string, Geography.Country>>(CaptureLand(renderer), "_world");
             async Task Draw()
             {
                 typeof(PeerMap).GetMethod("Invalidate", Flags)!.Invoke(map, null);
@@ -153,9 +162,9 @@ public sealed partial class MainWindow
             map.WorkMeasured = Record;
             async Task Settle()
             {
-                await Until(() => CaptureMapIdle(map) && !Read<bool>(renderer, "_interpolating"));
+                await Until(() => CaptureMapIdle(map) && !renderer.IsFading);
             }
-            if (ReviewMode == CaptureMode.MapArcs)
+            if (arcsOnly)
             {
                 map.SetAnimation(MapAnimation.Off, MapDotTotal.Normal);
                 viewport.Fit();
@@ -169,12 +178,12 @@ public sealed partial class MainWindow
                 foreach (var longitude in new[] { 179.5, 179.99 })
                 {
                     var destination = new GeoPoint(longitude, 10);
-                    var circle = new MapRenderer.GreatCircle(source, destination);
+                    var circle = new MapArcs.GreatCircle(source, destination);
                     var crest = circle.At(.5);
                     viewport.Fit();
                     model.Update(CapturePopulation(model, [MakePeer(0, 1048576, 0, destination)]), origin, Model.Text, cities: true);
                     await Settle();
-                    var route = Read<System.Collections.IEnumerable>(renderer, "_routes").Cast<object>().Single();
+                    var route = Read<System.Collections.IEnumerable>(CaptureArcs(renderer), "_routes").Cast<object>().Single();
                     T Property<T>(string name) => (T)route.GetType().GetProperty(name, Flags)!.GetValue(route)!;
                     var overview = Property<float>("Degrees");
                     var maximum = viewport.Scale * MapViewport.MaxZoom;
@@ -277,7 +286,7 @@ public sealed partial class MainWindow
             await Until(() => map.MotionFrames > visibleFrames + 3);
             await Snapshot("map-world-routes");
             map.SetAnimation(MapAnimation.Normal, MapDotTotal.Normal);
-            if (ReviewMode == CaptureMode.MapGeography)
+            if (geographyOnly)
                 return;
             // 300 places at least 32 DIPs apart on the fitted map, so none show as one.
             GeoPoint Apart(int index) => new(-174 + index % 30 * 12, -63 + index / 30 * 14);
@@ -285,7 +294,7 @@ public sealed partial class MainWindow
             model.Update(CapturePopulation(model, crowded), origin, Model.Text, cities: true);
             map.SetArcLimit(25);
             await Settle();
-            MapModel.Destination[] Shown() => Read<System.Collections.IEnumerable>(renderer, "_routes")
+            MapModel.Destination[] Shown() => Read<System.Collections.IEnumerable>(CaptureArcs(renderer), "_routes")
                 .Cast<object>().Where(route => route.GetType().GetProperty("Arc", Flags)!.GetValue(route) is not null)
                 .Select(route => (MapModel.Destination)route.GetType().GetProperty("Destination", Flags)!.GetValue(route)!)
                 .ToArray();
@@ -366,7 +375,7 @@ public sealed partial class MainWindow
             || !view.Shows(new Windows.Foundation.Rect(350, -1, 10, 2), 13)
             || view.Shows(new Windows.Foundation.Rect(100, 100, 10, 10), 13))
             throw new InvalidOperationException("Route bounds lost a crossing, wrapped turn or offscreen rejection.");
-        var polar = new MapRenderer.GreatCircle(new GeoPoint(0, 10), new GeoPoint(179.5, 10));
+        var polar = new MapArcs.GreatCircle(new GeoPoint(0, 10), new GeoPoint(179.5, 10));
         if (polar.Bounds(new Windows.Foundation.Rect(0, -88.46362, 180, 78.46362)).Top > -88.58)
             throw new InvalidOperationException("Analytical polar motion escaped the sampled route bounds.");
         var hidden = new MapDots<object>(1024);
@@ -444,12 +453,13 @@ public sealed partial class MainWindow
                         "The map did not load and draw moving dots.");
                     var renderer = CaptureRenderer(map)!;
                     var motion = Read<MapMotion>(map, "_motion");
-                    await Until(() => CaptureMapIdle(map) && Read<object?>(motion, "_pending") is null
-                        && !Read<bool>(renderer, "_interpolating"), "The initial map did not settle.");
+                    var painter = Read<MapPainter>(motion, "_painter");
+                    await Until(() => CaptureMapIdle(map) && !painter.HasPicture
+                        && !renderer.IsFading, "The initial map did not settle.");
                     var pictures = map.MotionPictures;
                     model.Update(CapturePopulation(model, [MakePeer(65536, torrent: "map-replacement")]), origin, Model.Text, cities: false);
                     await Until(() => CaptureMapIdle(map), "An equivalent torrent switch did not prepare.");
-                    if (map.MotionPictures != pictures || Read<object?>(motion, "_pending") is not null)
+                    if (map.MotionPictures != pictures || painter.HasPicture)
                         throw new InvalidOperationException("Equivalent peer facts redrew the same map.");
                     model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
                     await Until(() => CaptureMapIdle(map), "The original observations did not prepare.");
@@ -497,7 +507,7 @@ public sealed partial class MainWindow
                         viewport.SetView(8, new Vector2(10, -50), 1);
                         peer.Update(MakePeer(2097152));
                         model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
-                        await Until(() => CaptureMapIdle(map) && !Read<bool>(renderer, "_interpolating"),
+                        await Until(() => CaptureMapIdle(map) && !renderer.IsFading,
                             "The map's first offscreen activity fade did not settle.");
                         // The chosen places' description is made from the current placements.
                         if (map.Described is not { } described || described.Key != chosen.Key
@@ -509,7 +519,7 @@ public sealed partial class MainWindow
                         peer.Update(MakePeer(2097153));
                         model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
                         await Until(() => CaptureMapIdle(map), "The unchanged map preparation did not finish.");
-                        if (Read<bool>(renderer, "_interpolating"))
+                        if (renderer.IsFading)
                             throw new InvalidOperationException("An offscreen country's old strength restarted an activity fade.");
                         outcomes.Add(new { journey = "map live selection and offscreen fade", selectedDown = 2097152, repeatedFade = false });
 
@@ -533,22 +543,22 @@ public sealed partial class MainWindow
 
                         var retained = Read<MapModel.Presentation>(renderer, "_model").Destinations[0];
                         var retainedRate = retained.Members[0].Group.Down;
-                        var retainedRoute = Read<System.Collections.IEnumerable>(renderer, "_routes").Cast<object>().Single();
-                        var arrangement = Read<int>(renderer, "_arrangement");
+                        var retainedRoute = Read<System.Collections.IEnumerable>(CaptureArcs(renderer), "_routes").Cast<object>().Single();
+                        var arrangement = Read<int>(CaptureArcs(renderer), "_arrangement");
                         peer.Update(MakePeer(0, "leecher", 65536));
                         model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
                         await Until(() => CaptureMapIdle(map), "The role and direction update did not prepare.");
                         var updated = Read<MapModel.Presentation>(renderer, "_model").Destinations[0];
                         if (updated.Key != retained.Key || retained.Members[0].Group.Down != retainedRate
-                            || !ReferenceEquals(retainedRoute, Read<System.Collections.IEnumerable>(renderer, "_routes").Cast<object>().Single())
+                            || !ReferenceEquals(retainedRoute, Read<System.Collections.IEnumerable>(CaptureArcs(renderer), "_routes").Cast<object>().Single())
                             || updated.Totals.Seeds != 0 || updated.Totals.Leechers != 1 || updated.Totals.Down != 0 || updated.Totals.Up != 65536
-                            || Read<int>(renderer, "_arrangement") == arrangement)
+                            || Read<int>(CaptureArcs(renderer), "_arrangement") == arrangement)
                             throw new InvalidOperationException("Retained membership lost a role, rate or direction change.");
                         peer.Update(MakePeer(65536));
                         model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
-                        await Until(() => CaptureMapIdle(map) && !Read<bool>(renderer, "_interpolating"),
+                        await Until(() => CaptureMapIdle(map) && !renderer.IsFading,
                             "The fade fixture did not settle.");
-                        var strengths = Read<Dictionary<MapModel.DestinationKey, float>>(renderer, "_displayed");
+                        var strengths = Read<Dictionary<MapModel.DestinationKey, float>>(CaptureArcs(renderer), "_displayed");
                         var before = strengths[retained.Key];
                         for (var sample = 1; sample <= 4; sample++)
                         {
@@ -587,10 +597,10 @@ public sealed partial class MainWindow
                             foreach (var name in new[] { "Bitmap", "Arcs", "Mark", "Dot" })
                                 resources.Add((CanvasRenderTarget)picture.GetType().GetProperty(name, Flags)!.GetValue(picture)!);
                         }
-                        foreach (var name in new[] { "_shown", "_pending" })
-                            if (Read<object?>(motion, name) is { } picture)
+                        foreach (var (holder, name) in new (object, string)[] { (motion, "_shown"), (painter, "_pending") })
+                            if (Read<object?>(holder, name) is { } picture)
                                 Track(picture.GetType().GetProperty("Picture", Flags)!.GetValue(picture)!);
-                        foreach (var picture in Read<System.Collections.IEnumerable>(motion, "_free"))
+                        foreach (var picture in Read<System.Collections.IEnumerable>(painter, "_free"))
                             Track(picture);
                     });
                     var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1081,7 +1091,17 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task CapturePeers(Torrent target, List<object> outcomes, List<string> completed)
+    /// <summary>Puts 100 located peers in the inspector's Peers tab and captures the table and map with them.</summary>
+    /// <param name="measure">
+    /// Replaces the captures, for a measurement that needs the same peers. It receives the action
+    /// that puts the peers in the inspector, which has not run yet.
+    /// </param>
+    private async Task CapturePeers(
+        Torrent target,
+        List<object> outcomes,
+        List<string> completed,
+        Func<Inspector, InspectorPane, Peer[], Action, Task>? measure = null
+    )
     {
         await ShowTorrents();
         Model.Filter = TorrentFilter.All;
@@ -1252,24 +1272,14 @@ public sealed partial class MainWindow
         }
         try
         {
-            // The switch measures the table's default columns.
-            if (ReviewMode == CaptureMode.PeerSwitch)
+            if (measure is not null)
             {
-                RestorePeers();
-                await CapturePeerSwitch(inspector, pane, peers, outcomes);
+                await measure(inspector, pane, peers, RestorePeers);
                 return;
             }
             var connections = (Syno.TableView.Table)pane.FindName("Peers");
-            connections.Layout = connections.Layout with
-            {
-                Order = ["connection", "state", "down", "up", "downloaded", "uploaded", "city", "endpoint"],
-            };
+            OrderPeerColumns(connections);
             RestorePeers();
-            if (ReviewMode == CaptureMode.Memory)
-            {
-                await CaptureTableMemory(inspector, pane, outcomes);
-                return;
-            }
             foreach (var theme in new[] { "dark", "light" })
             {
                 await Model.Settings.Theme.Select(theme);
@@ -1568,22 +1578,22 @@ public sealed partial class MainWindow
             }
             // Zooming in to Europe at 600% traces finer outlines for every
             // country that has one.
-            var renderer = CaptureRenderer(centred)!;
-            var land = (System.Collections.IDictionary)typeof(MapRenderer)
-                .GetField("_land", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(renderer)!;
-            var detail = typeof(MapRenderer).GetField(
+            var drawnLand = CaptureLand(CaptureRenderer(centred)!);
+            var land = (System.Collections.IDictionary)typeof(MapLand)
+                .GetField("_outlines", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(drawnLand)!;
+            var detail = typeof(MapLand).GetField(
                 "_detail",
                 BindingFlags.Instance | BindingFlags.NonPublic
             )!;
             inspector.Map.Update(CapturePopulation(inspector.Map, peers), homes[0].Origin, Model.Text);
             View(1f, Vector2.Zero);
             await CaptureUi("peers-detail-fitted");
-            var fitted = (float)detail.GetValue(renderer)!;
+            var fitted = (float)detail.GetValue(drawnLand)!;
             View(6f, new Vector2(10 - 139.69f, -50));
             await CaptureUi("peers-detail-europe");
             completed.Add("peers-detail-europe");
-            var zoomed = (float)detail.GetValue(renderer)!;
+            var zoomed = (float)detail.GetValue(drawnLand)!;
             var outlined = countries.Values.Count(country => country.Rings.Length > 0);
             if (zoomed >= fitted || land.Count != outlined)
                 throw new InvalidOperationException(
@@ -1606,12 +1616,12 @@ public sealed partial class MainWindow
                 for (var zoom = 1.25f; zoom <= maxZoom; zoom *= 1.25f)
                 {
                     List<double> frames = [];
-                    var previous = (float)detail.GetValue(renderer)!;
+                    var previous = (float)detail.GetValue(drawnLand)!;
                     centred.FrameMeasured = frames.Add;
                     View(zoom, focus);
                     await Task.Delay(500);
                     centred.FrameMeasured = null;
-                    var current = (float)detail.GetValue(renderer)!;
+                    var current = (float)detail.GetValue(drawnLand)!;
                     zoomFrames += frames.Count;
                     steps.Add(new
                     {
@@ -1828,7 +1838,7 @@ public sealed partial class MainWindow
             }
             var zoomedIn = await Rest(MapViewport.MaxZoom, viewport.Coordinates(merged.Point));
             Keeps(zoomedIn);
-            var split = zoomedIn.Destinations.Count(zoomedIn.Highlight.IsChosen);
+            var split = zoomedIn.Destinations.Count(destination => destination.Holds(mergedPlaces));
             if (split < 2)
                 throw new InvalidOperationException("Zooming in did not separate the merged destination.");
             var zoomedOut = await Rest(1f, Vector2.Zero);
@@ -1874,16 +1884,19 @@ public sealed partial class MainWindow
             completed.Add("peers-selection-several");
             var drawn = CaptureDisplay(chooser)
                 ?? throw new InvalidOperationException("The map showed no destinations to mark.");
-            var highlight = (MapRenderer.Highlight)typeof(PeerMap)
-                .GetMethod("Highlight", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(chooser, [drawn])!;
+            var presented = (MapModel.Presentation)typeof(PeerMap)
+                .GetField("_presentation", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(chooser)!;
+            var marks = presented.Marks((MapModel.Selection)typeof(PeerMap)
+                .GetField("_selection", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(chooser)!);
             // The ranks of the marked regions, whichever destinations show them.
             var ranks = inspector.Map.Destinations
                 .SelectMany(destination => destination.Members)
-                .Where(member => highlight.Places.GetValueOrDefault(member.Group.Place) > member.Rank)
+                .Where(member => marks.GetValueOrDefault(member.Group.Place) > member.Rank)
                 .Select(member => member.Rank)
                 .ToArray();
-            if (ranks.Count(rank => rank == 0) != 2 || ranks.Any(rank => rank > 1))
+            if (ranks.Count(rank => rank == 0) != 2 || ranks.Any(rank => rank > 1)
+                || drawn.Inspection.Destinations.Any(destination =>
+                    drawn.Inspection.Highlight.IsSelected(destination) != destination.Marked(marks)))
                 throw new InvalidOperationException("Selected rows did not mark the most populous destinations.");
             outcomes.Add(new { journey = "table multi-selection marks estimated destinations", rows = several.Length, ranks });
             // Selecting every row marks every route. The frames that follow
@@ -1920,8 +1933,8 @@ public sealed partial class MainWindow
             // publish peer changes or redistribute the destinations.
             var owner = inspector.Map;
             var activeRenderer = CaptureRenderer(chooser)!;
-            var routes = typeof(MapRenderer).GetField("_routes", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            object[] Arcs() => ((System.Collections.IEnumerable)routes.GetValue(activeRenderer)!)
+            var routes = typeof(MapArcs).GetField("_routes", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            object[] Arcs() => ((System.Collections.IEnumerable)routes.GetValue(CaptureArcs(activeRenderer))!)
                 .Cast<object>().Select(route => route.GetType()
                     .GetProperty("Arc", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(route))
                 .OfType<object>().ToArray();
@@ -2009,7 +2022,7 @@ public sealed partial class MainWindow
             await retiring.Released.WaitAsync(TimeSpan.FromSeconds(10));
             await stopped.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await retiringMotion.Released.WaitAsync(TimeSpan.FromSeconds(10));
-            if (CaptureRenderer(chooser) is not null || ((System.Collections.ICollection)routes.GetValue(activeRenderer)!).Count != 0)
+            if (CaptureRenderer(chooser) is not null || ((System.Collections.ICollection)routes.GetValue(CaptureArcs(activeRenderer))!).Count != 0)
                 throw new InvalidOperationException("Hiding the map retained native resources.");
             host.Content = chooser;
             await CaptureLayout();
@@ -2297,6 +2310,12 @@ public sealed partial class MainWindow
             Model.CloseInspector();
         }
     }
+
+    private static void OrderPeerColumns(Syno.TableView.Table table) =>
+        table.Layout = table.Layout with
+        {
+            Order = ["connection", "state", "down", "up", "downloaded", "uploaded", "city", "endpoint"],
+        };
 
     private static JsonElement PeerRows(int count) =>
         JsonSerializer.SerializeToElement(

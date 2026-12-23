@@ -12,7 +12,9 @@ namespace Syno.TinyTorrent.Shell;
 
 public sealed partial class MainWindow
 {
-    private async Task CaptureMapComposition(List<object> outcomes)
+    // With handoffOnly the journey saves the first picture of the fitted map and
+    // ends, instead of recording the live navigation.
+    private async Task CaptureMapComposition(List<object> outcomes, bool handoffOnly = false)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         static T Read<T>(object owner, string name) => (T)owner.GetType().GetField(name, flags)!.GetValue(owner)!;
@@ -31,12 +33,13 @@ public sealed partial class MainWindow
         var motion = new MapMotion(DispatcherQueue, []);
         CanvasDevice? device = null;
         var dpi = 96f;
-        motion.SurfaceChanged += (current, density) => { device = current; dpi = density; };
         surface.Children.Add(motion.Control);
         Root.Children.Add(surface);
         try
         {
-            await Until(() => device is not null);
+            await Until(() => Read<object?>(motion, "_surface") is not null);
+            device = motion.Control.Device;
+            dpi = motion.Control.Dpi;
             var view = new MapView(new Size(256, 128), 0, Vector2.Zero, Vector2.One, Matrix3x2.Identity);
             using var picture = new CanvasCommandList(device!);
             using (var draw = picture.CreateDrawingSession())
@@ -126,10 +129,10 @@ public sealed partial class MainWindow
             var viewport = Read<MapViewport>(map, "_viewport");
             var layer = Read<MapMotion>(map, "_motion");
             await Until(() => layer.DrawnView is not null);
-            await Until(() => !Read<bool>(CaptureRenderer(map)!, "_interpolating"));
+            await Until(() => !CaptureRenderer(map)!.IsFading);
             await layer.CaptureBarrier().WaitAsync(TimeSpan.FromSeconds(5));
             await Until(() => CaptureMapIdle(map)
-                && ReferenceEquals(Read<object>(layer, "_shown"), Read<object>(layer, "_completed")));
+                && ReferenceEquals(Read<object>(layer, "_shown"), Read<object>(Read<MapPainter>(layer, "_painter"), "_completed")));
             var previousTraffic = Read<MapMotion.Scene>(layer, "_scene").Traffic;
             var previousPicture = Read<object>(layer, "_shown");
             var previousBitmap = previousPicture.GetType().GetProperty("Bitmap", flags)!.GetValue(previousPicture);
@@ -307,7 +310,7 @@ public sealed partial class MainWindow
                     worker.Started = null;
                 }
             }
-            if (ReviewMode == CaptureMode.MapHandoff)
+            if (handoffOnly)
             {
                 viewport.Fit();
                 await map.Ready.WaitAsync(TimeSpan.FromSeconds(15));
@@ -339,13 +342,13 @@ public sealed partial class MainWindow
                     layer.Control.Update -= RecordPresentation;
                 }
                 var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
-                using var recording = new MapRecording(Read<CanvasDevice>(map, "_device"), handle);
+                using var recording = new MapRecording(layer.Control.Device, handle);
                 await recording.Save(Path.Combine(_captureDirectory!, "map-handoff.png"));
                 return;
             }
             viewport.Fit();
             await map.Ready.WaitAsync(TimeSpan.FromSeconds(15));
-            var mapDevice = Read<CanvasDevice>(map, "_device");
+            var mapDevice = layer.Control.Device;
             var directory = Path.Combine(_captureDirectory!, "navigation");
             Directory.CreateDirectory(directory);
             var window = WinRT.Interop.WindowNative.GetWindowHandle(this);

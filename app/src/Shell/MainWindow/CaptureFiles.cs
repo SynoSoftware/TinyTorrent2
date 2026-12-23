@@ -6,12 +6,156 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Torrents;
+using Windows.Graphics;
 
 namespace Syno.TinyTorrent.Shell;
 
 public sealed partial class MainWindow
 {
-    private async Task CaptureFiles(List<object> outcomes, List<string> completed)
+    // Shows the Files tab and two settings pages in both languages, and then
+    // checks that the language changes kept file priorities and settings.
+    private async Task CaptureDetailsFiles(Torrent target, List<object> outcomes, List<string> completed)
+    {
+        var settingValues = Model
+            .Settings.All.Select(setting => (setting.Name, setting.Input, setting.IsOn))
+            .ToArray();
+        (int Index, int Priority)[]? priorities = null;
+        await CaptureMatrix(
+            async (_, size) =>
+            {
+                var prefix =
+                    "details-"
+                    + Model.Text.Language
+                    + "-"
+                    + Model.Theme
+                    + "-"
+                    + size.Width
+                    + "x"
+                    + size.Height
+                    + "-";
+                await ShowTorrents();
+                Torrents.Selection = new Syno.TableView.Selection([target], target);
+                await SelectTorrent();
+                Run(Model.Properties);
+                Model.Inspector.Select(InspectorSection.Files);
+                await CaptureLayout();
+                await CaptureReady(
+                    Model.Inspector,
+                    () => !Model.Inspector.IsLoading && Model.Inspector.HasFiles
+                );
+                priorities ??= ReadPriorities();
+                await CapturePage(
+                    prefix + "properties-Files",
+                    InspectorContent.Content as FrameworkElement
+                );
+                if (size.Width == 720)
+                {
+                    var priority = CaptureElements(InspectorContent)
+                        .OfType<ComboBox>()
+                        .First();
+                    priority.IsDropDownOpen = true;
+                    try
+                    {
+                        await CapturePage(prefix + "priority-choices");
+                    }
+                    finally
+                    {
+                        priority.IsDropDownOpen = false;
+                    }
+                }
+                await CaptureCategories(prefix + "settings-");
+                completed.Add(prefix);
+            },
+            ["en", "es"]
+        );
+        await Model.Settings.Theme.Select("light");
+        await CaptureReady(Model, () => Model.CanClose && Model.Theme == "light");
+        Model.SelectLanguage("en");
+        await CaptureReady(Model, () => Model.CanClose && Model.Text.Language == "en");
+        var scale = Root.XamlRoot.RasterizationScale;
+        var minimum =
+            (
+                (Microsoft.UI.Windowing.OverlappedPresenter)AppWindow.Presenter
+            ).PreferredMinimumWidth
+            ?? 0;
+        AppWindow.Resize(
+            new SizeInt32(Math.Max((int)(720 * scale), minimum), (int)(560 * scale))
+        );
+        await ShowTorrents();
+        await CapturePage(
+            "details-en-light-720x560-reverse-properties-Files",
+            InspectorContent.Content as FrameworkElement
+        );
+        await CaptureCategories("details-en-light-720x560-reverse-settings-");
+        var originalTheme = settingValues
+            .Single(setting => setting.Name == Model.Settings.Theme.Name)
+            .Input;
+        var originalLanguage = settingValues
+            .Single(setting => setting.Name == Model.Settings.Language.Name)
+            .Input;
+        await Model.Settings.Theme.Select(originalTheme);
+        await CaptureReady(Model, () => Model.CanClose && Model.Theme == originalTheme);
+        Model.SelectLanguage(originalLanguage);
+        await CaptureReady(
+            Model,
+            () => Model.CanClose && Model.Text.Language == originalLanguage
+        );
+        var prioritiesRetained =
+            priorities is not null && priorities.SequenceEqual(ReadPriorities());
+        var settingsRetained = settingValues.SequenceEqual(
+            Model.Settings.All.Select(setting =>
+                (setting.Name, setting.Input, setting.IsOn)
+            )
+        );
+        var fileChanges = Model.Inspector.HasFileChanges;
+        var settingDraft = Model.Settings.Schedule.HasDraft;
+        var pending = Model.Settings.IsPending;
+        outcomes.Add(
+            new
+            {
+                journey = "live language selected choices",
+                languages = new[] { "en", "es", "en" },
+                prioritiesRetained,
+                settingsRetained,
+                fileChanges,
+                settingDraft,
+                pending,
+            }
+        );
+        if (
+            !prioritiesRetained
+            || !settingsRetained
+            || fileChanges
+            || settingDraft
+            || pending
+        )
+            throw new InvalidOperationException(
+                "Changing the capture language altered file priorities or settings."
+            );
+
+        (int Index, int Priority)[] ReadPriorities() =>
+            Model
+                .Inspector.Files.Roots.SelectMany(root => root.Nodes())
+                .Where(file => file.Index >= 0)
+                .Select(file => (file.Index, file.Priority))
+                .OrderBy(file => file.Index)
+                .ToArray();
+
+        async Task CaptureCategories(string prefix)
+        {
+            foreach (
+                var category in new[] { SettingsCategory.Appearance, SettingsCategory.Network }
+            )
+            {
+                await ShowSettings(new(category));
+                await CapturePage(prefix + category, _settingsPage);
+            }
+        }
+    }
+
+    // With layoutOnly the journey ends before the first accepted removal or
+    // move, so the fixture keeps every torrent and file.
+    private async Task CaptureFiles(List<object> outcomes, List<string> completed, bool layoutOnly = false)
     {
         var store =
             Model.DataDirectory
@@ -182,7 +326,7 @@ public sealed partial class MainWindow
             await closed;
         }
 
-        if (ReviewMode == CaptureMode.FilesLayout)
+        if (layoutOnly)
         {
             outcomes.Add(
                 new
