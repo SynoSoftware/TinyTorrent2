@@ -377,31 +377,13 @@ internal sealed partial class Acquisition
             await SetOutcome(target, SubtitleOutcome.Pending, null, cancellation)
                 .ConfigureAwait(false);
         }
-        catch (Exception error)
-            when (error
-                    is IOException
-                        or UnauthorizedAccessException
-                        or InvalidDataException
-                        or ArgumentException
-            )
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            var reason = error is InvalidDataException or ArgumentException
-                ? SubtitleFailure.Format
-                : SubtitleFailure.Save;
-            Answered(reason);
-            ReportFile(target.Path, reason);
+            ReportFile(target.Path, SubtitleFailure.Save);
             // A folder that refuses the file refuses it again, so the job waits
             // for Reconcile or Find instead of retrying on a timer.
-            if (reason == SubtitleFailure.Save)
-                _saveFailed = true;
-            await SetOutcome(
-                    target,
-                    reason == SubtitleFailure.Format
-                        ? SubtitleOutcome.Failed
-                        : SubtitleOutcome.Unavailable,
-                    null,
-                    cancellation
-                )
+            _saveFailed = true;
+            await SetOutcome(target, SubtitleOutcome.Unavailable, null, cancellation)
                 .ConfigureAwait(false);
         }
         finally
@@ -533,7 +515,13 @@ internal sealed partial class Acquisition
         var taken = false;
         try
         {
-            await TakeForPerson(_lifetime.Token).ConfigureAwait(false);
+            using (
+                var waiting = CancellationTokenSource.CreateLinkedTokenSource(
+                    _lifetime.Token,
+                    stop.Token
+                )
+            )
+                await TakeForPerson(waiting.Token).ConfigureAwait(false);
             taken = true;
             if (!CanFind)
                 return;

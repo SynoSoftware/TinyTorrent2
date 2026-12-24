@@ -333,21 +333,6 @@ public sealed partial class Browser
         ShowInformation();
         try
         {
-            if (
-                await videos.Protection(
-                    FileName.Interpret(entry.Name).Title,
-                    entry.Name,
-                    source,
-                    request.Token
-                )
-                is { } block
-            )
-            {
-                request.Token.ThrowIfCancellationRequested();
-                request.Operation.Error = new RequestBlockedException(block);
-                Fetch(source);
-                return;
-            }
             var found = await videos.Lookup(
                 entry,
                 source,

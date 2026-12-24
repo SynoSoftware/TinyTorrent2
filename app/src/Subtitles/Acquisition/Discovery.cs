@@ -131,7 +131,7 @@ internal sealed partial class Acquisition
                                     cancellation.ThrowIfCancellationRequested();
                                     try
                                     {
-                                        if (!SubtitleFile.Exists(path))
+                                        if (SubtitleFile.IsDeleted(path))
                                             missing.Add(path);
                                     }
                                     catch (Exception error)

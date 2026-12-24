@@ -83,24 +83,13 @@ internal static class Gozler
     internal static async Task<GozlerAnswer> Search(FolderChoices folders, CancellationToken cancellation)
     {
         await RequireOptions(cancellation).ConfigureAwait(false);
-        var arguments = Arguments(folders);
-        for (var attempt = 1; ; attempt++)
+        var reply = await Ask(Arguments(folders), cancellation).ConfigureAwait(false);
+        return reply.Code switch
         {
-            var reply = await Run(arguments, cancellation).ConfigureAwait(false);
-            switch (reply.Code)
-            {
-                case 0:
-                    return new(reply.Output, Incomplete: false);
-                case 2:
-                    return new(reply.Output, Incomplete: true);
-                // The service's pipe may not be open yet.
-                case 7 when attempt < Tries:
-                    await Task.Delay(Pause, cancellation).ConfigureAwait(false);
-                    continue;
-                default:
-                    throw Explain(reply);
-            }
-        }
+            0 => new(reply.Output, Incomplete: false),
+            2 => new(reply.Output, Incomplete: true),
+            _ => throw Explain(reply),
+        };
     }
 
     // The folders below `folder` that gozler indexes, from `from` to `to`
@@ -117,26 +106,15 @@ internal static class Gozler
             OwnAccessOption, "-path", folder, "/ad", $"depth:{from}..{to}", "-attributes", "-size", FilesOption,
             FoldersOption, "-n", "all", "-tsv",
         ];
-        for (var attempt = 1; ; attempt++)
+        var reply = await Ask(arguments, cancellation).ConfigureAwait(false);
+        return reply.Code switch
         {
-            var reply = await Run(arguments, cancellation).ConfigureAwait(false);
-            switch (reply.Code)
-            {
-                case 0:
-                case 2:
-                    return new(ReadFolders(reply.Output), Incomplete: reply.Code == 2);
-                // The folder is gone since it was listed. It fails only itself,
-                // not gozler's answer for every other folder.
-                case 4:
-                    return new([], Incomplete: false, Missing: true);
-                // The service's pipe may not be open yet.
-                case 7 when attempt < Tries:
-                    await Task.Delay(Pause, cancellation).ConfigureAwait(false);
-                    continue;
-                default:
-                    throw Explain(reply);
-            }
-        }
+            0 or 2 => new(ReadFolders(reply.Output), Incomplete: reply.Code == 2),
+            // The folder is gone since it was listed. It fails only itself,
+            // not gozler's answer for every other folder.
+            4 => new([], Incomplete: false, Missing: true),
+            _ => throw Explain(reply),
+        };
     }
 
     // The header row names the columns, which follow the order of their
@@ -259,7 +237,7 @@ internal static class Gozler
 
     internal static async Task<IReadOnlyList<GozlerVolume>> Status(CancellationToken cancellation)
     {
-        var reply = await Run((string[])["--json", "--status"], cancellation).ConfigureAwait(false);
+        var reply = await Ask((string[])["--json", "--status"], cancellation).ConfigureAwait(false);
         if (reply.Code is not (0 or 2))
         {
             throw Explain(reply);
@@ -366,6 +344,21 @@ internal static class Gozler
         // --file-id or --leave-out in a gozler released before them. Library
         // needs the options, not a release number, so no version is compared.
         return new(new DiskState(reply.Code == 6 ? DiskStatus.Older : DiskStatus.Failed), reply.Errors);
+    }
+
+    // Runs a request to the gozler service. Exit 7 says that the service did
+    // not answer, and its pipe may open soon, so the request is tried again.
+    private static async Task<Reply> Ask(IReadOnlyList<string> arguments, CancellationToken cancellation)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var reply = await Run(arguments, cancellation).ConfigureAwait(false);
+            if (reply.Code != 7 || attempt == Tries)
+            {
+                return reply;
+            }
+            await Task.Delay(Pause, cancellation).ConfigureAwait(false);
+        }
     }
 
     // Runs gozler.exe directly, never through a shell, with each argument

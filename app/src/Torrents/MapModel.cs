@@ -459,6 +459,7 @@ internal sealed class MapModel(Inspector owner) : INotifyPropertyChanged
                 Countries.Remove(group.Code);
             _changedGroups.Remove(group);
             _copies.Remove(group);
+            Changed = true;
         }
 
         private Group CountryOf(Location location, GeoPoint point)

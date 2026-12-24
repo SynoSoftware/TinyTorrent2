@@ -296,6 +296,18 @@ internal static partial class SubtitleFile
         }
     }
 
+    // Whether the file is gone from a drive that is present. A disconnected
+    // drive also reports its files as not found, which does not say that they
+    // were deleted, so it throws as an unreadable path does.
+    internal static bool IsDeleted(string path)
+    {
+        if (Exists(path))
+            return false;
+        if (!Directory.Exists(Path.GetPathRoot(path)))
+            throw new DriveNotFoundException();
+        return true;
+    }
+
     internal static async Task<byte[]> Decode(
         byte[] bytes,
         string? charset,

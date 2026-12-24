@@ -147,9 +147,14 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
             Purpose = "download",
             Fresh = lookup.Fresh,
         };
-        var reply = await Answer(() => supplier.Download(candidate, Client(operation), cancellation))
+        var bytes = await Answer(async () =>
+            {
+                var reply = await supplier
+                    .Download(candidate, Client(operation), cancellation)
+                    .ConfigureAwait(false);
+                return await Decode(reply, cancellation).ConfigureAwait(false);
+            })
             .ConfigureAwait(false);
-        var bytes = await Decode(reply, cancellation).ConfigureAwait(false);
         await policy.Succeed(Scope(account, "download")).ConfigureAwait(false);
         return bytes;
     }

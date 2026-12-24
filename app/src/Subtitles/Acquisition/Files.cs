@@ -15,6 +15,10 @@ internal sealed partial class Acquisition
         DeletionMode Mode
     )> _deletions = [];
 
+    // The moves reported as failed. Every reconciliation tries them again, and
+    // the person needs to hear of each only once until the subtitle moves.
+    private readonly HashSet<(string From, string To)> _failedMoves = [];
+
     private async Task ReconcileFiles(TargetIndex targets, CancellationToken cancellation)
     {
         var associations = await Run(
@@ -163,7 +167,7 @@ internal sealed partial class Acquisition
                         .ConfigureAwait(false)
                 )
                     continue;
-                if (!SubtitleFile.Exists(group.Key))
+                if (SubtitleFile.IsDeleted(group.Key))
                 {
                     changed |= await Run(
                             connection =>
@@ -182,11 +186,18 @@ internal sealed partial class Acquisition
                 }
                 File.Move(group.Key, destination.Path, overwrite: false);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (DriveNotFoundException)
             {
-                ReportFile(group.Key, SubtitleFailure.Save);
+                // The subtitle moves at a reconciliation after its drive is back.
                 continue;
             }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                if (_failedMoves.Add((group.Key, destination.Path)))
+                    ReportFile(group.Key, SubtitleFailure.Save);
+                continue;
+            }
+            _failedMoves.RemoveWhere(move => move.From == group.Key);
             changed |= await Run(
                     connection =>
                     {

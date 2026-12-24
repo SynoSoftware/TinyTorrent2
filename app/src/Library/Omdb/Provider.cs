@@ -42,12 +42,16 @@ internal sealed class Provider(string key) : IProvider
                 cancellation
             )
             .ConfigureAwait(false);
-        // OMDb reports a missing movie as an error rather than an empty list.
+        // OMDb reports a missing movie as an error rather than an empty list,
+        // and lists nothing for a title that matches too many movies.
         if (Text(data, "Response") == "False")
         {
-            if (Text(data, "Error") == "Movie not found!")
-                return new([], true);
-            throw new VideoException(VideoFailure.InvalidResult);
+            return Text(data, "Error") switch
+            {
+                "Movie not found!" => new([], true),
+                "Too many results." => new([], false),
+                _ => throw new VideoException(VideoFailure.InvalidResult),
+            };
         }
         var results = data.GetProperty("Search");
         var choices = results
