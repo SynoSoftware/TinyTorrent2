@@ -40,7 +40,7 @@ public sealed class FolderTree : INotifyPropertyChanged
     public IReadOnlyList<FolderNode> Roots { get; private set; } = [];
 
     /// <summary>The roots of the drives in the tree, for the summary.</summary>
-    internal IReadOnlyList<string> Drives => [.. Roots.Select(root => root.Path)];
+    internal IReadOnlyList<string> Drives => Roots.Select(root => root.Path).ToArray();
 
     internal Strings Text => _main.Text;
 
@@ -61,8 +61,8 @@ public sealed class FolderTree : INotifyPropertyChanged
                 : Text.FormatCount("discovery", "left_out_count", folders.LeftOut);
             var state =
                 _failure
-                ?? (_indexing.Count > 0 ? new DiskState(DiskStatus.Indexing) { Drives = [.. _indexing] }
-                    : _stuck.Count > 0 ? new DiskState(DiskStatus.OutOfDate) { Drives = [.. _stuck] }
+                ?? (_indexing.Count > 0 ? new DiskState(DiskStatus.Indexing) { Drives = _indexing.ToArray() }
+                    : _stuck.Count > 0 ? new DiskState(DiskStatus.OutOfDate) { Drives = _stuck.ToArray() }
                     : null);
             return state is null ? summary
                 : summary.Length == 0 ? state.Describe(Text)
@@ -118,7 +118,7 @@ public sealed class FolderTree : INotifyPropertyChanged
                 .Where(root => !indexed.Contains(root))
                 .Distinct(StringComparer.OrdinalIgnoreCase);
         Roots =
-        [
+        (FolderNode[])[
             .. drives.Select(drive => new FolderNode(
                 this,
                 drive.Root,
@@ -389,7 +389,7 @@ public sealed class FolderTree : INotifyPropertyChanged
             foreach (var root in roots)
                 drives.Add(new(root, Label(root), volume.Readiness));
         }
-        return [.. drives.OrderBy(drive => drive.Root, StringComparer.OrdinalIgnoreCase)];
+        return drives.OrderBy(drive => drive.Root, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private static string Label(string root)

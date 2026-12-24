@@ -149,7 +149,7 @@ public sealed class Schedule : INotifyPropertyChanged
     internal SchedulePeriod NewPeriod(IReadOnlyList<int> days, PeriodSpan span) =>
         new(this, days, span, ScheduleMode.Alternative);
 
-    internal Task Add() => Create(NewPeriod([0, 1, 2, 3, 4], new PeriodSpan(9 * 60, 8 * 60)));
+    internal Task Add() => Create(NewPeriod((int[])[0, 1, 2, 3, 4], new PeriodSpan(9 * 60, 8 * 60)));
 
     internal Task CreatePeriod(IReadOnlyList<int> days, PeriodSpan span) =>
         Create(NewPeriod(days, span));

@@ -198,7 +198,7 @@ internal sealed class Provider : IProvider
                     )
             ),
             Synopsis = Value(movie, "valueDescription") ?? string.Empty,
-            Records = [record],
+            Records = (VideoRecord[])[record],
             Ratings = new()
             {
                 Imdb = Score(Imdb),

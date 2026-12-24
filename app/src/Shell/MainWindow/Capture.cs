@@ -896,7 +896,7 @@ public sealed partial class MainWindow
     {
         AppWindow.Resize(new SizeInt32(1040, 680));
         await ShowTorrents();
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         Run(Model.Properties);
         Model.Inspector.Select(InspectorSection.Pieces);
@@ -941,7 +941,7 @@ public sealed partial class MainWindow
             await closed;
         }
 
-        await Model.Select([target], target);
+        await Model.Select((Torrent[])[target], target);
         Run(Model.Properties);
         Model.Inspector.Select(InspectorSection.Trackers);
         await CaptureLayout();
@@ -1032,7 +1032,7 @@ public sealed partial class MainWindow
                     .IsEnabled,
             }
         );
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         await CaptureLayout();
         foreach (var command in new[] { Model.Resume, Model.Pause })
@@ -1696,7 +1696,7 @@ public sealed partial class MainWindow
             new SizeInt32(Math.Max((int)(1040 * raster), minimumWidth), (int)(680 * raster))
         );
         var membership = Model.Torrents.Select(torrent => torrent.TorrentId).Order().ToArray();
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         Run(Model.Properties);
         Model.Inspector.Select(InspectorSection.Trackers);
@@ -1815,7 +1815,7 @@ public sealed partial class MainWindow
         List<string> completed
     )
     {
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         var announced = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
@@ -1899,7 +1899,7 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("The footer fixture must be paused.");
             Model.Filter = TorrentFilter.All;
             await ShowTorrents();
-            Torrents.Selection = new Syno.TableView.Selection([target], target);
+            Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
             await SelectTorrent();
             Run(Model.Properties);
             Model.Inspector.Select(InspectorSection.General);
@@ -2043,7 +2043,7 @@ public sealed partial class MainWindow
             ?? throw new InvalidOperationException("The preview review Add dialog did not open.");
         try
         {
-            await Model.AddSources([preview], picked: true).WaitAsync(TimeSpan.FromSeconds(20));
+            await Model.AddSources((string[])[preview], picked: true).WaitAsync(TimeSpan.FromSeconds(20));
             await CaptureReady(
                 Model.AddDraft,
                 () => Model.AddDraft.HasFiles && !Model.AddDraft.IsBusy
@@ -2098,7 +2098,7 @@ public sealed partial class MainWindow
             await closed;
         }
         await ShowTorrents();
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         Run(Model.Properties);
         Model.Inspector.Select(InspectorSection.Files);
@@ -2360,7 +2360,7 @@ public sealed partial class MainWindow
                 Model.IsFilterOpen = true;
                 await CapturePage(prefix + "filters");
                 Model.IsFilterOpen = false;
-                Torrents.Selection = new Syno.TableView.Selection([target], target);
+                Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
                 await SelectTorrent();
                 Run(Model.Properties);
                 foreach (var section in Enum.GetValues<InspectorSection>())

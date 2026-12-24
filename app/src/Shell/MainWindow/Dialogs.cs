@@ -331,8 +331,8 @@ public sealed partial class MainWindow
                 ),
             () =>
                 Lines(
-                    [Model.Text.Get("window", "delete_database_body")],
-                    [Model.Text.Get("window", "delete_database_kept")]
+                    (string[])[Model.Text.Get("window", "delete_database_body")],
+                    (string[])[Model.Text.Get("window", "delete_database_kept")]
                 ),
             Model.Features.Delete
         );

@@ -65,20 +65,20 @@ internal sealed class FolderChoices
 
     /// <summary>The choices at or inside <paramref name="folder"/>.</summary>
     internal IReadOnlyList<FolderChoice> Within(string folder) =>
-        [.. _choices.Where(choice => Covers(folder, choice.Path))];
+        _choices.Where(choice => Covers(folder, choice.Path)).ToArray();
 
     /// <summary>
     /// Sets <paramref name="folder"/> and everything inside it, as a folder's
     /// check box does: the choices inside it give way.
     /// </summary>
-    internal FolderChoices Set(string folder, bool shown) => Replace(folder, [new(folder, shown)]);
+    internal FolderChoices Set(string folder, bool shown) => Replace(folder, (FolderChoice[])[new(folder, shown)]);
 
     /// <summary>
     /// Replaces the choices at or inside <paramref name="folder"/>, as Undo
     /// puts back what a change replaced.
     /// </summary>
     internal FolderChoices Replace(string folder, IEnumerable<FolderChoice> within) =>
-        new([.. _choices.Where(choice => !Covers(folder, choice.Path)), .. within]);
+        new((FolderChoice[])[.. _choices.Where(choice => !Covers(folder, choice.Path)), .. within]);
 
     /// <summary>
     /// The places Library shows, as Windows' indexing summary lists them: each
@@ -97,7 +97,7 @@ internal sealed class FolderChoices
         foreach (var folder in folders)
         {
             IReadOnlyList<string> leftOut =
-            [
+            (string[])[
                 .. _choices
                     .Where(choice =>
                         !choice.Shown

@@ -22,13 +22,11 @@ internal static class OriginActions
         return new MenuSubmenu(
             text,
             Segoe.LocateFixed,
-            [
-                .. browser.Origins.Select(origin => new MenuCommand(
-                    origin.Name,
-                    Segoe.LocateFixed,
-                    Command(browser, origin)
-                )),
-            ]
+            browser.Origins.Select(origin => new MenuCommand(
+                origin.Name,
+                Segoe.LocateFixed,
+                Command(browser, origin)
+            )).ToArray()
         )
         {
             AccessKey = accessKey,

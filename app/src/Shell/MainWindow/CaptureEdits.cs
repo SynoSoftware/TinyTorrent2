@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         AppWindow.Resize(new SizeInt32(Math.Max((int)(1040 * scale), minimum), (int)(680 * scale)));
         await ShowTorrents();
         Model.CloseInspector();
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
 
         var settings = Model.Settings;

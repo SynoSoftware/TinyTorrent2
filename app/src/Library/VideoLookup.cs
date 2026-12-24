@@ -643,7 +643,7 @@ internal sealed partial class VideoLookup(
     private Task<RequestBlock?> AccessProtection(Context context, CancellationToken cancellation) =>
         context.Access is { } access
             ? policy.Read(
-                [access with { Operation = "search" }, access with { Operation = "detail" }],
+                (ProviderAccess[])[access with { Operation = "search" }, access with { Operation = "detail" }],
                 cancellation
             )
             : Task.FromResult<RequestBlock?>(null);

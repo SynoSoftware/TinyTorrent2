@@ -131,7 +131,7 @@ public sealed partial class FileBrowser : UserControl
         if (await model.Reveal(index) is not { } node || model != Model || !Files.IsLoaded)
             return;
         Files.RefreshView();
-        Files.Selection = new Selection([node], node);
+        Files.Selection = new Selection((object[])[node], node);
         Files.ScrollIntoView(node);
         Files.FocusRows(FocusState.Keyboard);
     }
@@ -172,7 +172,7 @@ public sealed partial class FileBrowser : UserControl
         if (!Model.IsEnabled || nodes.Length == 0)
             return;
         var menu = MenuItems.Flyout(
-            () => [.. FilePriority.All.Select(Choice)],
+            () => FilePriority.All.Select(Choice).ToArray(),
             () => Model.Text
         );
         FlyoutShowOptions options = new();

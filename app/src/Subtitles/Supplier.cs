@@ -18,7 +18,7 @@ namespace Syno.TinyTorrent.Subtitles;
 internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
 {
     internal static IReadOnlyList<Supplier> CreateAll(RequestPolicy policy) =>
-        [new(new OpenSubtitles(), policy), new(new SubDL(), policy), new(new SubSource(), policy)];
+        (Supplier[])[new(new OpenSubtitles(), policy), new(new SubDL(), policy), new(new SubSource(), policy)];
 
     internal static IEnumerable<string> AllLanguages =>
         OpenSubtitles
@@ -569,10 +569,10 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
     }
 
     private static string? Source(HashSet<string> words) =>
-        words.Overlaps(["bluray", "blu", "bdrip", "brrip", "bdremux", "remux"]) ? "bluray"
-        : words.Overlaps(["web", "webdl", "webrip"]) ? "web"
+        words.Overlaps((string[])["bluray", "blu", "bdrip", "brrip", "bdremux", "remux"]) ? "bluray"
+        : words.Overlaps((string[])["web", "webdl", "webrip"]) ? "web"
         : words.Contains("hdtv") ? "hdtv"
-        : words.Overlaps(["dvd", "dvdrip"]) ? "dvd"
+        : words.Overlaps((string[])["dvd", "dvdrip"]) ? "dvd"
         : null;
 
     internal static bool SameRelease(Release release, string name)

@@ -77,7 +77,7 @@ internal sealed class Dataset(ProviderHttp http, string directory, RequestPolicy
     // The archives are kept for a new import until the data is installed.
     // Data that an earlier version of the app built is never read again.
     public IReadOnlyList<string> Leftovers =>
-        [
+        (string[])[
             .. Archives,
             .. Directory
                 .GetFiles(directory, "imdb*.db")

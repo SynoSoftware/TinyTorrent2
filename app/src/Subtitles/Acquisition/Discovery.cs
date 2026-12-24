@@ -513,7 +513,7 @@ internal sealed partial class Acquisition
                                     "SELECT stamp FROM contributions WHERE origin=$origin;";
                                 stamp.Parameters.AddWithValue("$origin", video.Origin);
                                 if (
-                                    !Current(connection, [video], readable: true)
+                                    !Current(connection, (Video[])[video], readable: true)
                                     || !Equals(stamp.ExecuteScalar(), movie.Stamp)
                                 )
                                 {

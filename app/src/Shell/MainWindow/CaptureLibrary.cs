@@ -228,7 +228,7 @@ public sealed partial class MainWindow
 
         Model.IsFilterOpen = false;
         Model.Filter = TorrentFilter.All;
-        Torrents.Selection = new Syno.TableView.Selection([bundle], bundle);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[bundle], bundle);
         await SelectTorrent();
         Run(Model.Properties);
         Model.Inspector.Select(InspectorSection.Files);

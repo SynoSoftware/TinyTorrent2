@@ -594,7 +594,7 @@ public sealed partial class Week : UserControl
             return;
         HoverTip.IsOpen = false;
         ToolTipService.SetToolTip(this, null);
-        var period = hit.Period ?? _model.NewPeriod([_day], new(_minute, PeriodSpan.Step));
+        var period = hit.Period ?? _model.NewPeriod((int[])[_day], new(_minute, PeriodSpan.Step));
         _drag = new(hit.Action, period, point, args.Pointer.PointerId);
         args.Handled = true;
         Invalidate();
@@ -777,7 +777,7 @@ public sealed partial class Week : UserControl
             return;
         var menu = MenuItems.Flyout(
             () =>
-                [
+                (MenuEntry[])[
                     new MenuCommand(
                         _model.Text.Get("settings", "delete"),
                         Segoe.Trash2,
@@ -836,7 +836,7 @@ public sealed partial class Week : UserControl
                 await _model.Close();
                 break;
             case VirtualKey.Enter:
-                _ = _model.CreatePeriod([_day], new(_minute, Math.Min(60, 1440 - _minute)));
+                _ = _model.CreatePeriod((int[])[_day], new(_minute, Math.Min(60, 1440 - _minute)));
                 break;
             default:
                 return;

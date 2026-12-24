@@ -34,7 +34,7 @@ public sealed partial class MainWindow
                     + size.Height
                     + "-";
                 await ShowTorrents();
-                Torrents.Selection = new Syno.TableView.Selection([target], target);
+                Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
                 await SelectTorrent();
                 Run(Model.Properties);
                 Model.Inspector.Select(InspectorSection.Files);

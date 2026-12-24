@@ -111,7 +111,7 @@ internal sealed class Provider(string key) : IProvider
                     .ToArray()
                 : [],
             Synopsis = Text(movie, "description") ?? string.Empty,
-            Records = [record],
+            Records = (VideoRecord[])[record],
             Ratings = new()
             {
                 Imdb = ReadRating(ratings, "imdb"),

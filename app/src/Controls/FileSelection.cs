@@ -556,7 +556,7 @@ public sealed class FileSelection : INotifyPropertyChanged
             : new FileAction.Set(FilePriority.Skip.Value);
         if (_matches is not { } matches)
         {
-            Choose([_root], action);
+            Choose((FileNode[])[_root], action);
             return;
         }
         if (!IsEnabled || _edit is not { } edit)
@@ -565,10 +565,10 @@ public sealed class FileSelection : INotifyPropertyChanged
             node.Choose(action);
         _matches = matches with { Wanted = wanted ? matches.Count : 0 };
         Refresh(notify: false);
-        _ = Send(edit, [new FileChoice(new FileTarget.Query(matches.Query), action)]);
+        _ = Send(edit, (FileChoice[])[new FileChoice(new FileTarget.Query(matches.Query), action)]);
     }
 
-    internal void SelectAll() => Choose([_root], new FileAction.Want());
+    internal void SelectAll() => Choose((FileNode[])[_root], new FileAction.Want());
 
     // Applies the choice to the chosen rows at once and sends it. A row under
     // a chosen folder is covered by the folder's choice, so each file is
@@ -589,7 +589,7 @@ public sealed class FileSelection : INotifyPropertyChanged
         foreach (var node in targets)
             node.Choose(action);
         Refresh(notify: false);
-        _ = Send(edit, [.. targets.Select(node => new FileChoice(node.Target, action))]);
+        _ = Send(edit, targets.Select(node => new FileChoice(node.Target, action)).ToArray());
     }
 
     // The engine's reply gives the values the choice changed. A search is
@@ -691,7 +691,7 @@ public sealed class FileSelection : INotifyPropertyChanged
 
     private void Publish()
     {
-        Roots = [.. _root.Children];
+        Roots = _root.Children.ToArray();
         Refresh();
     }
 
@@ -783,7 +783,7 @@ public sealed class FileNode : INotifyPropertyChanged
         {
             if (value is { } wanted)
                 _owner.Choose(
-                    [this],
+                    (FileNode[])[this],
                     wanted
                         ? new FileAction.Want()
                         : new FileAction.Set(FilePriority.Skip.Value)
@@ -796,7 +796,7 @@ public sealed class FileNode : INotifyPropertyChanged
         set
         {
             if (value >= 0)
-                _owner.Choose([this], new FileAction.Set(value));
+                _owner.Choose((FileNode[])[this], new FileAction.Set(value));
         }
     }
     // The combo lists Unchanged first, for a folder whose files differ, then
@@ -979,7 +979,7 @@ internal sealed record FilePriority(int Value, string TextKey, string Glyph)
     internal static readonly FilePriority Low = new(1, "low", Segoe.ArrowDown);
     internal static readonly FilePriority Normal = new(4, "normal", Segoe.Minus);
     internal static readonly FilePriority High = new(7, "high", Segoe.ArrowUp);
-    internal static readonly IReadOnlyList<FilePriority> All = [Skip, Low, Normal, High];
+    internal static readonly IReadOnlyList<FilePriority> All = (FilePriority[])[Skip, Low, Normal, High];
 }
 
 // What a choice sets on every file it covers, by the rule of the pipe API's

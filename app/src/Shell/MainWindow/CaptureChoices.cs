@@ -109,7 +109,7 @@ public sealed partial class MainWindow
             menu.Hide();
         }
 
-        var picker = MenuItems.Picker(() => [Choice(null)], () => Model.Text);
+        var picker = MenuItems.Picker(() => (MenuEntry[])[Choice(null)], () => Model.Text);
         picker.ShowAt(Root);
         try
         {
@@ -127,12 +127,12 @@ public sealed partial class MainWindow
         }
 
         IReadOnlyList<MenuEntry> Describe() =>
-        [
+        (MenuEntry[])[
             new MenuSubmenu("Options", Segoe.Settings,
-            [
-                new MenuSubmenu("Animation", Segoe.Play, [Choice(null)]),
+            (MenuEntry[])[
+                new MenuSubmenu("Animation", Segoe.Play, (MenuEntry[])[Choice(null)]),
                 new MenuSubmenu("Checks", Segoe.Settings,
-                [
+                (MenuEntry[])[
                     new MenuChoice("Enabled", Segoe.Check, enabled,
                         new RelayCommand(() => enabled = !enabled, () => true)),
                     new MenuChoice("Off", Segoe.Play, !selected,

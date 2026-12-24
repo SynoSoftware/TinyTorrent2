@@ -223,7 +223,7 @@ public sealed partial class MainWindow : Window
         Torrents.ItemInvoked += (_, _) => Run(Model.Properties);
         Torrents.ItemContextRequested += (_, args) => ShowSelectionMenu(args.Target, args.Position);
         Torrents.ReorderRequested += async (_, args) =>
-            await Model.Reorder([.. args.Items.Cast<Torrent>()], args.Before as Torrent);
+            await Model.Reorder(args.Items.Cast<Torrent>().ToArray(), args.Before as Torrent);
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         UpdateMinimum(scale);
         AppWindow.Resize(new SizeInt32((int)(1040 * scale), (int)(680 * scale)));
@@ -795,12 +795,12 @@ public sealed partial class MainWindow : Window
                 ),
             () =>
                 Lines(
-                    [
+                    (string[])[
                         Model.Text.Get("settings", "reset_all_body"),
                         Model.Text.Get("settings", "reset_all_accounts"),
                         Model.Text.Get("settings", "reset_all_network"),
                     ],
-                    [Model.Text.Get("settings", "reset_all_kept")]
+                    (string[])[Model.Text.Get("settings", "reset_all_kept")]
                 )
         );
         // A close that began while the dialog was open owns the window.

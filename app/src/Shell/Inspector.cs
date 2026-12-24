@@ -359,7 +359,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         );
         Reannounce = new RelayCommand(Announce, () => CanAnnounce);
         RetryTorrent = new RelayCommand(
-            () => _owner.SendRetry([_target!]),
+            () => _owner.SendRetry((Torrent[])[_target!]),
             () => CanEdit && _target is { CanRetry: true } target && _owner.Contains(target)
         );
         _commands =

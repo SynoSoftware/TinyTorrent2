@@ -9,7 +9,7 @@ internal static class MetadataActions
 {
     /// <summary>The Fetch metadata submenu, which lists providers with per-movie downloads.</summary>
     internal static MenuSubmenu Create(Browser browser) =>
-        new(browser.FetchMetadataLabel, browser.FetchMetadataGlyph, [.. Providers(browser)])
+        new(browser.FetchMetadataLabel, browser.FetchMetadataGlyph, Providers(browser).ToArray())
         {
             AccessKey = browser.Text.MenuKey("fetch_metadata"),
             IsEnabled = browser.FetchMetadata.CanExecute(null),
@@ -29,7 +29,7 @@ internal static class MetadataActions
         }
         var text = browser.Text;
         return
-        [
+        (MenuEntry[])[
             new MenuSeparator(),
             Create(browser),
             new MenuCommand(text.Get("library", "refresh_metadata"), Segoe.RefreshCw, browser.RefreshMetadata)
@@ -65,7 +65,7 @@ internal static class MetadataActions
                 {
                     if (!ReferenceEquals(row, browser.Selected))
                         return [];
-                    return [
+                    return (MenuEntry[])[
                         .. Providers(browser),
                         new MenuSeparator(),
                         new MenuCommand(

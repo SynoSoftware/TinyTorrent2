@@ -242,7 +242,7 @@ internal sealed partial class VideoLookup
                 .ConfigureAwait(false);
             return found with
             {
-                Choices = [.. found.Choices.Where(choice => HasTitle(choice.Title))],
+                Choices = found.Choices.Where(choice => HasTitle(choice.Title)).ToArray(),
             };
         }
         var request = SearchRequest(context, query, year);
@@ -288,7 +288,7 @@ internal sealed partial class VideoLookup
         }
         answer = answer with
         {
-            Choices = [.. answer.Choices.Where(choice => HasTitle(choice.Title))],
+            Choices = answer.Choices.Where(choice => HasTitle(choice.Title)).ToArray(),
         };
         await store.SaveSearch(request, answer, CancellationToken.None).ConfigureAwait(false);
         await policy.Succeed(access with { Operation = "search" }).ConfigureAwait(false);
@@ -310,7 +310,7 @@ internal sealed partial class VideoLookup
             parts.Add(requested.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return new(
             RequestKey.Create(option.ProviderId, "search", parts),
-            RequestKey.Create(option.ProviderId, "search-count", [FileName.TitleKey(query)])
+            RequestKey.Create(option.ProviderId, "search-count", (string[])[FileName.TitleKey(query)])
         );
     }
 
@@ -413,7 +413,7 @@ internal sealed partial class VideoLookup
         }
         video = video with
         {
-            Related = [.. video.Related.Where(related => HasTitle(related.Title))],
+            Related = video.Related.Where(related => HasTitle(related.Title)).ToArray(),
         };
         await store.SaveChoices(video, CancellationToken.None).ConfigureAwait(false);
         context.Token.ThrowIfCancellationRequested();
@@ -448,7 +448,7 @@ internal sealed partial class VideoLookup
     {
         var language = context.Option.IsLocalized ? context.Language : null;
         var request = new LookupRequest(
-            RequestKey.Create(context.Option.ProviderId, "detail", [path, language ?? string.Empty])
+            RequestKey.Create(context.Option.ProviderId, "detail", (string[])[path, language ?? string.Empty])
         );
         return (request, language);
     }

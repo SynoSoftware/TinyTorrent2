@@ -162,7 +162,7 @@ internal sealed class Provider(string key) : IProvider
                     ? Text(data, "overview") ?? string.Empty
                     : string.Empty,
             Keywords = keywords,
-            Records = [record],
+            Records = (VideoRecord[])[record],
             Ratings = new() { Tmdb = ReadRating(data, choice.Kind) },
             Directors =
                 data.TryGetProperty("credits", out var team)

@@ -287,7 +287,7 @@ public sealed partial class MainWindow
                 ? origin.Filters == FilterPane.Open
                 : Model.IsFilterOpen,
             ToolbarOpen = Model.IsToolbarOpen,
-            Selected = [.. Model.Selected.Select(torrent => torrent.TorrentId)],
+            Selected = Model.Selected.Select(torrent => torrent.TorrentId).ToArray(),
             Current = Model.Current?.TorrentId,
             InspectorOpen = _mapReturn?.Open ?? Model.HasInspector,
             Section = _mapReturn?.Section ?? Model.Inspector.Section,

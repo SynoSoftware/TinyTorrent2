@@ -142,7 +142,7 @@ internal sealed partial class Acquisition
         {
             return null;
         }
-        var videos = Videos(connection, Neighbours(connection, [stem]));
+        var videos = Videos(connection, Neighbours(connection, (string[])[stem]));
         return videos.Count == 0
             ? null
             : new Target(path, language, videos.ToArray())
@@ -231,7 +231,7 @@ internal sealed partial class Acquisition
             "$chosen",
             chosen is null ? DBNull.Value : JsonSerializer.Serialize(chosen)
         );
-        IEnumerable<string> places = listed is null ? [string.Empty] : Lists(listed).Select(At);
+        IEnumerable<string> places = listed is null ? (string[])[string.Empty] : Lists(listed).Select(At);
         var videos = new List<Video>();
         foreach (var place in places)
         {

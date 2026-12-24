@@ -12,7 +12,7 @@ internal sealed partial class SubSource : ISupplier
 {
     private static readonly Uri Origin = new("https://api.subsource.net");
     public IReadOnlyList<RateWindow> RateWindows { get; } =
-    [
+    (RateWindow[])[
         new(TimeSpan.FromMinutes(1), 60),
         new(TimeSpan.FromHours(1), 1800),
         new(TimeSpan.FromDays(1), 7200),
@@ -84,7 +84,7 @@ internal sealed partial class SubSource : ISupplier
                 || id <= 0
             )
                 continue;
-            listings[id] = new(series ? VideoKind.Series : VideoKind.Movie, [title])
+            listings[id] = new(series ? VideoKind.Series : VideoKind.Movie, (string[])[title])
             {
                 Year = (int?)Number(movie, "releaseYear"),
                 Season = series ? (int?)Number(movie, "season") : null,

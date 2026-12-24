@@ -75,7 +75,7 @@ internal sealed partial class Acquisition
                                     );
                                 if (
                                     video is null
-                                    || !Current(connection, [video])
+                                    || !Current(connection, (Video[])[video])
                                     || StringComparer.OrdinalIgnoreCase.Equals(
                                         source.Movie,
                                         video.FinalPath

@@ -273,7 +273,7 @@ internal sealed partial class Acquisition
                 if (!hashing)
                     return;
                 var current = await Run(
-                        connection => Current(connection, [video], readable: true),
+                        connection => Current(connection, (Video[])[video], readable: true),
                         token
                     )
                     .ConfigureAwait(false);
@@ -478,7 +478,7 @@ internal sealed partial class Acquisition
             RequestKey.Create(
                 RequireSupplier(SupplierId).ProviderId,
                 "download",
-                [candidate.Reference]
+                (string[])[candidate.Reference]
             )
         );
         if (

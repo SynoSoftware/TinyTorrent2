@@ -361,7 +361,7 @@ internal sealed partial class Acquisition
                     // Only a movie that left while its subtitle downloaded
                     // leaves a record that belongs to nothing. Cleanup reads
                     // the whole library, so other subtitles do not pay for it.
-                    if (!target.Videos.All(video => Current(connection, [video])))
+                    if (!target.Videos.All(video => Current(connection, (Video[])[video])))
                     {
                         Execute(connection, Database.Cleanup);
                     }

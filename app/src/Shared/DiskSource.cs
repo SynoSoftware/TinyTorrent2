@@ -335,7 +335,7 @@ internal sealed class DiskSource : IAsyncDisposable
                 {
                     // A volume with no drive letter is named by its GUID path.
                     Drives = unready
-                        .SelectMany(volume => volume.Mounts.Count > 0 ? volume.Mounts : [volume.Volume])
+                        .SelectMany(volume => volume.Mounts.Count > 0 ? volume.Mounts : (string[])[volume.Volume])
                         .ToArray(),
                 }
             );
@@ -589,15 +589,15 @@ internal sealed class DiskSource : IAsyncDisposable
         var jobs = new List<DiskChanges> { new() };
         foreach (var chunk in removed.Chunk(JobSize))
         {
-            Pack(job => job with { Removed = [.. job.Removed, .. chunk] }, chunk.Length);
+            Pack(job => job with { Removed = (int[])[.. job.Removed, .. chunk] }, chunk.Length);
         }
         foreach (var chunk in updated.Chunk(JobSize))
         {
-            Pack(job => job with { Updated = [.. job.Updated, .. chunk] }, chunk.Length);
+            Pack(job => job with { Updated = ((int Index, DiskFile File)[])[.. job.Updated, .. chunk] }, chunk.Length);
         }
         foreach (var chunk in added.Chunk(JobSize))
         {
-            Pack(job => job with { Added = [.. job.Added, .. chunk] }, chunk.Length);
+            Pack(job => job with { Added = (DiskFile[])[.. job.Added, .. chunk] }, chunk.Length);
         }
         return jobs;
 

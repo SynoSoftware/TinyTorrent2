@@ -29,7 +29,39 @@ When no remaining question needs a build, source review completes verification.
 Otherwise, the work ends with the list reported as unverified; a build the
 owner asked for ends when it passes and every listed check has a result.
 
-## Build
+## Compile and check the app on GitHub
+
+When the owner asks to compile or check app code, run
+[check.ps1](../../check.ps1). GitHub compiles the app and runs every
+`app/tests/*Checks.ps1` in about 3 minutes, and the laptop stays free.
+
+```powershell
+.\check.ps1 -Add app\src\Shared\NewClass.cs
+```
+
+It sends the working tree, other sessions' edits included, to the branch
+`work`, waits for the [CI workflow](../../.github/workflows/ci.yml) and prints
+the log of each failed step. `main`, the index and the files stay as they are.
+
+- The repository is public, so everything it sends is public too. Read what
+  you send for private data first.
+- It lists each untracked file and leaves it here. Name every new source file
+  with `-Add`, or the code that uses it does not compile there. `-DryRun` shows
+  the list and sends nothing.
+- GitHub fetches the table by its commit, so the script stops while
+  `lib/TableView` holds uncommitted edits or a commit that is not pushed. A
+  table change has [its own check.ps1](../../lib/TableView/check.ps1).
+- GitHub's .NET SDK can be newer than the laptop's, so a warning can appear
+  only there. Fix it in the code.
+- Once the run is green, delete the branch: `git push origin --delete work`.
+- Report the run's link and result.
+
+The workflow does not compile the engine, because GitHub has no `3rdParty`: an
+empty file stands in for it, and placeholders for `secrets/keys.json`. The
+laptop therefore still builds engine changes, the installer, any version that
+someone runs, captures and performance measurements.
+
+## Build on the laptop
 
 Run [Build.ps1](../../Build.ps1) from the repository root with `pwsh`. One build
 covers the whole list:

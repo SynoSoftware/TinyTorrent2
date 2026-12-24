@@ -642,7 +642,7 @@ public sealed partial class Editor : INotifyPropertyChanged
         Adapter = Add(
             new(Engine, Text, "network_interface", SettingKind.Text, SettingsCategory.Network)
         );
-        Adapters = [new(string.Empty, Text.Get("settings", "any_adapter"))];
+        Adapters = (AdapterChoice[])[new(string.Empty, Text.Get("settings", "any_adapter"))];
         Adapter.PropertyChanged += (_, _) => UpdateAdapter();
         PortMapping = Add(
             new(Engine, Text, "port_mapping", SettingKind.Boolean, SettingsCategory.Network)
@@ -897,7 +897,7 @@ public sealed partial class Editor : INotifyPropertyChanged
                     .Select(adapter => new AdapterChoice(adapter.Id, adapter.Name))
                     .ToArray()
             );
-            Adapters = [new(string.Empty, Text.Get("settings", "any_adapter")), .. choices];
+            Adapters = (AdapterChoice[])[new(string.Empty, Text.Get("settings", "any_adapter")), .. choices];
             _unavailableAdapter = null;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Adapters)));
             UpdateAdapter();

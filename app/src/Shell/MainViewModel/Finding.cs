@@ -236,7 +236,7 @@ public sealed partial class MainViewModel
                 )
             ))
             .ToArray();
-        return [.. torrents, .. actions.Take(limit - torrents.Length)];
+        return (Suggestion[])[.. torrents, .. actions.Take(limit - torrents.Length)];
     }
 
     private IEnumerable<Suggestion> CommandSuggestions()

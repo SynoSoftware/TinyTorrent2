@@ -1143,7 +1143,7 @@ public sealed partial class Browser : INotifyPropertyChanged
     }
 
     public void Select(LibraryRow? row) =>
-        Select(row is null ? Selection.Empty : new Selection([row], row));
+        Select(row is null ? Selection.Empty : new Selection((object[])[row], row));
 
     internal void Select(Selection selection)
     {

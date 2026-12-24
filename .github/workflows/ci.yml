@@ -1,0 +1,66 @@
+name: CI
+
+# check.ps1 pushes the branch `work`.
+on:
+  push:
+    branches: [main, work]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The app build only copies the engine beside the window, and the checks
+      # below start no engine. Compiling the real one needs 3rdParty.
+      - name: Stand in for the engine
+        run: New-Item -ItemType File -Force artifacts\bin\Engine\Debug\TinyTorrent.exe
+
+      # The capture build compiles everything the normal build does. The project
+      # reads these names as properties. They stand in for secrets/keys.json,
+      # because SourceChecks uses a built-in key; its requests stay in memory.
+      - name: Build the app
+        env:
+          TmdbToken: placeholder
+          OmdbKey: placeholder
+          MdbListKey: placeholder
+          SubDLKey: placeholder
+          SubSourceKey: placeholder
+          OpenSubtitlesKey: placeholder
+        run: dotnet build app\src\TinyTorrent.csproj -c Debug -p:Platform=x64 -p:EnableCapture=true
+
+      # Loading the app's assembly starts the Windows App Runtime that is installed
+      # on the machine. The runner has none, and Windows then asks for it in a
+      # window that holds the script. The restored package carries the version the
+      # app is built with. The framework comes first, because the others depend on it.
+      - name: Install the Windows App Runtime
+        run: |
+          Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
+          $packages = Resolve-Path "$HOME\.nuget\packages\microsoft.windowsappsdk.runtime\*\tools\MSIX\win10-x64"
+          foreach ($name in '2', 'Main.2', 'Singleton.2', 'DDLM.2') {
+            Add-AppxPackage (Join-Path $packages "Microsoft.WindowsAppRuntime.$name.msix")
+          }
+
+      # Every script runs although an earlier one failed, so one run reports
+      # every failure.
+      - name: Check the app
+        timeout-minutes: 10
+        run: |
+          $binary = Resolve-Path artifacts\bin\TinyTorrent\debug_win-x64_capture
+          $failed = foreach ($check in Get-ChildItem app\tests\*Checks.ps1) {
+            Write-Host "::group::$($check.BaseName)"
+            pwsh -NoProfile -File $check -BinaryDirectory $binary | Out-Host
+            $code = $LASTEXITCODE
+            Write-Host '::endgroup::'
+            if ($code -ne 0) { $check.BaseName }
+          }
+          if ($failed) { throw "Failed: $($failed -join ', ')" }

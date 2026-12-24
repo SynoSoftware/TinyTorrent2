@@ -15,7 +15,7 @@ public sealed partial class MainWindow
         await SelectTorrent(new Syno.TableView.Selection([], null));
         Require(!SelectedMap.CanExecute(null), "The selected map was available without a selection.");
         Require(AllMap.CanExecute(null), "The global map was unavailable without a selection.");
-        await SelectTorrent(new Syno.TableView.Selection([target], target));
+        await SelectTorrent(new Syno.TableView.Selection((object[])[target], target));
         Model.OpenInspector();
         Model.Inspector.Select(InspectorSection.General);
         Model.IsFilterOpen = true;
@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         await Open(SelectedMapButton);
         Require(!Model.Inspector.ShowsAllPeers && Model.Inspector.Target == target,
             "The selected map did not inspect the selected torrent.");
-        Require(Model.Selected.SequenceEqual([target]), "Opening a map changed the transfer selection.");
+        Require(Model.Selected.SequenceEqual((Torrent[])[target]), "Opening a map changed the transfer selection.");
         var origin = _mapReturn;
         var menu = (IExpandCollapseProvider)FrameworkElementAutomationPeer
             .CreatePeerForElement(ViewMenu).GetPattern(PatternInterface.ExpandCollapse);
@@ -60,7 +60,7 @@ public sealed partial class MainWindow
         Require(!await Model.Navigation.GoBack(), "Back undid the explicit Properties command.");
         outcomes.Add(new { journey = "Properties cancels map navigation", canceled = true });
 
-        await SelectTorrent(new Syno.TableView.Selection([target], target));
+        await SelectTorrent(new Syno.TableView.Selection((object[])[target], target));
         await ShowConnections(false);
         Model.Filter = target.Matches(TorrentFilter.Downloading)
             ? TorrentFilter.Seeding
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         outcomes.Add(new { journey = "selected scope survives dropped rows and global map returns to Library through Settings", restored = true });
 
         await ShowTorrents();
-        await SelectTorrent(new Syno.TableView.Selection([target], target));
+        await SelectTorrent(new Syno.TableView.Selection((object[])[target], target));
         Model.OpenInspector();
         Model.Inspector.Select(InspectorSection.General);
         await ShowConnections(false);
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         Require(Model.Inspector.Target is null && Model.Inspector.Section == InspectorSection.Peers,
             "Back revived a removed transfer or restored a section that requires it.");
         Require(!Model.Inspector.HasError, "Back showed an error for the removed return target.");
-        Model.Inspector.Show(null, InspectorSection.Speed, selection: [target]);
+        Model.Inspector.Show(null, InspectorSection.Speed, selection: (Torrent[])[target]);
         Model.Inspector.Select(InspectorSection.Speed);
         await CaptureReady(Model.Inspector, () => !Model.Inspector.IsLoading
             && (Model.Inspector.History is not null || Model.Inspector.HasError));

@@ -285,7 +285,7 @@ internal sealed partial class Store
                     video.Kind == VideoKind.Episode
                         ? video.Related
                         :
-                        [
+                        (VideoChoice[])[
                             .. video.Related,
                             new VideoChoice(video.CatalogId, video.VideoId, video.Kind, video.Title)
                             {

@@ -75,7 +75,7 @@ internal sealed partial class SubDL : ISupplier
                 throw new SubtitleException(SubtitleFailure.Format);
             return new([], 1);
         }
-        var title = new Listing(series ? VideoKind.Series : VideoKind.Movie, [reported])
+        var title = new Listing(series ? VideoKind.Series : VideoKind.Movie, (string[])[reported])
         {
             Year = (int?)Number(match, "year"),
             Season = season,

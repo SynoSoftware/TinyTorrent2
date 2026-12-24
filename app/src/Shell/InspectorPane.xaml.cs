@@ -470,7 +470,7 @@ public sealed partial class InspectorPane : UserControl
                 TrackerTable.ItemsSource is IReadOnlyList<Tracker> shown
                 && Model.Trackers is { } next
             )
-                TrackerTable.Release([.. shown.Except(next), .. next.Except(shown)]);
+                TrackerTable.Release((object[])[.. shown.Except(next), .. next.Except(shown)]);
             TrackerTable.ItemsSource = Model.Trackers;
             ShowArrival(TrackerTable, NoTrackers, Model.Trackers is not null);
         }
@@ -551,7 +551,7 @@ public sealed partial class InspectorPane : UserControl
             Bindings.Update();
         _tracking = _library is null;
         if (Trackers is not null)
-            ActionButton.Align([EditTrackers, Reannounce]);
+            ActionButton.Align((ActionButton[])[EditTrackers, Reannounce]);
         if (_library is not null)
             Bindings.StopTracking();
         var text = Model.Text;

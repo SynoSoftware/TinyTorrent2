@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         await ShowTorrents();
         Model.Filter = TorrentFilter.All;
         Model.IsFilterOpen = false;
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         var started = target.Downloaded;
         await CaptureMatrix(

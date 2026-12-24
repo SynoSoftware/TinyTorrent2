@@ -64,8 +64,8 @@ public sealed partial class MainWindow
                     if (installed is null)
                     {
                         return Lines(
-                            [Model.Text.Get(section, "download_body")],
-                            [
+                            (string[])[Model.Text.Get(section, "download_body")],
+                            (string[])[
                                 Model.Text.Get(section, "download_local"),
                                 Model.Text.Get(section, "preparation_time"),
                             ]
@@ -79,8 +79,8 @@ public sealed partial class MainWindow
                         : days < 7 ? Model.Text.FormatCount(section, "update_recent", days)
                         : Model.Text.Format(section, "update_age", days);
                     return Lines(
-                        [body],
-                        [
+                        (string[])[body],
+                        (string[])[
                             Model.Text.Get(section, "update_frequency"),
                             Model.Text.Get(section, "preparation_time"),
                         ]
@@ -105,8 +105,8 @@ public sealed partial class MainWindow
                 ),
             () =>
                 Lines(
-                    [Model.Text.Format(section, "delete_body", Model.Text.Bytes(size))],
-                    [
+                    (string[])[Model.Text.Format(section, "delete_body", Model.Text.Bytes(size))],
+                    (string[])[
                         Model.Text.Get(section, "delete_kept"),
                         Model.Text.Get(section, "restore_time"),
                         Model.Text.Get(section, "preparation_time"),

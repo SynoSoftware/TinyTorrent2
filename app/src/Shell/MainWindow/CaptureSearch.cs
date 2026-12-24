@@ -134,7 +134,7 @@ public sealed partial class MainWindow
         Search.IsSuggestionListOpen = false;
         completed.Add("search-unavailable");
 
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         await ShowSettings(new(SettingsCategory.General));
         list = await Open(properties, "search-properties-settings-before");

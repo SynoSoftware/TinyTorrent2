@@ -90,7 +90,7 @@ internal sealed partial class RequestPolicy
     }
 
     internal Task<RequestBlock?> Read(ProviderAccess access, CancellationToken cancellation) =>
-        Read([access], cancellation);
+        Read((ProviderAccess[])[access], cancellation);
 
     internal Task<RequestBlock?> Read(
         IReadOnlyList<ProviderAccess> scopes,

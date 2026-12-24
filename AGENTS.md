@@ -138,8 +138,10 @@ do not define this product.
   for it; a step in a plan is not that request. Each build costs minutes of
   the owner's 15 W laptop, which agents share, and a five-pair performance
   round costs about 15 minutes more, so the owner decides when one is worth
-  it. Before compiling, launching a built executable, or handling a build
-  failure, read [compilation](docs/agents/compilation.md). Every change that
+  it. When the owner asks for a compile or a check of the app, `check.ps1` has
+  GitHub do it, which leaves the laptop free. Before compiling, launching a
+  built executable, or handling a build failure, read
+  [compilation](docs/agents/compilation.md). Every change that
   is ready joins one build and one round; the changes are measured apart only
   when that round shows a regression.
 - **Owner ruling: finish at source review, and name what is unverified.**

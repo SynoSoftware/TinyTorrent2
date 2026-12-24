@@ -739,7 +739,7 @@ public sealed partial class MainWindow
                         + $"no uptime clock explains it ({string.Join(", ", clocks.Select(clock => clock / 1000))} ms).");
             }
             var heavyOpened = Stopwatch.GetTimestamp();
-            await SelectTorrent(new Syno.TableView.Selection([heavy], heavy));
+            await SelectTorrent(new Syno.TableView.Selection((object[])[heavy], heavy));
             await Connections("inspector-selected-map-open", heavyOpened, selectedCount);
             await Measure("selected-map-baseline", PerformanceInput.Idle(window, 1000));
             await Screenshot("selected-map");
@@ -772,7 +772,7 @@ public sealed partial class MainWindow
                 await Task.Delay(10);
             await CaptureLayout();
             selecting = false;
-            await SelectTorrent(new Syno.TableView.Selection([heavy], heavy));
+            await SelectTorrent(new Syno.TableView.Selection((object[])[heavy], heavy));
             await Until(() => ReferenceEquals(((Syno.TableView.Table)table).ItemsSource, inspector.ShownPeers)
                 && inspector.ShownPeers?.Count == selectedCount, "The final peer table did not publish.");
             await Connections("selection-map-settlement", released, selectedCount);
@@ -811,7 +811,7 @@ public sealed partial class MainWindow
             }
             finally { if (replay) Call(Torrents, "CancelGesture"); }
             overlay = null;
-            await SelectTorrent(new Syno.TableView.Selection([heavy], heavy));
+            await SelectTorrent(new Syno.TableView.Selection((object[])[heavy], heavy));
             await Connections("churn-map-open", Stopwatch.GetTimestamp(), selectedCount);
             await File.WriteAllTextAsync(Path.Combine(directory, "source-churn"), "");
             var dockedViewport = Read<MapViewport>(map!, "_viewport");

@@ -187,7 +187,7 @@ internal sealed class Features
         var videos = new VideoLookup(
             store,
             settled,
-            [
+            (ProviderOption[])[
                 TmdbProvider.Option,
                 WikidataProvider.Option,
                 OmdbProvider.Option,

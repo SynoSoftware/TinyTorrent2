@@ -184,7 +184,7 @@ public sealed partial class MainWindow
                 }
             ),
             new PieceFiles.Named(
-                [new PieceFile("Synthetic renderer fixture.bin", new(0, count))]
+                (PieceFile[])[new PieceFile("Synthetic renderer fixture.bin", new(0, count))]
             )
         );
     }

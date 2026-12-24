@@ -123,7 +123,7 @@ public sealed partial class InspectorPane
         if (!shape.Map)
             return menu;
         menu.AddRange(
-        [
+        (MenuEntry[])[
             new MenuSeparator(),
             new MenuHeading(text.Get("peer_map", "geography"), Segoe.Globe2),
             Choice("countries", !view.Cities || !installed, view with { Cities = false }),
@@ -144,7 +144,7 @@ public sealed partial class InspectorPane
         // would change nothing.
         var animates = MapRenderer.SystemAnimates;
         menu.AddRange(
-        [
+        (MenuEntry[])[
             new MenuSeparator(),
             new MenuSubmenu(
                 text.Get("peer_map", "arc_limit"),
@@ -159,7 +159,7 @@ public sealed partial class InspectorPane
             new MenuSubmenu(
                 text.Get("peer_map", "grouping"),
                 Segoe.Merge,
-                [
+                (MenuEntry[])[
                     Grouping("grouping_none", MapGrouping.None),
                     Grouping("grouping_small", MapGrouping.Small),
                     Grouping("grouping_medium", MapGrouping.Medium),
@@ -169,7 +169,7 @@ public sealed partial class InspectorPane
             new MenuSubmenu(
                 text.Get("peer_map", "animation"),
                 Segoe.Play,
-                [
+                (MenuEntry[])[
                     Animation("animation_off", MapAnimation.Off),
                     Animation("animation_slow", MapAnimation.Slow),
                     Animation("animation_normal", MapAnimation.Normal),
@@ -182,7 +182,7 @@ public sealed partial class InspectorPane
             new MenuSubmenu(
                 text.Get("peer_map", "total_dots"),
                 Segoe.Grid3x3,
-                [
+                (MenuEntry[])[
                     DotTotal("dots_low", MapDotTotal.Low),
                     DotTotal("dots_normal", MapDotTotal.Normal),
                     DotTotal("dots_high", MapDotTotal.High),
@@ -196,7 +196,7 @@ public sealed partial class InspectorPane
             new MenuSubmenu(
                 text.Get("peer_map", "speed_position"),
                 Segoe.Move,
-                [
+                (MenuEntry[])[
                     Choice(
                         "top_left",
                         view.SpeedCorner == MapCorner.TopLeft,

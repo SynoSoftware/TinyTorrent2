@@ -74,7 +74,7 @@ public sealed partial class MainWindow
         };
         StatusSnooze.Flyout = MenuItems.Flyout(
             () =>
-                [
+                (MenuEntry[])[
                     new MenuCommand(Model.Text.Get("notifications", "snooze_hour"), Segoe.BellSnooze,
                         new RelayCommand(() => Model.SnoozeLocations(TimeSpan.FromHours(1)), () => true)),
                     new MenuCommand(Model.Text.Get("notifications", "snooze_hours"), Segoe.BellSnooze,
@@ -237,7 +237,7 @@ public sealed partial class MainWindow
             return;
         var menu = MenuItems.Flyout(
             () =>
-                [
+                (MenuEntry[])[
                     new MenuCommand(
                         Model.Text.Get("notifications", "off_" + @switch),
                         Segoe.BellMinus,

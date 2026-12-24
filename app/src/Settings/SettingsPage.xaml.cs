@@ -238,40 +238,38 @@ public sealed partial class SettingsPage : UserControl
     // own AutomationId.
     public IReadOnlyList<ComboBoxItem> LanguageItems =>
         _languageItems ??=
-        [
-            .. Strings.Languages.Select(language =>
+        Strings.Languages.Select(language =>
+        {
+            var name = new TextBlock { Text = Model.Text.LanguageChoice(language) };
+            _languageNames.Add(name);
+            var flag = new TextBlock
             {
-                var name = new TextBlock { Text = Model.Text.LanguageChoice(language) };
-                _languageNames.Add(name);
-                var flag = new TextBlock
+                Text = Flags.Glyph(Strings.FlagRegion(language)),
+                FontFamily = Flags.Font,
+            };
+            AutomationProperties.SetAccessibilityView(flag, AccessibilityView.Raw);
+            var item = new ComboBoxItem
+            {
+                Tag = language.Name,
+                Content = new StackPanel
                 {
-                    Text = Flags.Glyph(Strings.FlagRegion(language)),
-                    FontFamily = Flags.Font,
-                };
-                AutomationProperties.SetAccessibilityView(flag, AccessibilityView.Raw);
-                var item = new ComboBoxItem
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    Children = { flag, name },
+                },
+            };
+            AutomationProperties.SetName(item, name.Text);
+            AutomationProperties.SetAutomationId(
+                item,
+                language.Name switch
                 {
-                    Tag = language.Name,
-                    Content = new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        Spacing = 6,
-                        Children = { flag, name },
-                    },
-                };
-                AutomationProperties.SetName(item, name.Text);
-                AutomationProperties.SetAutomationId(
-                    item,
-                    language.Name switch
-                    {
-                        "en" => "EnglishLanguage",
-                        "es" => "SpanishLanguage",
-                        _ => language.Name + "Language",
-                    }
-                );
-                return item;
-            }),
-        ];
+                    "en" => "EnglishLanguage",
+                    "es" => "SpanishLanguage",
+                    _ => language.Name + "Language",
+                }
+            );
+            return item;
+        }).ToArray();
 
     // The language items name every other language in the window's language.
     private void ShowLanguageNames()

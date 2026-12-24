@@ -116,7 +116,7 @@ internal sealed class Provider(string key) : IProvider
             Genres = Names(movie, "Genre"),
             Cast = Names(movie, "Actors"),
             Synopsis = Text(movie, "Plot") ?? string.Empty,
-            Records = [record],
+            Records = (VideoRecord[])[record],
             ImdbId = VideoInformation.ParseImdbId(choice.VideoId),
             Ratings = new()
             {

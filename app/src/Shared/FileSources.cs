@@ -480,7 +480,7 @@ internal sealed class FileSources(Database database)
                     while (reader.Read())
                         torrents.Add(reader.GetString(0));
                 }
-                return [.. torrents];
+                return torrents.ToArray();
             },
             cancellation
         );

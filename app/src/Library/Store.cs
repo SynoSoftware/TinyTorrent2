@@ -117,7 +117,7 @@ internal sealed partial class Store(Database database, Imdb.Dataset imdb)
             .Where(entry => entry.ImdbId is null && entry.Kind == FileKind.Video)
             .ToArray();
         var fileNameRatings = await imdb.RatingsByName(
-                [.. withoutId.Select(entry => FileName.Interpret(entry.Name))],
+                withoutId.Select(entry => FileName.Interpret(entry.Name)).ToArray(),
                 cancellation
             )
             .ConfigureAwait(false);

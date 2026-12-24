@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 {
     private async Task CaptureMenus(Torrent target, List<object> outcomes)
     {
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         await CaptureLayout();
         var preparing = Stopwatch.StartNew();

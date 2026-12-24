@@ -10,7 +10,7 @@ internal static partial class FileName
     // Disk discovery asks gozler for these extensions, so they are the one
     // definition of a video, a music and a subtitle file.
     internal static readonly FrozenSet<string> VideoExtensions = FrozenSet.ToFrozenSet(
-        [
+        (string[])[
             ".mkv",
             ".mp4",
             ".avi",
@@ -35,12 +35,12 @@ internal static partial class FileName
     );
 
     internal static readonly FrozenSet<string> AudioExtensions = FrozenSet.ToFrozenSet(
-        [".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".aiff", ".alac"]
+        (string[])[".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma", ".aiff", ".alac"]
     );
 
     // The subtitle formats, which Subtitles reads and Kind counts as documents.
     internal static readonly FrozenSet<string> SubtitleExtensions = FrozenSet.ToFrozenSet(
-        [".srt", ".ass", ".ssa", ".vtt", ".sub"]
+        (string[])[".srt", ".ass", ".ssa", ".vtt", ".sub"]
     );
 
     internal static bool IsSubtitle(string path) =>

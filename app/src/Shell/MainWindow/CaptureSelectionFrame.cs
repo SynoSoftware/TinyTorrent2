@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         if (targets.Length != 2)
             throw new InvalidOperationException("The selection frame review requires two torrents.");
         AppWindow.Resize(new SizeInt32(1600, 1000));
-        Torrents.Selection = new Syno.TableView.Selection([targets[0]], targets[0]);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[targets[0]], targets[0]);
         await SelectTorrent();
         var inspector = Model.Inspector;
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;

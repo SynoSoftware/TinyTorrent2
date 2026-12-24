@@ -229,7 +229,7 @@ public sealed class Registration : INotifyPropertyChanged
             reply.TryGetProperty("broken", out var broken)
             && broken.ValueKind == JsonValueKind.Array
                 ?
-                [
+                (BrokenHandler[])[
                     .. broken
                         .EnumerateArray()
                         .Select(handler => new BrokenHandler(

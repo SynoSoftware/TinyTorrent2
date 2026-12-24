@@ -118,7 +118,7 @@ public sealed partial class MainWindow
         };
         if (
             !await sources.AcceptDisk(
-                new DiskChanges { Added = [file], Confirms = true },
+                new DiskChanges { Added = (DiskFile[])[file], Confirms = true },
                 CancellationToken.None
             )
         )
@@ -175,7 +175,7 @@ public sealed partial class MainWindow
 
             await ShowState(new(DiskStatus.Stopped));
             await Keep("discovery-bar-stopped-" + suffix);
-            await ShowState(new(DiskStatus.Indexing) { Drives = [@"D:\"] });
+            await ShowState(new(DiskStatus.Indexing) { Drives = (string[])[@"D:\"] });
             await Keep("discovery-bar-indexing-" + suffix);
             await ShowState(new(DiskStatus.Current));
         }

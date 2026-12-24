@@ -105,7 +105,7 @@ public sealed partial class MainWindow
         }
         if (Model.Subtitles is { } subtitles)
         {
-            await subtitles.SetLanguages(["en", "es", "pt", "de"]);
+            await subtitles.SetLanguages((string[])["en", "es", "pt", "de"]);
             await CapturePage("plugins-languages", SettingsContent);
             completed.Add("plugins-languages");
             await subtitles.SetLanguages([]);
@@ -260,7 +260,7 @@ public sealed partial class MainWindow
             )
         );
         var target = Model.VisibleTorrents[0];
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         Run(Model.Properties);
         Model.Inspector.Select(InspectorSection.General);
@@ -365,7 +365,7 @@ public sealed partial class MainWindow
             {
                 Sample();
                 stage = "alternate";
-                if (!await SelectTorrent(new Syno.TableView.Selection([alternate], alternate)))
+                if (!await SelectTorrent(new Syno.TableView.Selection((object[])[alternate], alternate)))
                     throw new InvalidOperationException(
                         "The Pieces switch did not accept the alternate torrent."
                     );
@@ -373,7 +373,7 @@ public sealed partial class MainWindow
                 if (rapid)
                 {
                     stage = "return";
-                    if (!await SelectTorrent(new Syno.TableView.Selection([target], target)))
+                    if (!await SelectTorrent(new Syno.TableView.Selection((object[])[target], target)))
                         throw new InvalidOperationException(
                             "The rapid Pieces switch did not accept the latest torrent."
                         );
@@ -502,7 +502,7 @@ public sealed partial class MainWindow
             Input = new AccountInput.OwnKey(new Secret.Typed("offline-capture")),
         };
         await subtitles.Save(account);
-        await subtitles.SetLanguages(["en"]);
+        await subtitles.SetLanguages((string[])["en"]);
         var entries = Model
             .Library.Selection.Items.Cast<LibraryRow>()
             .Select(row => row.Entry.EntryId)

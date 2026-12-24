@@ -295,7 +295,7 @@ public sealed record RatingSource(
 
     /// <summary>Every source, in the order Library shows them.</summary>
     public static IReadOnlyList<RatingSource> All { get; } =
-    [Imdb, Tmdb, RottenTomatoes, Popcornmeter, Metacritic];
+    (RatingSource[])[Imdb, Tmdb, RottenTomatoes, Popcornmeter, Metacritic];
 }
 
 internal sealed record Episode(int Season, int Number, string Name, string Synopsis);

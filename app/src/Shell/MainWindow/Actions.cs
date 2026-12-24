@@ -27,7 +27,7 @@ public sealed partial class MainWindow
     private bool _fillsView;
 
     private IReadOnlyList<MenuEntry> WorkspaceMenu(string group) =>
-        [
+        (MenuEntry[])[
             new MenuChoice(Model.Text.Get("window", "torrents"), Syno.Segoe.List,
                 NavigationPage == WindowPage.Torrents, Model.ShowTorrents)
             {
@@ -43,21 +43,19 @@ public sealed partial class MainWindow
         ];
 
     private IReadOnlyList<MenuEntry> LanguageMenu() =>
-        [
-            .. Strings.Languages.Select(language => new MenuChoice(
-                Model.Text.LanguageChoice(language),
-                null,
-                Model.Text.Language == language.Name,
-                new RelayCommand(
-                    () => Model.Settings.SelectLanguage(language.Name),
-                    () => Model.Settings.CanSelectLanguage
-                )
+        Strings.Languages.Select(language => new MenuChoice(
+            Model.Text.LanguageChoice(language),
+            null,
+            Model.Text.Language == language.Name,
+            new RelayCommand(
+                () => Model.Settings.SelectLanguage(language.Name),
+                () => Model.Settings.CanSelectLanguage
             )
-            {
-                FlagRegion = Strings.FlagRegion(language),
-                Group = "Language",
-            }),
-        ];
+        )
+        {
+            FlagRegion = Strings.FlagRegion(language),
+            Group = "Language",
+        }).ToArray();
 
     private void OnQueueKey(object sender, KeyRoutedEventArgs args)
     {
@@ -114,7 +112,7 @@ public sealed partial class MainWindow
         // enabled state, so only the language changes them.
         MenuItems.Fill(
             FileMenu.Items,
-            [
+            (MenuEntry[])[
                 Command("add_file", Model.Add, Syno.Segoe.FilePlus),
                 Command("add_magnet", Model.AddMagnet, Syno.Segoe.Link),
                 new MenuSeparator(),
@@ -127,7 +125,7 @@ public sealed partial class MainWindow
         );
         MenuItems.Fill(
             HelpMenu.Items,
-            [
+            (MenuEntry[])[
                 new MenuCommand(
                     Model.UpdateText,
                     Syno.Segoe.CircleFadingArrowUp,
@@ -268,9 +266,9 @@ public sealed partial class MainWindow
         MenuItems.Fill(
             TorrentMenu.Items,
             library
-                ? [.. LibraryMenu(), .. DiscoveryMenu()]
+                ? (MenuEntry[])[.. LibraryMenu(), .. DiscoveryMenu()]
                 :
-                [
+                (MenuEntry[])[
                     new MenuHeading(Model.SelectionText, Syno.Segoe.ListChecks),
                     .. Selection(properties: true),
                     new MenuSeparator(),
@@ -329,7 +327,7 @@ public sealed partial class MainWindow
     {
         _selectionMenu ??= MenuItems.Flyout(
             () =>
-                [
+                (MenuEntry[])[
                     new MenuHeading(
                         Torrents.Selection.Items.Count == 1
                             ? ((Torrent)Torrents.Selection.Items[0]).Name
@@ -370,7 +368,7 @@ public sealed partial class MainWindow
         yield return new MenuSubmenu(
             Model.Text.Get("menus", "queue"),
             Syno.Segoe.ListOrdered,
-            [
+            (MenuEntry[])[
                 Command("up", Model.Up, Syno.Segoe.ArrowUp),
                 Command("down", Model.Down, Syno.Segoe.ArrowDown),
                 Command("top", Model.Top, Syno.Segoe.ArrowUpToLine),

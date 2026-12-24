@@ -336,7 +336,7 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
     private IReadOnlyList<ConnectionChange> CreateModeRows(Proposal? proposal) =>
         proposal?.EnablesLimits == true
             ?
-            [
+            (ConnectionChange[])[
                 new(
                     Text.Get("transfer_limits", "control"),
                     _main.LimitsTitle(LimitProfile.None),
@@ -350,7 +350,7 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
     {
         var saved = SavedQueue;
         return
-        [
+        (ConnectionChange[])[
             Row(
                 Text.Get("settings", "active_downloads"),
                 saved?.Downloads,
@@ -687,7 +687,7 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
     }
 
     private IReadOnlyList<ConnectionChange> PairRows(Caps? saved, Caps? next) =>
-        [
+        (ConnectionChange[])[
             Row(
                 Text.Get("limits", "download_limit"),
                 saved?.Download,

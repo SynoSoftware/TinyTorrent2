@@ -54,7 +54,7 @@ public sealed partial class MainWindow
                             );
                     }
                 }
-                Torrents.Selection = new Syno.TableView.Selection([target], target);
+                Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
                 await SelectTorrent();
                 Run(Model.Properties);
                 Model.Inspector.Select(InspectorSection.General);
@@ -510,7 +510,7 @@ public sealed partial class MainWindow
                     asked.ToDictionary(torrent => torrent.TorrentId, torrent => torrent.Question!)
                 )
             );
-            await SelectTorrent(new Syno.TableView.Selection([asked[0]], asked[0]));
+            await SelectTorrent(new Syno.TableView.Selection((object[])[asked[0]], asked[0]));
             Model.OpenInspector();
             Model.Inspector.Select(InspectorSection.General);
             await CaptureReady(Model.Inspector, () => !Model.Inspector.IsLoading);
@@ -538,7 +538,7 @@ public sealed partial class MainWindow
 
         var target = Model.Torrents.First();
         var count = Model.Torrents.Count;
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         Torrents.FocusRows(FocusState.Keyboard);
         var removing = ShowRemoval([target], DeletionMode.Recycle);
         await CaptureLayout();

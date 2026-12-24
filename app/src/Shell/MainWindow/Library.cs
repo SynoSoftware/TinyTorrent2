@@ -239,7 +239,7 @@ public sealed partial class MainWindow
     private MenuFlyout LibraryContextMenu() =>
         MenuItems.Flyout(
             () =>
-                [
+                (MenuEntry[])[
                     new MenuHeading(
                         Model.Library.Selected?.Title
                             ?? Model.Text.Format(
@@ -255,7 +255,7 @@ public sealed partial class MainWindow
         );
 
     private IEnumerable<MenuEntry> LibraryMenu() =>
-        [
+        (MenuEntry[])[
             Command("open", Model.Library.Open, Syno.Segoe.Play),
             Command("open_folder", Model.Library.OpenFolder, Syno.Segoe.FolderOpen),
             Command("properties", Model.Library.Properties, Syno.Segoe.Info),

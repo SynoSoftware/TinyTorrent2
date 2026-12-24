@@ -65,7 +65,7 @@ TinyTorrent**, checked, unless Windows needs a restart first.
 
 The command builds Release x64 for the engine and publishes the product UI. It
 waits while another build or installer runs, and
-[builds into a folder that no running program uses](../docs/agents/compilation.md#build),
+[builds into a folder that no running program uses](../docs/agents/compilation.md#build-on-the-laptop),
 so a running TinyTorrent stays as it is. It packages a fresh publish directory,
 checks that both executables have the requested version, includes licence
 notices, and writes the installer and its SHA-256 checksum to

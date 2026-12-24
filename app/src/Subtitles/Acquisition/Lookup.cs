@@ -138,7 +138,7 @@ internal sealed partial class Acquisition
         if (choices)
             return candidates;
         if (exact is not null)
-            return [exact with { Exact = true }];
+            return (SubtitleCandidate[])[exact with { Exact = true }];
         if (supplier.SupportsHash && lookup.Hash is null)
             return [];
         return candidates
@@ -161,7 +161,7 @@ internal sealed partial class Acquisition
         RequestKey.Create(
             RequireSupplier(SupplierId).ProviderId,
             "search-count",
-            [Query(fileName), language]
+            (string[])[Query(fileName), language]
         );
 
     // What the search limit counts for a video: its title and year, with the
@@ -180,7 +180,7 @@ internal sealed partial class Acquisition
         RequestKey.Create(
             RequireSupplier(SupplierId).ProviderId,
             "search",
-            [
+            (string[])[
                 RequireSupplier(SupplierId).Question(lookup),
                 lookup.Language,
                 lookup.Hash ?? string.Empty,

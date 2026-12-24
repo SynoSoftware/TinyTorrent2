@@ -77,13 +77,11 @@ public sealed partial class MainWindow
         return new MenuSubmenu(
             Model.Text.Get("discovery", "leave_out"),
             Segoe.CircleOff,
-            [
-                .. folders.Select(folder => new MenuCommand(
-                    folder,
-                    Segoe.Folder,
-                    new RelayCommand(() => Model.LeaveOut(folder), () => Model.Disk is not null)
-                )),
-            ]
+            folders.Select(folder => new MenuCommand(
+                folder,
+                Segoe.Folder,
+                new RelayCommand(() => Model.LeaveOut(folder), () => Model.Disk is not null)
+            )).ToArray()
         )
         {
             AccessKey = Model.Text.MenuKey("leave_out"),

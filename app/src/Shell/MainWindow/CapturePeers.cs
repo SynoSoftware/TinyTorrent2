@@ -181,7 +181,7 @@ public sealed partial class MainWindow
                     var circle = new MapArcs.GreatCircle(source, destination);
                     var crest = circle.At(.5);
                     viewport.Fit();
-                    model.Update(CapturePopulation(model, [MakePeer(0, 1048576, 0, destination)]), origin, Model.Text, cities: true);
+                    model.Update(CapturePopulation(model, (Peer[])[MakePeer(0, 1048576, 0, destination)]), origin, Model.Text, cities: true);
                     await Settle();
                     var route = Read<System.Collections.IEnumerable>(CaptureArcs(renderer), "_routes").Cast<object>().Single();
                     T Property<T>(string name) => (T)route.GetType().GetProperty(name, Flags)!.GetValue(route)!;
@@ -380,14 +380,14 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Analytical polar motion escaped the sampled route bounds.");
         var hidden = new MapDots<object>(1024);
         var hiddenRoute = new object();
-        hidden.Update(new([new(hiddenRoute, 1048576, 0, 320)], 400000, 1048576, .5, 1), 0);
-        hidden.Update(new([new(hiddenRoute, 1, 0, 320)], 400000, 1048576, .5, 1), Stopwatch.Frequency);
+        hidden.Update(new((MapDots<object>.Traffic[])[new(hiddenRoute, 1048576, 0, 320)], 400000, 1048576, .5, 1), 0);
+        hidden.Update(new((MapDots<object>.Traffic[])[new(hiddenRoute, 1, 0, 320)], 400000, 1048576, .5, 1), Stopwatch.Frequency);
         if (hidden.Wait(departures: false) != TimeSpan.FromSeconds(10))
             throw new InvalidOperationException("Hidden traffic lost the size-change deadline.");
         hidden.Advance(20 * Stopwatch.Frequency);
         if (hidden.Bytes != 1024 || hidden.Flying.Count != 0 || hidden.Wait(departures: false) is not null)
             throw new InvalidOperationException("Hidden traffic did not settle its size or replayed expired dots.");
-        hidden.Update(new([new(hiddenRoute, 1048576, 1048576, 320)], 10000, 1048576, .5, 1), 20 * Stopwatch.Frequency);
+        hidden.Update(new((MapDots<object>.Traffic[])[new(hiddenRoute, 1048576, 1048576, 320)], 10000, 1048576, .5, 1), 20 * Stopwatch.Frequency);
         hidden.Advance(80 * Stopwatch.Frequency);
         if (hidden.Flying.Count > 1 || hidden.Flying.Any(dot => dot.Progress(80 * Stopwatch.Frequency) >= 1))
             throw new InvalidOperationException("A batched hidden interval exceeded the cap or replayed an expired dot.");
@@ -395,13 +395,13 @@ public sealed partial class MainWindow
 
         var route = new object();
         var dots = new MapDots<object>(1024);
-        dots.Update(new([new(route, 65536, 0, 320)], 400000, 1048576, .5, 1), 0);
+        dots.Update(new((MapDots<object>.Traffic[])[new(route, 65536, 0, 320)], 400000, 1048576, .5, 1), 0);
         dots.Advance(Stopwatch.Frequency / 2);
         if (dots.Flying.Count == 0)
             throw new InvalidOperationException("The suspension fixture did not start download dots.");
         var bytes = dots.Bytes;
         dots.Clear();
-        dots.Update(new([new(route, 0, 65536, 320)], 400000, 1048576, .5, 1), 20 * Stopwatch.Frequency);
+        dots.Update(new((MapDots<object>.Traffic[])[new(route, 0, 65536, 320)], 400000, 1048576, .5, 1), 20 * Stopwatch.Frequency);
         if (dots.Flying.Count != 0 || dots.Bytes != bytes)
             throw new InvalidOperationException("Resuming counted disabled traffic or lost the last dot size.");
         dots.Advance(21 * Stopwatch.Frequency);
@@ -443,7 +443,7 @@ public sealed partial class MainWindow
                 owner.Places = null;
                 var model = new MapModel(owner);
                 var peer = MakePeer(65536);
-                model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
+                model.Update(CapturePopulation(model, (Peer[])[peer]), origin, Model.Text, cities: false);
                 var map = new PeerMap(model) { Width = 640, Height = 400 };
                 Grid.SetRow(map, 1);
                 Root.Children.Add(map);
@@ -457,16 +457,16 @@ public sealed partial class MainWindow
                     await Until(() => CaptureMapIdle(map) && !painter.HasPicture
                         && !renderer.IsFading, "The initial map did not settle.");
                     var pictures = map.MotionPictures;
-                    model.Update(CapturePopulation(model, [MakePeer(65536, torrent: "map-replacement")]), origin, Model.Text, cities: false);
+                    model.Update(CapturePopulation(model, (Peer[])[MakePeer(65536, torrent: "map-replacement")]), origin, Model.Text, cities: false);
                     await Until(() => CaptureMapIdle(map), "An equivalent torrent switch did not prepare.");
                     if (map.MotionPictures != pictures || painter.HasPicture)
                         throw new InvalidOperationException("Equivalent peer facts redrew the same map.");
-                    model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
+                    model.Update(CapturePopulation(model, (Peer[])[peer]), origin, Model.Text, cities: false);
                     await Until(() => CaptureMapIdle(map), "The original observations did not prepare.");
                     outcomes.Add(new { journey = "map equivalent torrent switch", redrawn = false });
                     if (!paused)
                     {
-                        map.Select([peer]);
+                        map.Select((object[])[peer]);
                         await Until(() => Read<MapModel.Selection>(map, "_selection").HasPeers
                             && !Read<bool>(map, "_selecting"), "Selected peer places did not prepare.");
                         map.Select([]);
@@ -482,9 +482,9 @@ public sealed partial class MainWindow
                         };
                         try
                         {
-                            map.Select([peer]);
+                            map.Select((object[])[peer]);
                             await selecting.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                            map.Select([MakePeer(0)]);
+                            map.Select((object[])[MakePeer(0)]);
                             map.Select([]);
                             if (Read<MapModel.Selection>(map, "_selection").HasPeers)
                                 throw new InvalidOperationException("Clearing selection waited for preparation.");
@@ -506,7 +506,7 @@ public sealed partial class MainWindow
                         var viewport = Read<MapViewport>(map, "_viewport");
                         viewport.SetView(8, new Vector2(10, -50), 1);
                         peer.Update(MakePeer(2097152));
-                        model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
+                        model.Update(CapturePopulation(model, (Peer[])[peer]), origin, Model.Text, cities: false);
                         await Until(() => CaptureMapIdle(map) && !renderer.IsFading,
                             "The map's first offscreen activity fade did not settle.");
                         // The chosen places' description is made from the current placements.
@@ -517,7 +517,7 @@ public sealed partial class MainWindow
                         if (chosen.Members[0].Group.Down != 65536)
                             throw new InvalidOperationException("Worker aggregation mutated a published inspection snapshot.");
                         peer.Update(MakePeer(2097153));
-                        model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
+                        model.Update(CapturePopulation(model, (Peer[])[peer]), origin, Model.Text, cities: false);
                         await Until(() => CaptureMapIdle(map), "The unchanged map preparation did not finish.");
                         if (renderer.IsFading)
                             throw new InvalidOperationException("An offscreen country's old strength restarted an activity fade.");
@@ -546,7 +546,7 @@ public sealed partial class MainWindow
                         var retainedRoute = Read<System.Collections.IEnumerable>(CaptureArcs(renderer), "_routes").Cast<object>().Single();
                         var arrangement = Read<int>(CaptureArcs(renderer), "_arrangement");
                         peer.Update(MakePeer(0, "leecher", 65536));
-                        model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
+                        model.Update(CapturePopulation(model, (Peer[])[peer]), origin, Model.Text, cities: false);
                         await Until(() => CaptureMapIdle(map), "The role and direction update did not prepare.");
                         var updated = Read<MapModel.Presentation>(renderer, "_model").Destinations[0];
                         if (updated.Key != retained.Key || retained.Members[0].Group.Down != retainedRate
@@ -555,7 +555,7 @@ public sealed partial class MainWindow
                             || Read<int>(CaptureArcs(renderer), "_arrangement") == arrangement)
                             throw new InvalidOperationException("Retained membership lost a role, rate or direction change.");
                         peer.Update(MakePeer(65536));
-                        model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
+                        model.Update(CapturePopulation(model, (Peer[])[peer]), origin, Model.Text, cities: false);
                         await Until(() => CaptureMapIdle(map) && !renderer.IsFading,
                             "The fade fixture did not settle.");
                         var strengths = Read<Dictionary<MapModel.DestinationKey, float>>(CaptureArcs(renderer), "_displayed");
@@ -563,7 +563,7 @@ public sealed partial class MainWindow
                         for (var sample = 1; sample <= 4; sample++)
                         {
                             peer.Update(MakePeer(65536 + sample * 2500));
-                            model.Update(CapturePopulation(model, [peer]), origin, Model.Text, cities: false);
+                            model.Update(CapturePopulation(model, (Peer[])[peer]), origin, Model.Text, cities: false);
                             await Task.Delay(400);
                         }
                         if (strengths[retained.Key] <= before)
@@ -618,7 +618,7 @@ public sealed partial class MainWindow
                     };
                     try
                     {
-                        model.Update(CapturePopulation(model, [MakePeer(1048576)]), origin, Model.Text, cities: false);
+                        model.Update(CapturePopulation(model, (Peer[])[MakePeer(1048576)]), origin, Model.Text, cities: false);
                         await preparing.Task.WaitAsync(TimeSpan.FromSeconds(5));
                         Root.Children.Remove(map);
                     }
@@ -764,7 +764,7 @@ public sealed partial class MainWindow
         var targets = Model.Torrents.Take(2).ToArray();
         if (targets.Length != 2)
             throw new InvalidOperationException("Selection review requires two torrents.");
-        Torrents.Selection = new Syno.TableView.Selection([targets[0]], targets[0]);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[targets[0]], targets[0]);
         await SelectTorrent();
         Run(Model.Properties);
         var inspector = Model.Inspector;
@@ -784,7 +784,7 @@ public sealed partial class MainWindow
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellation);
         });
         await preparingSelection.Task.WaitAsync(TimeSpan.FromSeconds(20));
-        Torrents.Selection = new Syno.TableView.Selection([targets[1]], targets[1]);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[targets[1]], targets[1]);
         try
         {
             await preparation.WaitAsync(TimeSpan.FromSeconds(20));
@@ -796,7 +796,7 @@ public sealed partial class MainWindow
         if (!preparedInBackground || Model.Current != targets[1])
             throw new InvalidOperationException("Background preparation blocked immediate selection.");
         outcomes.Add(new { journey = "nonblocking TableView preparation", workerThread = true, cancelledOnSelection = true });
-        Torrents.Selection = new Syno.TableView.Selection([targets[0]], targets[0]);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[targets[0]], targets[0]);
         foreach (var section in new[]
         {
             InspectorSection.General, InspectorSection.Files, InspectorSection.Trackers, InspectorSection.Pieces,
@@ -819,7 +819,7 @@ public sealed partial class MainWindow
                 {
                     var target = targets[(index + 1) % targets.Length];
                     var clock = Stopwatch.StartNew();
-                    Torrents.Selection = new Syno.TableView.Selection([target], target);
+                    Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
                     times.Add(clock.Elapsed.TotalMilliseconds);
                     if (Model.Current != target)
                         throw new InvalidOperationException("Selection did not accept the latest row immediately.");
@@ -917,7 +917,7 @@ public sealed partial class MainWindow
             {
                 applying = inspector.ApplyCapturedPeers(targets[0].TorrentId, rows);
                 await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                Torrents.Selection = new Syno.TableView.Selection([targets[1]], targets[1]);
+                Torrents.Selection = new Syno.TableView.Selection((object[])[targets[1]], targets[1]);
                 var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 _ = new FrameCallback(DispatcherQueue, () =>
                 {
@@ -977,7 +977,7 @@ public sealed partial class MainWindow
         Model.CloseInspector();
         var closed = context.GetValue(inspector);
         foreach (var torrent in Model.Torrents)
-            Torrents.Selection = new Syno.TableView.Selection([torrent], torrent);
+            Torrents.Selection = new Syno.TableView.Selection((object[])[torrent], torrent);
         await CaptureLayout();
         if (inspector.IsActive || !Equals(closed, context.GetValue(inspector)) || frame.GetValue(inspector) is not null)
             throw new InvalidOperationException("Closed inspector observed torrent selection.");
@@ -988,7 +988,7 @@ public sealed partial class MainWindow
         Model.IsInspectorCompact = true;
         closed = context.GetValue(inspector);
         var target = Model.Torrents.First(torrent => torrent != Model.Current);
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await CaptureLayout();
         if (inspector.IsActive || !Equals(closed, context.GetValue(inspector)))
             throw new InvalidOperationException("Compact inspector observed torrent selection.");
@@ -1105,7 +1105,7 @@ public sealed partial class MainWindow
     {
         await ShowTorrents();
         Model.Filter = TorrentFilter.All;
-        Torrents.Selection = new Syno.TableView.Selection([target], target);
+        Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         Run(Model.Properties);
         var inspector = Model.Inspector;
@@ -1462,7 +1462,7 @@ public sealed partial class MainWindow
                 .SetValue(inspector, new[] { estimated, located });
             inspector.Refresh();
             var table = (Syno.TableView.Table)pane.FindName("Peers");
-            table.Selection = new Syno.TableView.Selection([located], located);
+            table.Selection = new Syno.TableView.Selection((object[])[located], located);
             await CaptureUi("peers-coincident-selection");
             completed.Add("peers-coincident-selection");
             var selected = CaptureElements(pane).OfType<PeerMap>().Single();
@@ -1805,7 +1805,7 @@ public sealed partial class MainWindow
                 var second = selectedField.GetValue(chooser);
                 await inspector.PeersReady;
                 var row = inspector.ShownPeers!.First();
-                table.Selection = new Syno.TableView.Selection([row], row);
+                table.Selection = new Syno.TableView.Selection((object[])[row], row);
                 await CaptureLayout();
                 var preserved = inspector.Places?.SetEquals(place) == true;
                 if (Equals(first, second) || !preserved)
@@ -1845,7 +1845,7 @@ public sealed partial class MainWindow
             Keeps(zoomedOut);
             string Merges(IEnumerable<MapModel.Destination> destinations) =>
                 string.Join(";", destinations.Select(destination => string.Join(",", destination.Members.Select(member => member.Key))));
-            if (!zoomedOut.Destinations.Any(destination => Merges([destination]) == Merges([merged])))
+            if (!zoomedOut.Destinations.Any(destination => Merges((MapModel.Destination[])[destination]) == Merges((MapModel.Destination[])[merged])))
                 throw new InvalidOperationException("Zooming out did not join the merged destination again.");
             // Only the rates change: the map keeps its origin and detail, which otherwise
             // regroup it on purpose.
@@ -1971,7 +1971,7 @@ public sealed partial class MainWindow
                 var change = CaptureRates(peer, download);
                 var replies = (List<Swarm.Reply>?)mapReplies.GetValue(inspector)
                     ?? throw new InvalidOperationException("The map takes no changes for this view.");
-                replies.Add(new(new Swarm(peer.TorrentId, []), [(peer, change)], [], [], 0, 0));
+                replies.Add(new(new Swarm(peer.TorrentId, []), ((Peer Peer, Peer.Change Change)[])[(peer, change)], [], [], 0, 0));
                 endMapRound.Invoke(inspector, null);
             }
 
@@ -2314,7 +2314,7 @@ public sealed partial class MainWindow
     private static void OrderPeerColumns(Syno.TableView.Table table) =>
         table.Layout = table.Layout with
         {
-            Order = ["connection", "state", "down", "up", "downloaded", "uploaded", "city", "endpoint"],
+            Order = (string[])["connection", "state", "down", "up", "downloaded", "uploaded", "city", "endpoint"],
         };
 
     private static JsonElement PeerRows(int count) =>

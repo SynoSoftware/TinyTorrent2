@@ -227,11 +227,11 @@ internal static class Gozler
         {
             return probed.Knows;
         }
-        FolderChoices probe = new([new(@"C:\probe", Shown: false), new(@"C:\probe\inner", Shown: true)]);
+        FolderChoices probe = new((FolderChoice[])[new(@"C:\probe", Shown: false), new(@"C:\probe\inner", Shown: true)]);
         Reply reply;
         try
         {
-            reply = await Run([.. Arguments(probe), FilesOption, FoldersOption, "--version"], cancellation)
+            reply = await Run((string[])[.. Arguments(probe), FilesOption, FoldersOption, "--version"], cancellation)
                 .ConfigureAwait(false);
         }
         catch (GozlerException)
@@ -259,7 +259,7 @@ internal static class Gozler
 
     internal static async Task<IReadOnlyList<GozlerVolume>> Status(CancellationToken cancellation)
     {
-        var reply = await Run(["--json", "--status"], cancellation).ConfigureAwait(false);
+        var reply = await Run((string[])["--json", "--status"], cancellation).ConfigureAwait(false);
         if (reply.Code is not (0 or 2))
         {
             throw Explain(reply);
@@ -340,7 +340,7 @@ internal static class Gozler
         try
         {
             return
-            [
+            (string[])[
                 .. Directory
                     .EnumerateDirectories(profiles, "*", options)
                     .Select(profile => Path.Combine(profile, "AppData")),

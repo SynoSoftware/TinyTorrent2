@@ -35,7 +35,7 @@ public sealed partial class Inspector
             _viewSwarms = [null];
             slot = 0;
         }
-        return ApplyPeers([(slot, torrentId, rows)], _context);
+        return ApplyPeers(((int Slot, string TorrentId, JsonElement Rows)[])[(slot, torrentId, rows)], _context);
     }
 #endif
     private static readonly PropertyChangedEventArgs ShownPeersChanged = new(nameof(ShownPeers));
@@ -379,7 +379,7 @@ public sealed partial class Inspector
     private IEnumerable<Torrent>? Narrowed =>
         ShowsAllPeers ? null
         : PeerSelection is { } selected ? selected.Where(_owner.Contains)
-        : _target is not null ? [_target]
+        : _target is not null ? (Torrent[])[_target]
         : _owner.Selected.Count == 0 ? null
         : _owner.Selected;
 
@@ -505,7 +505,7 @@ public sealed partial class Inspector
                 using var detail = await capture(targets[slot]);
                 if (detail.RootElement.GetProperty("peers") is not { ValueKind: not JsonValueKind.Null } rows)
                     continue;
-                var refresh = await ApplyPeers([(slot, targets[slot].TorrentId, rows)], context);
+                var refresh = await ApplyPeers(((int Slot, string TorrentId, JsonElement Rows)[])[(slot, targets[slot].TorrentId, rows)], context);
                 if (!IsCurrent(context))
                     return false;
                 if (refresh)
