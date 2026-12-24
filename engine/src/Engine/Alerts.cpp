@@ -586,10 +586,7 @@ void Engine::State::On(lt::cache_flushed_alert const& alert)
     {
         torrent->cacheWrite = CacheWrite::Written;
         FinishFiles(*torrent);
-        // Work that began during the write delays the rename, and the
-        // resumed download writes again, so the next attempt flushes again.
-        if (torrent->cacheWrite == CacheWrite::Written)
-            torrent->cacheWrite = CacheWrite::Pending;
+        // Work that began during the write delays the rename.
         if (!IsShuttingDown())
             torrent->ApplyIntent();
     }

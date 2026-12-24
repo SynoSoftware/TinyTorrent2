@@ -305,8 +305,11 @@ void Engine::State::ContinueSearches()
             EndLookouts(id, std::nullopt);
             continue;
         }
+        // Moving a whole library starts a search for every torrent. One that
+        // gozler has no room for waits, except after the person's answer,
+        // which needs no gozler.
         auto& worker = locations.VolumeWorker(torrent.facts.savePath);
-        if (!worker.HasRoom())
+        if (!worker.HasRoom() || (!torrent.answer && !finder.HasRoom()))
             continue;
         torrent.search = PassPhase::Running;
         worker.Run(

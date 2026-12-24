@@ -11,10 +11,6 @@
 
 namespace tt::desktop
 {
-// Whether a toast goes to the open window instead of a popup. Problems and
-// completions do; additions and the background toast always use a popup, so
-// they do not raise the window.
-bool UsesWindow(ToastKind kind);
 // The Settings switch that turns off toasts of `kind`, wherever they show.
 std::optional<Setting> Switch(ToastKind kind);
 // The product icon with Windows' error mark, which the tray and the popups

@@ -1061,6 +1061,12 @@ void Engine::State::FailMove(Move& moving, Problem problem)
         auto paths = FilePaths(Working(*member), moving.destination, false);
         held.insert(paths.begin(), paths.end());
     }
+    // The files that can be at the destination already.
+    auto arrived = held;
+    arrived.insert(moving.placed.begin(), moving.placed.end());
+    arrived.insert(moving.moved.begin(), moving.moved.end());
+    // The waiting members whose files are all still in their old folder.
+    std::vector<std::string> untouched;
     for (auto member = last; member != moving.ids.end();)
     {
         // A member removed while this move saved leaves at its turn instead.
@@ -1073,6 +1079,9 @@ void Engine::State::FailMove(Move& moving, Problem problem)
             ++member;
             continue;
         }
+        if (unavailable && std::none_of(paths.begin(), paths.end(),
+            [&arrived](auto const& path) { return arrived.contains(path); }))
+            untouched.push_back(*member);
         held.insert(paths.begin(), paths.end());
         // Failed members stay together after the current one. The new paths
         // can reach a member already passed, so the search starts again.
@@ -1081,13 +1090,14 @@ void Engine::State::FailMove(Move& moving, Problem problem)
     }
     std::vector<std::string> failed(first, last);
     // Unless the move was interrupted, the files are complete in their save
-    // folder, so the new marker clears. A member that recovers an interrupted
-    // move keeps its marker, because its files can still be in two folders.
+    // folder, so the new marker clears, as an untouched member's always does.
+    // A member that recovers an interrupted move keeps its marker, because
+    // its files can still be in two folders.
     // A kept marker waits for the person, and is no unfinished task:
     // continuing a failed move on its own would repeat the failure.
-    auto clears = [&moving, interrupted = problem.kind == ProblemKind::MoveInterrupted ||
+    auto clears = [&moving, untouched, interrupted = problem.kind == ProblemKind::MoveInterrupted ||
         (problem.kind == ProblemKind::MoveSourceUnavailable && moving.phase == MovePhase::Copying)](std::string const& id)
-        { return !interrupted && !Contains(moving.recovering, id); };
+        { return (!interrupted || Contains(untouched, id)) && !Contains(moving.recovering, id); };
     auto settle = [](Facts& facts, bool clear)
     {
         if (clear)

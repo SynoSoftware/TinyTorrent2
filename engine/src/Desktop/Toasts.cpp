@@ -35,11 +35,6 @@ bool DestinationError(Toast const& toast)
 }
 }
 
-bool UsesWindow(ToastKind kind)
-{
-    return IsProblem(kind) || kind == ToastKind::Completed || kind == ToastKind::Followed;
-}
-
 std::optional<Setting> Switch(ToastKind kind)
 {
     switch (kind)
@@ -154,7 +149,8 @@ void Toasts::Queue(Toast toast)
             commands_.window(toast);
         return;
     }
-    if (kind == ToastKind::Completed && commands_.window(toast))
+    // Problems reach the open window through Notify, once their burst ends.
+    if ((kind == ToastKind::Completed || kind == ToastKind::Followed) && commands_.window(toast))
     {
         return;
     }

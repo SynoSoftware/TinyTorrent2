@@ -629,7 +629,8 @@ void Engine::State::FinishFiles(Torrent& torrent, std::optional<lt::file_index_t
         operation.target = target;
         operation.owners.push_back({torrent.torrentId, index, name});
         bool ready = true;
-        EachWorking([this, &torrent, &path, &target, &ready, &operation](Torrent const& outside)
+        auto leaf = path.filename();
+        EachWorking([this, &torrent, &path, &target, &leaf, &ready, &operation](Torrent const& outside)
         {
             if (outside.torrentId == torrent.torrentId)
                 return;
@@ -646,8 +647,11 @@ void Engine::State::FinishFiles(Torrent& torrent, std::optional<lt::file_index_t
             auto const& mappings = outside.names->mappings;
             for (auto file : other->layout().file_range())
             {
-                auto full = FullPath(Wide(mappings.file_path(other->layout(), file, outside.facts.savePath)));
-                if (other->layout().pad_file_at(file) || !SamePath(full, path))
+                // Every file of every torrent is compared, and a full path
+                // costs far more to build than a name.
+                if (other->layout().pad_file_at(file) ||
+                    !SamePath(Wide(std::string(mappings.file_name(other->layout(), file))), leaf) ||
+                    !SamePath(FullPath(Wide(mappings.file_path(other->layout(), file, outside.facts.savePath))), path))
                     continue;
                 ready &= !outside.PathWork() && outside.renaming.empty() && outside.marking.empty() &&
                     outside.namePhase != NamePhase::Preparing;
@@ -668,8 +672,6 @@ void Engine::State::FinishFiles(Torrent& torrent, std::optional<lt::file_index_t
         }
         if (ready)
         {
-            // Later downloads write new data, which the next rename waits for.
-            torrent.cacheWrite = CacheWrite::Pending;
             auto const& started = renames.emplace(root, std::move(operation)).first->second;
             for (auto const& owner : started.owners)
             {
@@ -882,7 +884,6 @@ void Engine::State::ContinueRename(std::string const& root)
             }
             if (std::find(complete->begin(), complete->end(), false) != complete->end())
             {
-                auto source = rename.owners.front();
                 for (std::size_t item = 0; item < complete->size(); ++item)
                 {
                     if ((*complete)[item])
@@ -893,7 +894,6 @@ void Engine::State::ContinueRename(std::string const& root)
                     torrent.filesPending = true;
                 }
                 EndRename(root);
-                FinishFiles(Working(source.torrentId), source.index);
                 return;
             }
             rename.phase = RenamePhase::Naming;
@@ -910,6 +910,10 @@ void Engine::State::EndRename(std::string const& root)
     auto found = renames.find(root);
     auto owners = std::move(found->second.owners);
     renames.erase(found);
+    // The torrent is still paused with its data written, so its next finished
+    // file follows in the same pause. Each pause disconnects its peers.
+    auto const& first = owners.front();
+    FinishFiles(Working(first.torrentId), first.index);
     for (auto const& owner : owners)
     {
         auto& torrent = Working(owner.torrentId);

@@ -477,6 +477,8 @@ enum class CacheWrite
     // Data can still be in libtorrent's memory.
     Pending,
     Flushing,
+    // True while the engine holds the torrent paused, so every finished file
+    // can take its name; ApplyIntent ends it.
     Written
 };
 

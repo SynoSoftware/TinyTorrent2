@@ -540,6 +540,8 @@ void Torrent::ApplyIntent()
         handle.pause();
         return;
     }
+    // A torrent that is no longer held can download and write again.
+    cacheWrite = CacheWrite::Pending;
     auto priorities = ChosenPriorities(metadata);
     handle.prioritize_files(priorities);
     nothingWanted = metadata && facts.Priorities().empty() &&

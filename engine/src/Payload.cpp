@@ -256,6 +256,14 @@ void Parallel(std::size_t count, unsigned workers, Work const& work)
         std::rethrow_exception(failure);
 }
 
+// Returns whether the file was read-only and no longer is.
+bool ClearReadOnly(std::wstring const& path)
+{
+    auto attributes = GetFileAttributesW(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) &&
+        SetFileAttributesW(path.c_str(), attributes & ~FILE_ATTRIBUTE_READONLY);
+}
+
 // Deletes the file. Antivirus scanners, indexers and players hold a file open
 // for a moment, so a refused delete is tried again for up to 200 ms, each
 // wait 1.2 times longer, as rimraf does.
@@ -276,9 +284,7 @@ std::error_code Remove(std::filesystem::path const& file)
         if (code == ERROR_ACCESS_DENIED && !writable)
         {
             writable = true;
-            auto attributes = GetFileAttributesW(path.c_str());
-            if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) &&
-                SetFileAttributesW(path.c_str(), attributes & ~FILE_ATTRIBUTE_READONLY))
+            if (ClearReadOnly(path))
                 continue;
         }
         if (code != ERROR_SHARING_VIOLATION && code != ERROR_LOCK_VIOLATION && code != ERROR_ACCESS_DENIED)
@@ -358,10 +364,16 @@ COPYFILE2_MESSAGE_ACTION CALLBACK Report(COPYFILE2_MESSAGE const* message, void*
 // ERROR_SUCCESS.
 DWORD Flush(std::wstring const& path)
 {
+    // A flush needs write access, which Windows refuses on a read-only file,
+    // and CopyFile2 gives the copy its source's attributes.
+    auto attributes = GetFileAttributesW(path.c_str());
+    bool cleared = ClearReadOnly(path);
     auto file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE)
         return GetLastError();
     OwnedHandle owned(file);
+    if (cleared && !SetFileAttributesW(path.c_str(), attributes))
+        return GetLastError();
     return FlushFileBuffers(file) ? ERROR_SUCCESS : GetLastError();
 }
 
@@ -636,6 +648,9 @@ DWORD Placement::Continue(Copy const& copy, std::wstring const& partial)
     if (source == INVALID_HANDLE_VALUE)
         return GetLastError();
     OwnedHandle reading(source);
+    // The unfinished copy can have its source's read-only attribute, which it
+    // gets again at the end.
+    ClearReadOnly(partial);
     auto target = CreateFileW(partial.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
         0, nullptr);
     if (target == INVALID_HANDLE_VALUE)

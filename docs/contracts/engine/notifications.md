@@ -59,9 +59,9 @@ popup and its menu can be checked without adding a torrent. A running engine
 shows it; otherwise the engine starts in the tray to show it. Selecting the rest of the popup acts on the toast
 where each kind below says so, and otherwise does nothing; only the close
 button and Dismiss close a toast before its time. Show a toast
-only when its switch is on. Problems and completions use the open window when
-one exists; background additions still use the tray so they do not raise that
-window:
+only when its switch is on. Problems, completions and moved files found use the
+open window when one exists; background additions still use the tray so they do
+not raise that window:
 
 - **Finished.** Clicking a single notification opens the torrent's current
   folder; a combined one opens the application.

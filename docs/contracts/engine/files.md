@@ -264,7 +264,10 @@ interrupted move keeps its marker after any failure. A failed save, or a
 libtorrent failure after the files are placed, also keeps the marker. A
 waiting member that shares a file with a failed member fails with it and
 reports the same problem, because moving it would take that file from the
-failed member's folder.
+failed member's folder. When the source stops answering during a copy, the
+waiting members in that folder fail too. The marker of each one that has no
+file at the destination clears, because its files never moved, so it continues
+when its drive is back.
 
 The person's Resume, Pause, Retry and Verify clear a move problem that left no
 marker, because the torrent's files are where they were and the person has
@@ -842,7 +845,10 @@ Recycle Bin. Each result, less the file's path inside the torrent, names a
 folder; each folder is checked on its own drive's worker for every file with
 its record's size and time, and the torrent follows exactly one folder that
 passes. The search ends with gozler's answer, at once when the service is
-stopped or missing, and after the deadline or the third try. While gozler
+stopped or missing, and after the deadline or the third try. When many torrents
+search at once, as after the person moved a whole library, the searches that
+gozler has no room for wait for it, because a refused search would report files
+that exist as missing. While gozler
 still builds or scans again the index of a volume, as after Windows starts, a
 search that followed nothing asks again a minute later. A result that arrives
 after the question or the torrent's folder changed is discarded, and the
@@ -906,7 +912,8 @@ choice, so changing the default does not rename an existing library.
   to write the data it still holds in memory, without holding any files busy.
   Releasing the files for the rename waits for that write, which takes
   minutes on a slow network drive, and every other torrent's file work would
-  otherwise wait with it.
+  otherwise wait with it. The torrent's other finished files take their names
+  one after another in the same pause, because each pause disconnects its peers.
 - libtorrent saves the current names in the resume data, so they survive a
   restart.
 - A rename of name preparation moves data that libtorrent counted under the

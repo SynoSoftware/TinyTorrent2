@@ -538,7 +538,8 @@ public:
     // answer, so that wait holds up nothing else.
     Store watching;
     // Runs gozler.exe for the searches, so a gozler that does not answer
-    // holds up no drive's work and no save.
+    // holds up no drive's work and no save. It refuses no work, because a
+    // refused search would end as one that found nothing.
     Store finder;
     // Serializes route cancellation with nonblocking proxy connect/send calls.
     std::mutex checkGate;

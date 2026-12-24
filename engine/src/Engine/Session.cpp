@@ -45,8 +45,8 @@ lt::info_hash_t SavedHashes(std::vector<std::string> const& hashes)
 }
 
 Engine::State::State(std::filesystem::path path, std::function<void()> wake) :
-    directory(std::move(path)), store(wake), sources(wake), checks(wake), trees(wake), watching(wake), finder(wake),
-    wake(std::move(wake)), language(settings.language)
+    directory(std::move(path)), store(wake), sources(wake), checks(wake), trees(wake), watching(wake),
+    finder(wake, StoreQueue::Unlimited), wake(std::move(wake)), language(settings.language)
 {
     // Without a saved document the engine starts from the default settings.
     Document defaults;
