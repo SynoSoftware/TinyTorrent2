@@ -490,10 +490,13 @@ them; Check and its progress sit in the Footer at the left, and Save and
 Cancel at the right. As in the supplier dialog, the result is a toast:
 Connected closes by itself, and a failure stays with its reason. A failed
 Save is the toast of every unsaved setting, and the dialog stays open. Save
-does not require a check. Choosing None or SOCKS4 disables the fields that it does not
-use instead of hiding them, so the dialog keeps its size. While a proxy is in
-use, the port and port-mapping rows are disabled, because peers cannot connect
-in through a proxy.
+does not require a check. Saving a changed proxy ends a check that runs, because
+the engine then checks the saved proxy itself and the row shows that result.
+Saving an unchanged proxy lets the check finish and show its toast, because the
+engine does not check that proxy again. Choosing None or
+SOCKS4 disables the fields that it does not use instead of hiding them, so the
+dialog keeps its size. While a proxy is in use, the port and port-mapping rows
+are disabled, because peers cannot connect in through a proxy.
 
 ## Notifications
 

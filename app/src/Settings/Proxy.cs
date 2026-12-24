@@ -196,9 +196,7 @@ public sealed class Proxy : IDraft
         _username = _saved.Username;
         _password = _saved.Password;
         _validated = false;
-        _requested = null;
-        _checks++;
-        IsChecking = false;
+        EndCheck();
         Refresh();
     }
 
@@ -208,6 +206,11 @@ public sealed class Proxy : IDraft
             return false;
         if (Read() is not { } server)
             return false;
+        // The engine cancels the check when it applies another proxy, and
+        // checks that proxy itself. The snapshot that shows this can arrive
+        // before the reply to Save. The check of an unchanged proxy continues.
+        if (server != _saved)
+            EndCheck();
         IsPending = true;
         Refresh();
         _owner.Changed(nameof(Editor.IsPending));
@@ -342,10 +345,16 @@ public sealed class Proxy : IDraft
 
     private void Edit()
     {
+        EndCheck();
+        Refresh();
+    }
+
+    // Stops waiting for the dialog's check, so its outcome is not reported.
+    private void EndCheck()
+    {
         _requested = null;
         _checks++;
         IsChecking = false;
-        Refresh();
     }
 
     private string Label(Server server) =>

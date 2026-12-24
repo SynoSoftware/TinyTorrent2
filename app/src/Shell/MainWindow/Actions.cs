@@ -409,6 +409,7 @@ public sealed partial class MainWindow
     {
         await Interact(async interaction =>
         {
+            var asked = Model.AddDraft.Sources.ToArray();
             var choice = await Ask(
                 interaction,
                 new Dialog(),
@@ -424,8 +425,8 @@ public sealed partial class MainWindow
                     ),
                 () =>
                     Lines(
-                        Model
-                            .AddDraft.Sources.Select(source =>
+                        asked
+                            .Select(source =>
                                 source.MetadataReady
                                     ? Model.Text.Format(
                                         "units",
@@ -438,10 +439,12 @@ public sealed partial class MainWindow
                             .Append(Model.Text.Get("add", "already_listed"))
                     )
             );
-            // Either way the person is taken to the torrents already in the list.
-            foreach (var source in Model.AddDraft.Sources)
+            foreach (var source in asked)
                 source.Merge = choice == ContentDialogResult.Primary && source.MergeAvailable;
-            await Model.AddDraft.Submit();
+            // Either way the person is taken to the torrents already in the
+            // list. A source that arrived during the question is not part of
+            // it and waits for its own dialog.
+            await Model.AddDraft.Submit(asked);
             return true;
         });
     }

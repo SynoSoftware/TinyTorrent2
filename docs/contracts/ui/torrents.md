@@ -295,7 +295,10 @@ Several files chosen through Add torrent file
 open one Add dialog, unless the person turned that dialog off; then they are added
 with the default options, and a source the engine refuses opens the dialog with
 its error. Sources that arrive
-while the Add dialog is open join it, so a second dialog never opens. The dialog has a
+while the Add dialog is open join it, so a second dialog never opens. A source
+that already waits for the Add dialog or the merge question, as while another
+dialog is open, keeps waiting when several sources arrive together: they are
+added at once without it, so it still gets its own dialog. The dialog has a
 Don't show this dialog again check box, which turns off only the dialog preference
 for the source kinds submitted: torrent files, magnet links, or both in a mixed
 dialog. A magnet-only submission never changes the torrent-file preference, and

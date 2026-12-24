@@ -28,7 +28,8 @@ public sealed class AddDraft : IDraft
     private Exception? _failure;
 
     // The engine refuses a folder, not one torrent, so a refused folder is the
-    // draft's failure until the person changes the folder.
+    // draft's failure until the person changes the folder or the refused sources
+    // are discarded.
     private Exception? _destinationFailure;
 
     // The last Add ended with sources still in the draft.
@@ -209,14 +210,18 @@ public sealed class AddDraft : IDraft
             Sources.Select(source => source.Shared).Where(text => text.Length > 0)
         );
     public bool IsShared => Shared.Length > 0;
-    internal Exception? Failure => _failure ?? _destinationFailure ?? StoppedFailure;
-    private Exception? SourceFailure =>
-        Sources.Select(source => source.Problem?.Error).FirstOrDefault(error => error is not null);
+    internal Exception? Failure => FailureAmong(Sources);
 
     // The rows show each source's problem. Once an Add stops on them, the bar
     // also names them as its reason, until they resolve or the next Submit,
     // new sources or a discard.
-    private Exception? StoppedFailure => _addStopped ? SourceFailure : null;
+    private Exception? StoppedFailure => _addStopped ? ProblemAmong(Sources) : null;
+
+    private static Exception? ProblemAmong(IEnumerable<AddSource> sources) =>
+        sources.Select(source => source.Problem?.Error).FirstOrDefault(error => error is not null);
+
+    private Exception? FailureAmong(IEnumerable<AddSource> sources) =>
+        _failure ?? _destinationFailure ?? (_addStopped ? ProblemAmong(sources) : null);
 
     // The engine checks the folder only for content it is about to add, so a
     // refused folder fails every source that is not already in the list.
@@ -247,17 +252,19 @@ public sealed class AddDraft : IDraft
     private bool CanSave => _owner.CanSave && _phase == AdditionPhase.Idle;
     public bool CanEdit => CanSave && !_owner.IsClosing;
     public bool CanSubmit => CanEdit && IsValid;
-    private bool IsValid =>
-        !HasMagnetError
-        && HasDraft
-        && !string.IsNullOrWhiteSpace(_destination)
-        && Sources.All(source => source.PreviewId is not null || source.Problem is not null)
-        && Sources.All(source =>
-            source.PreviewId is null
-            || !source.MetadataReady
-            || source.SharedDestination == _destination
-        )
-        && !Sources.Any(source => source.NeedsFiles);
+    private bool IsValid => !HasMagnetError && HasDraft && AreValid(Sources);
+
+    private bool AreValid(IEnumerable<AddSource> sources) =>
+        !string.IsNullOrWhiteSpace(_destination)
+        && sources.All(source =>
+            (source.PreviewId is not null || source.Problem is not null)
+            && (
+                source.PreviewId is null
+                || !source.MetadataReady
+                || source.SharedDestination == _destination
+            )
+            && !source.NeedsFiles
+        );
     public bool HasDraft => Sources.Count > 0 || !string.IsNullOrWhiteSpace(Magnet);
     public ClosePolicy ClosePolicy =>
         new ClosePolicy.Ask("add", Segoe.CirclePlus, () => Heading, () => SubmitText);
@@ -290,11 +297,21 @@ public sealed class AddDraft : IDraft
         try
         {
             await previous;
+            // Sources left by an earlier arrival wait for the Add dialog or the
+            // merge question, for example while another dialog is open.
+            var waiting = Sources.ToArray();
+            var several =
+                sources
+                    .Where(source => !string.IsNullOrWhiteSpace(source))
+                    .Distinct(StringComparer.Ordinal)
+                    .Count() > 1;
             Own(sources);
-            if (picked || IsOpen || Sources.Count <= 1)
+            if (picked || IsOpen || !several)
                 return await AddOwned();
-            await AddTogether();
-            return ArrivalOutcome.Settled;
+            await AddTogether(Sources.Except(waiting).ToArray());
+            return waiting.Any(Sources.Contains)
+                ? ArrivalOutcome.Dialog
+                : ArrivalOutcome.Settled;
         }
         catch (Exception error)
         {
@@ -309,19 +326,21 @@ public sealed class AddDraft : IDraft
     }
 
     // Several sources arriving at once are added without the Add dialog or any
-    // question, so one drop never opens a cascade of dialogs. A torrent already
-    // in the list is shown where it is, and a source that fails is reported and
-    // dropped rather than left for a later Add dialog. Sources that could not be
-    // tried stay in the draft, so none is lost silently.
-    private async Task AddTogether()
+    // question, so one drop never opens a cascade of dialogs. Sources of an
+    // earlier arrival are not part of the batch and keep waiting. A torrent
+    // already in the list is shown where it is, and a source that fails is
+    // reported and dropped rather than left for a later Add dialog. Sources that
+    // could not be tried stay in the draft, so none is lost silently.
+    private async Task AddTogether(AddSource[] batch)
     {
-        await using var addition = BeginAddition();
-        await PrepareAll();
+        IEnumerable<AddSource> Remaining() => batch.Where(Sources.Contains);
+        await using var addition = BeginAddition(batch);
+        await PrepareAll(batch);
         if (!CanEdit || IsOpen || IsAdditionCancelled)
             return;
         Exception? failure = null;
         string? subject = null;
-        var rejected = Sources.Where(source => source.NeedsFiles).ToArray();
+        var rejected = Remaining().Where(source => source.NeedsFiles).ToArray();
         var count = rejected.Length;
         if (count > 0)
         {
@@ -329,9 +348,15 @@ public sealed class AddDraft : IDraft
             subject = rejected[0].Subject;
             await Discard(rejected);
         }
-        if (CanEdit && !IsOpen && HasDraft && !await Submit() && Failure is { } error)
+        if (
+            CanEdit
+            && !IsOpen
+            && Remaining().Any()
+            && !await Submit(batch)
+            && FailureAmong(Remaining()) is { } error
+        )
         {
-            var failed = Sources
+            var failed = Remaining()
                 .Where(source =>
                     FailureOf(source) is not null
                     && source.Problem is not SourceProblem.Unconfirmed
@@ -347,7 +372,7 @@ public sealed class AddDraft : IDraft
                 failure = FailureOf(failed[0]);
                 subject = failed[0].Subject;
             }
-            count += Sources.Count(source => source.Problem is SourceProblem.Unconfirmed);
+            count += Remaining().Count(source => source.Problem is SourceProblem.Unconfirmed);
             await Discard(failed);
             if (unnamed)
             {
@@ -370,16 +395,16 @@ public sealed class AddDraft : IDraft
             return ArrivalOutcome.Settled;
         if (IsOpen)
         {
-            await PrepareAll();
+            await PrepareAll(Sources);
             return ArrivalOutcome.Settled;
         }
         // Without the engine nothing is added below and the sources wait for
         // the Add dialog, so an unconfirmed preference changes nothing.
         var showDialog = Sources.SelectMany(source => source.Inputs)
             .Any(input => _owner.Settings.AddPreference(input).ConfirmedOn == true);
-        await using (var addition = BeginAddition())
+        await using (var addition = BeginAddition(Sources))
         {
-            await PrepareAll();
+            await PrepareAll(Sources);
             if (IsOpen || IsAdditionCancelled)
                 return ArrivalOutcome.Settled;
             // A torrent already in the list needs no Add dialog: Submit shows it where
@@ -432,7 +457,7 @@ public sealed class AddDraft : IDraft
             return;
         if (!await AcceptMagnet())
             return;
-        await PrepareAll();
+        await PrepareAll(Sources);
     }
 
     private async Task<bool> AcceptMagnet()
@@ -476,7 +501,7 @@ public sealed class AddDraft : IDraft
         }
     }
 
-    private async Task PrepareAll()
+    private async Task PrepareAll(IEnumerable<AddSource> sources)
     {
         if (!CanEdit)
             return;
@@ -486,7 +511,7 @@ public sealed class AddDraft : IDraft
         {
             await _pass;
             _addition?.Report();
-            foreach (var source in Sources.Where(source => source.PreviewId is null).ToArray())
+            foreach (var source in sources.Where(source => source.PreviewId is null).ToArray())
             {
                 if (IsAdditionCancelled)
                     break;
@@ -494,7 +519,7 @@ public sealed class AddDraft : IDraft
             }
             _failure = null;
             _addStopped = false;
-            if (IsOpen && SourceFailure is { } failure)
+            if (IsOpen && ProblemAmong(Sources) is { } failure)
                 _owner.Notifications.Report(failure);
         }
         finally
@@ -506,8 +531,8 @@ public sealed class AddDraft : IDraft
 
     private bool IsAdditionCancelled => _addition?.IsCancelled == true;
 
-    private Addition? BeginAddition() =>
-        IsOpen || Sources.Count == 0 ? null : _addition = new Addition(this);
+    private Addition? BeginAddition(IReadOnlyCollection<AddSource> sources) =>
+        IsOpen || sources.Count == 0 ? null : _addition = new Addition(this, sources);
 
     private sealed class Addition : IAsyncDisposable
     {
@@ -520,10 +545,10 @@ public sealed class AddDraft : IDraft
         // sees the person's Cancel.
         internal bool IsCancelled => _work.Token.IsCancellationRequested;
 
-        internal Addition(AddDraft draft)
+        internal Addition(AddDraft draft, IEnumerable<AddSource> sources)
         {
             _draft = draft;
-            _accepted = draft.Sources.ToArray();
+            _accepted = sources.ToArray();
             _work = new(
                 draft._owner.Work,
                 new(
@@ -763,11 +788,25 @@ public sealed class AddDraft : IDraft
         return true;
     }
 
+    // Adds the whole draft. A source that arrives meanwhile keeps the Add
+    // dialog open, because closing the dialog discards what is in the draft.
     public async Task<bool> Submit()
     {
         if (!CanSave || !IsValid || IsAdditionCancelled)
             return false;
-        var sharing = Sources.ToDictionary(
+        // Read before the magnet is accepted, so a magnet that shares files
+        // still needs the person's confirmation.
+        var sharing = Sharing(Sources);
+        return await AcceptMagnet() && await Submit(Sources.ToArray(), sharing) && !HasDraft;
+    }
+
+    // Adds these sources and leaves the rest of the draft waiting. Returns
+    // whether none of them is left.
+    internal Task<bool> Submit(AddSource[] batch) => Submit(batch, Sharing(batch));
+
+    // The torrents that each source's shared-file warning already names.
+    private Dictionary<AddSource, string[]> Sharing(IEnumerable<AddSource> sources) =>
+        sources.ToDictionary(
             source => source,
             source =>
                 source.Content is not SourceContent.Present
@@ -775,7 +814,11 @@ public sealed class AddDraft : IDraft
                     ? source.SharedWith
                     : []
         );
-        if (!await AcceptMagnet() || !CanSave || !IsValid)
+
+    private async Task<bool> Submit(AddSource[] batch, Dictionary<AddSource, string[]> sharing)
+    {
+        AddSource[] Remaining() => batch.Where(Sources.Contains).ToArray();
+        if (!CanSave || !AreValid(Remaining()) || IsAdditionCancelled)
             return false;
         var saveDestination = SaveDestination;
         _phase = AdditionPhase.Submitting;
@@ -789,9 +832,9 @@ public sealed class AddDraft : IDraft
         try
         {
             await _pass;
-            if (!IsValid)
+            var captured = Remaining();
+            if (captured.Length == 0 || !AreValid(captured))
                 return false;
-            var captured = Sources.ToArray();
             // Prepending in reverse preserves the order shown in the dialog.
             if (queueTop)
                 Array.Reverse(captured);
@@ -816,9 +859,10 @@ public sealed class AddDraft : IDraft
                 if (source.PreviewId is null)
                     await Acquire(source);
             }
+            var prepared = Remaining();
             if (
-                Sources.Count > 0 && !IsValid
-                || Sources.Any(source =>
+                !AreValid(prepared)
+                || prepared.Any(source =>
                     source.PreviewId is not null
                     && source.Content is not SourceContent.Present
                     && source.SharedWith.Length > 0
@@ -920,7 +964,7 @@ public sealed class AddDraft : IDraft
                 revealed.Add(addition.GetProperty("torrent_id").GetString()!);
             }
             _owner.Reveal([.. revealed]);
-            if (Sources.Count > 0)
+            if (Remaining().Length > 0)
             {
                 _failure = null;
                 _addStopped = true;
@@ -929,9 +973,12 @@ public sealed class AddDraft : IDraft
                     _owner.Notifications.Announce(message);
                 return false;
             }
-            if (saveDestination)
-                await _owner.Settings.Save(new { default_destination = destination });
-            Clear();
+            if (!HasDraft)
+            {
+                if (saveDestination)
+                    await _owner.Settings.Save(new { default_destination = destination });
+                Clear();
+            }
             _owner.Notifications.AnnounceAccepted("add", "title");
             return true;
         }
@@ -1096,6 +1143,7 @@ public sealed class AddDraft : IDraft
         else
         {
             _failure = null;
+            _destinationFailure = null;
             _addStopped = false;
             Refresh();
         }

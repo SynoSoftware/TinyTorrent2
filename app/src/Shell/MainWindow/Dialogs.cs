@@ -72,12 +72,17 @@ public sealed partial class MainWindow
             _ = AskUnfinished();
     }
 
+    // While an arrival is still being added, its sources are not waiting, and
+    // its end asks for the dialog when a source needs it.
     private void ShowDeferredAdd()
     {
         if (
             !HasDialog
             && !Model.IsClosing
-            && (Model.AddDraft.Sources.Count > 0 || Model.AddDraft.EditingMagnet)
+            && (
+                Model.AddDraft.EditingMagnet
+                || Model.AddDraft.Sources.Count > 0 && !Model.AddDraft.IsBusy
+            )
         )
             _ = ShowAdd();
     }
@@ -111,6 +116,11 @@ public sealed partial class MainWindow
         Action refreshContent
     )
     {
+        // The window's close can suspend an interaction that is still
+        // preparing its dialog. The close waits for the interaction, so a
+        // dialog opened now would hold the window open.
+        if (interaction.State == DialogState.Suspended)
+            return ContentDialogResult.None;
         void ShowText()
         {
             dialog.OptOutText = Model.Text.Get("dialog", "never_show");
@@ -339,8 +349,8 @@ public sealed partial class MainWindow
 
     // One question for all the disk work that Exit or a crash left unfinished.
     // Neither answer is Cancel, and the engine keeps the work waiting, so the
-    // dialog has no Close button and Escape leaves it open until the engine
-    // is unavailable.
+    // dialog has no Close button and Escape leaves it open. Only an
+    // unavailable engine closes it, because no answer can reach it.
     private async Task AskUnfinished()
     {
         if (Model.Unfinished is not { } work)
@@ -355,8 +365,10 @@ public sealed partial class MainWindow
             };
             async Task<bool> Answer(UnfinishedAnswer answer)
             {
+                // The engine can stop while it is asked, and the dialog then
+                // closes without an answer.
                 if (!await Model.AnswerUnfinished(answer))
-                    return false;
+                    return !Model.IsConnected;
                 if (preference.NeverShow)
                     await Model.RememberUnfinished(answer);
                 return true;
@@ -374,44 +386,59 @@ public sealed partial class MainWindow
                 )
                     args.Cancel = true;
             };
-            await ShowDialog(
-                interaction,
-                dialog,
-                () =>
-                    new DialogLabels(
-                        Model.Text.Get("unfinished", "title"),
-                        Segoe.ListChecks,
-                        new DialogButton(
-                            Model.Text.Get("unfinished", "continue"),
-                            Segoe.Play,
-                            Model.Text.Get("unfinished", "continue_tip")
-                        )
-                    )
-                    {
-                        Secondary = new DialogButton(
-                            Model.Text.Get("unfinished", "abandon"),
-                            Segoe.Undo2,
-                            Model.Text.Get("unfinished", "abandon_tip")
-                        ),
-                    },
-                () =>
+            void HideDisconnected(object? sender, PropertyChangedEventArgs args)
+            {
+                if (!Model.IsConnected)
                 {
-                    // An empty word hides WinUI's Close button.
-                    dialog.CloseButtonText = string.Empty;
-                    dialog.Content = Lines(
-                        new[]
-                        {
-                            (Key: "moves", Count: work.Moves),
-                            (Key: "checks", Count: work.Checks),
-                            (Key: "deletions", Count: work.Deletions),
-                        }
-                            .Where(fact => fact.Count > 0)
-                            .Select(fact =>
-                                Model.Text.FormatCount("unfinished", fact.Key, fact.Count)
-                            )
-                    );
+                    dialog.Hide();
                 }
-            );
+            }
+            Model.PropertyChanged += HideDisconnected;
+            try
+            {
+                await ShowDialog(
+                    interaction,
+                    dialog,
+                    () =>
+                        new DialogLabels(
+                            Model.Text.Get("unfinished", "title"),
+                            Segoe.ListChecks,
+                            new DialogButton(
+                                Model.Text.Get("unfinished", "continue"),
+                                Segoe.Play,
+                                Model.Text.Get("unfinished", "continue_tip")
+                            )
+                        )
+                        {
+                            Secondary = new DialogButton(
+                                Model.Text.Get("unfinished", "abandon"),
+                                Segoe.Undo2,
+                                Model.Text.Get("unfinished", "abandon_tip")
+                            ),
+                        },
+                    () =>
+                    {
+                        // An empty word hides WinUI's Close button.
+                        dialog.CloseButtonText = string.Empty;
+                        dialog.Content = Lines(
+                            new[]
+                            {
+                                (Key: "moves", Count: work.Moves),
+                                (Key: "checks", Count: work.Checks),
+                                (Key: "deletions", Count: work.Deletions),
+                            }
+                                .Where(fact => fact.Count > 0)
+                                .Select(fact =>
+                                    Model.Text.FormatCount("unfinished", fact.Key, fact.Count)
+                                )
+                        );
+                    }
+                );
+            }
+            finally
+            {
+                Model.PropertyChanged -= HideDisconnected;
+            }
             return true;
         });
     }
