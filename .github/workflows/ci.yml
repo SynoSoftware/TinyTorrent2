@@ -4,9 +4,15 @@ name: CI
 on:
   push:
     branches: [main, work]
+    paths-ignore: ['docs/**', '**.md']
 
 permissions:
   contents: read
+
+# A newer push replaces the code, so the older run is wasted.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   app:
@@ -21,7 +27,8 @@ jobs:
           dotnet-version: 10.0.x
 
       # The app build only copies the engine beside the window, and the checks
-      # below start no engine. Compiling the real one needs 3rdParty.
+      # below start no engine. The other job compiles the real one, so this
+      # one does not wait for it.
       - name: Stand in for the engine
         run: New-Item -ItemType File -Force artifacts\bin\Engine\Debug\TinyTorrent.exe
 
@@ -64,3 +71,28 @@ jobs:
             if ($code -ne 0) { $check.BaseName }
           }
           if ($failed) { throw "Failed: $($failed -join ', ')" }
+
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      # An engine that already compiled from these files needs no compilation, so
+      # a change of the app alone ends this job here. The step keeps the engine
+      # when the job succeeds.
+      - name: Look for this engine
+        id: engine
+        uses: actions/cache@v6
+        with:
+          path: artifacts/bin/Engine/Release/TinyTorrent.exe
+          key: engine-${{ hashFiles('engine/inc/**', 'engine/src/**', 'resources/TinyTorrent.ico', 'Directory.Build.props', 'Build.ps1', 'lib/*.ps1', '.github/actions/engine/**') }}
+
+      - uses: ./.github/actions/engine
+        if: steps.engine.outputs.cache-hit != 'true'
+
+      - name: Build the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: .\Build.ps1 -Engine -Release

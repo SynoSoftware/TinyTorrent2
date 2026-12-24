@@ -1,0 +1,59 @@
+name: Installer
+
+# `check.ps1 -Installer` pushes the branch `installer`. The run keeps the
+# installer as its artifact and publishes no release.
+on:
+  push:
+    branches: [installer]
+
+permissions:
+  contents: read
+
+# A newer push replaces the installer, so the older run is wasted.
+concurrency:
+  group: installer
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: ./.github/actions/engine
+
+      # The app project reads these names as properties, in place of
+      # secrets/keys.json.
+      - name: Build the installer
+        env:
+          TmdbToken: ${{ secrets.TmdbToken }}
+          OmdbKey: ${{ secrets.OmdbKey }}
+          MdbListKey: ${{ secrets.MdbListKey }}
+          SubDLKey: ${{ secrets.SubDLKey }}
+          SubSourceKey: ${{ secrets.SubSourceKey }}
+          OpenSubtitlesKey: ${{ secrets.OpenSubtitlesKey }}
+        run: |
+          foreach ($key in 'TmdbToken', 'OmdbKey', 'MdbListKey', 'SubDLKey', 'SubSourceKey', 'OpenSubtitlesKey') {
+            if (-not [Environment]::GetEnvironmentVariable($key)) { Write-Host "::warning::The repository has no secret $key, so the installed app has no built-in key for that service." }
+          }
+          pwsh -NoProfile -File installer\Build.ps1
+          exit $LASTEXITCODE
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs
+          path: artifacts/installer/*/*.log
+          retention-days: 7

@@ -72,6 +72,34 @@ notices, and writes the installer and its SHA-256 checksum to
 `artifacts/release/`. Logs and staging files remain under `artifacts/installer/`
 if something needs investigating.
 
+## Generate it on GitHub
+
+To try an installer without using the laptop, run this from the repository root
+with PowerShell 7:
+
+```powershell
+.\check.ps1 -Installer
+```
+
+It sends the working tree to the branch `installer`, as the
+[app check](../docs/agents/compilation.md#compile-and-check-on-github)
+does with `work`, and downloads the finished installer to `artifacts/release/`.
+It publishes no release, so no installed TinyTorrent offers this build as an
+update. Anyone signed in to GitHub can download it from the run, because the
+repository is public.
+
+- GitHub reserves the build number only in its own copy. Each run therefore has
+  the same version, the one after `Directory.Build.props`, until a release
+  commits a new one. An installed test build is not offered the release of the
+  same number, so install that release over it yourself.
+- The first run compiles `3rdParty/` from the pins in
+  [Dependencies.ps1](../engine/src/Dependencies.ps1), and later runs reuse it.
+  Every pinned commit must be on GitHub, the libtorrent fork's included.
+- The services' keys come from the repository secrets that
+  [the workflow](../.github/workflows/installer.yml) names. The run warns about
+  a missing one, and the installed app then has no built-in key for that service.
+- The installer is unsigned.
+
 ## Signing
 
 Signing is optional. The filename is `TinyTorrent-<version>-x64-Setup.exe`

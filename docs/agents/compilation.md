@@ -29,11 +29,14 @@ When no remaining question needs a build, source review completes verification.
 Otherwise, the work ends with the list reported as unverified; a build the
 owner asked for ends when it passes and every listed check has a result.
 
-## Compile and check the app on GitHub
+## Compile and check on GitHub
 
-When the owner asks to compile or check app code, run
-[check.ps1](../../check.ps1). GitHub compiles the app and runs every
-`app/tests/*Checks.ps1` in about 3 minutes, and the laptop stays free.
+When the owner asks to compile or check code, run
+[check.ps1](../../check.ps1). GitHub compiles the app, runs every
+`app/tests/*Checks.ps1` and compiles the engine for Release, and the laptop
+stays free. The app and the engine are separate jobs. The script prints both
+results when both have ended; the page it links shows the app's after about 3
+minutes.
 
 ```powershell
 .\check.ps1 -Add app\src\Shared\NewClass.cs
@@ -53,13 +56,24 @@ the log of each failed step. `main`, the index and the files stay as they are.
   table change has [its own check.ps1](../../lib/TableView/check.ps1).
 - GitHub's .NET SDK can be newer than the laptop's, so a warning can appear
   only there. Fix it in the code.
+- A newer check cancels the one that still runs, and the cancelled script ends
+  as failed. Before you start one, ask a session that is checking to wait.
 - Once the run is green, delete the branch: `git push origin --delete work`.
 - Report the run's link and result.
 
-The workflow does not compile the engine, because GitHub has no `3rdParty`: an
-empty file stands in for it, and placeholders for `secrets/keys.json`. The
-laptop therefore still builds engine changes, the installer, any version that
-someone runs, captures and performance measurements.
+GitHub compiles the engine only when its files changed, and starts no run for a
+change of documentation alone, because its machines are shared and free. The
+engine's libraries in `3rdParty` are compiled once and kept in GitHub's
+cache. They are compiled again, which takes much longer, after a pin in
+[Dependencies.ps1](../../engine/src/Dependencies.ps1) changes or after a week
+in which no run compiled the engine or an installer. Every pinned commit must be
+on GitHub, the libtorrent fork's included.
+
+GitHub runs no engine: the engine's own checks start one, and the app job uses an
+empty file in its place and placeholders for `secrets/keys.json`. The laptop
+therefore still builds any version that someone runs from `artifacts`, the
+engine's checks, captures and performance measurements. GitHub can also
+[generate the installer](../../installer/README.md#generate-it-on-github).
 
 ## Build on the laptop
 

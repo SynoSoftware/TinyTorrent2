@@ -4,12 +4,19 @@
 # arrangement and its reasons are in docs/contracts/architecture.md, "Third-party
 # dependencies".
 #
-# Only the repository owner runs this script; a build never starts it. The
+# On the laptop, only the repository owner runs this script, and a build never
+# starts it. GitHub's workflows run it for their own copy. The
 # first run creates 3rdParty. After a pin, URL or option below changes, run it
 # with -Update: each step records what it was done for in 3rdParty\<step>.pin,
 # so only the changed steps and the steps built against them run again.
 
-param([switch] $Update)
+param(
+    [switch] $Update,
+    # A build needs the libraries of its own configuration. The pins do not
+    # record this choice, so a checkout that builds both keeps the default.
+    [ValidateSet('Release', 'Debug')]
+    [string[]] $Configurations = @('Release', 'Debug')
+)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -25,6 +32,9 @@ $jsonTag = 'v3.12.0'
 $perlUrl = 'https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54221_64bit/strawberry-perl-5.42.2.1-64bit-portable.zip'
 $perlSha256 = '32D83BE90CF04B807CFB9477482BC36302CDEE6F5B04CF57E81ADECBD8F07898'
 $nasmUrl = 'https://www.nasm.us/pub/nasm/releasebuilds/3.01/win64/nasm-3.01-win64.zip'
+# nasm.us refuses some connections, GitHub's among them. The archived copy is
+# the same file, and the hash checks either one.
+$nasmMirror = 'https://web.archive.org/web/20261118085433id_/https://www.nasm.us/pub/nasm/releasebuilds/3.01/win64/nasm-3.01-win64.zip'
 $nasmSha256 = 'E0BA5157007ABC7B1A65118A96657A961DDF55F7E3F632EE035366DFCE039CA4'
 
 # Static libraries for the static C runtime, as the engine links. Neither build
@@ -37,7 +47,6 @@ $opensslOptions = @('VC-WIN64A', 'no-shared', 'no-module', 'enable-static-engine
 $libtorrentOptions = @('-DBUILD_SHARED_LIBS=OFF', '-Dstatic_runtime=ON', '-Ddeprecated-functions=OFF',
     '-Dwebtorrent=OFF')
 
-$configurations = @('Release', 'Debug')
 $root = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) '3rdParty'
 $tools = Join-Path $root 'tools'
 $build = Join-Path $root 'build'
@@ -71,10 +80,16 @@ function Invoke-Step([string] $name, [string] $pin, [scriptblock] $work) {
     [IO.File]::WriteAllText($record, $pin)
 }
 
-function Save-Archive([string] $url, [string] $sha256) {
+function Save-Archive([string] $url, [string] $sha256, [string] $mirror) {
     $archive = Join-Path $build 'download.zip'
     $extracted = Join-Path $build 'download'
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+    try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive }
+    catch {
+        if (-not $mirror) { throw }
+        Write-Host "$url did not answer: $_ Trying $mirror"
+        $url = $mirror
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+    }
     $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash
     if ($hash -ne $sha256) { throw "$url has SHA-256 $hash; the pin is $sha256." }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -126,7 +141,7 @@ function Sync-Checkout([string] $name, [string] $url, [string] $revision, [switc
     }
     if ($Submodules) {
         Invoke-Native git -C $checkout submodule sync --quiet --recursive
-        Invoke-Native git -C $checkout submodule update --quiet --init --recursive --depth 1
+        Invoke-Native git -C $checkout submodule update --quiet --init --recursive --depth 1 --jobs 10
     }
     if ($checkout -ne $directory) { Move-Item $checkout $directory }
 }
@@ -178,7 +193,7 @@ Invoke-Step 'perl' "$perlUrl $perlSha256" {
 }
 
 Invoke-Step 'nasm' "$nasmUrl $nasmSha256" {
-    $extracted = Save-Archive $nasmUrl $nasmSha256
+    $extracted = Save-Archive $nasmUrl $nasmSha256 $nasmMirror
     $directory = Join-Path $tools 'nasm'
     Remove-Item $directory -Recurse -Force -ErrorAction SilentlyContinue
     Move-Item (Get-ChildItem $extracted -Directory).FullName $directory

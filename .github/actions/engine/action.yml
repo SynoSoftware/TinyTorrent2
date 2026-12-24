@@ -1,0 +1,57 @@
+name: Engine tools
+description: Gives the runner the Windows SDK and the compiled 3rdParty that the engine builds with.
+
+# A cache made on `main` serves every branch, and one made on another branch
+# serves only that branch.
+runs:
+  using: composite
+  steps:
+    # Engine.vcxproj names this SDK, and the runner has only an older one.
+    # The address and the hash are those of winget's Microsoft.WindowsSDK.10.0.28000.
+    - name: Install the Windows SDK
+      shell: pwsh
+      run: |
+        $setup = "$env:RUNNER_TEMP\winsdksetup.exe"
+        Invoke-WebRequest 'https://download.microsoft.com/download/1212c40d-4d67-46b9-a835-3dd8e9bbfcc4/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/winsdksetup.exe' -OutFile $setup
+        if ((Get-FileHash $setup).Hash -ne '4ba2dc07efb5e4804b37c3cf115bdec0d11aa2afd178004dcf8501ccaf74c6d3') { throw 'The Windows SDK download does not match its hash.' }
+        $install = Start-Process $setup '/features OptionId.DesktopCPPx64 OptionId.DesktopCPPx86 OptionId.UWPCPP /quiet /norestart' -Wait -PassThru
+        $kit = "${env:ProgramFiles(x86)}\Windows Kits\10"
+        foreach ($file in 'Include\10.0.28000.0\um\Windows.h', 'Include\10.0.28000.0\winrt\wrl.h', 'Lib\10.0.28000.0\um\x64\kernel32.Lib', 'bin\10.0.28000.0\x64\rc.exe') {
+          if (-not (Test-Path "$kit\$file")) { throw "The Windows SDK setup ended with $($install.ExitCode) and did not install $file." }
+        }
+
+    - name: Restore 3rdParty
+      id: dependencies
+      uses: actions/cache/restore@v6
+      with:
+        path: 3rdParty
+        key: 3rdParty-${{ hashFiles('engine/src/Dependencies.ps1') }}
+
+    # The cache keeps only what the builds read. Boost's header
+    # folder is links into its other folders, and robocopy copies what they
+    # point to.
+    - name: Compile 3rdParty
+      if: steps.dependencies.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: |
+        pwsh -NoProfile -File engine\src\Dependencies.ps1 -Configurations Release
+        if ($LASTEXITCODE -ne 0) { throw 'The dependencies did not compile.' }
+        Rename-Item 3rdParty 3rdParty.full
+        foreach ($folder in 'Release', 'boost\boost', 'json\include') {
+          robocopy "3rdParty.full\$folder" "3rdParty\$folder" /E /MT /NFL /NDL /NJH /NP
+          if ($LASTEXITCODE -ge 8) { throw "$folder was not copied." }
+        }
+        foreach ($file in 'complete', 'libtorrent\LICENSE', 'openssl\LICENSE.txt', 'json\LICENSE.MIT') {
+          $null = New-Item -ItemType Directory -Force (Split-Path "3rdParty\$file")
+          Copy-Item "3rdParty.full\$file" "3rdParty\$file"
+        }
+        exit 0
+
+    # Saved before the engine's build, so a failure there does not compile the
+    # dependencies again.
+    - name: Save 3rdParty
+      if: steps.dependencies.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: 3rdParty
+        key: ${{ steps.dependencies.outputs.cache-primary-key }}

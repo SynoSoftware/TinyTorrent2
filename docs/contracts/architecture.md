@@ -774,13 +774,16 @@ pin. [Dependencies.ps1](../../engine/src/Dependencies.ps1) owns the pins and cre
 - the checkouts of libtorrent, OpenSSL, Boost (headers only) and nlohmann/json;
 - `tools/`: Strawberry Perl and NASM, which OpenSSL's build needs and Visual Studio
   does not include, downloaded from their official sources and checked against a
-  pinned SHA-256;
+  pinned SHA-256. When NASM's site refuses, the script takes the Internet
+  Archive's copy of the same file;
 - `Release/` and `Debug/`: the static libraries and headers the engine links, and
   libtorrent's exported compile definitions.
 
 Git ignores `3rdParty/`. It is outside `artifacts/`, so cleaning build output never
-forces the dependencies to be compiled again. Only the repository owner runs the
-script; a build never starts it. When `3rdParty/` holds no complete installation,
+forces the dependencies to be compiled again. On the laptop, only the repository
+owner runs the script, and a build never starts it. GitHub's workflows run it for
+[their own copy](../agents/compilation.md#compile-and-check-on-github).
+When `3rdParty/` holds no complete installation,
 the engine build fails and names the script, so a build after `3rdParty/` was moved
 or removed cannot download and compile everything again. Run on a complete
 installation without `-Update`, the script does nothing. An ordinary build never
