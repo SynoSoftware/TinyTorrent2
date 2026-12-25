@@ -53,14 +53,16 @@ or through `Confirm` when it asks to confirm an act.
 These owners hold what every dialog shares, so a dialog states only its title,
 content, buttons and outcome:
 
-- `Dialog` places the buttons and the one `DialogFooter` item, sets focus when
-  the dialog opens, and lifts the size limit through `SizeToContent`. Its
-  `IsMessage` lays out a dialog that holds only text; `Ask` sets it.
+- `Dialog` places the buttons and the one `DialogFooter` item, and sets focus
+  when the dialog opens. App.xaml gives every dialog one width; `SizeToContent`
+  lifts it and the height limit, for Add only. Its `IsMessage` lays out a dialog
+  that holds only text; `Ask` sets it, and a text dialog opened without `Ask`
+  sets it itself.
 - `Interact` opens one dialog at a time and none while the window closes,
   except the question about an unfinished draft. WinUI throws when a second
   dialog opens, for example when Exit arrives from the tray.
 - `DialogLabels` is what a dialog shows around its content: the title, its
-  icon, each button as a `DialogButton`, and the footer's fact. The default
+  icon, the subject under it, each button as a `DialogButton`, and the footer's fact. The default
   button follows from it. Save, Delete, Cancel, Close, Redownload and Skip come
   from `DialogButton`, so each has one word and one icon. A draft states its own
   labels, so the code that opens its dialog copies none and subscribes to no
@@ -92,6 +94,11 @@ when choosing a plain string or a `Lines` list for the body. `Lines` takes the
 facts and then the lines that support them. Button words,
 icons, tooltips, colour, placement and the default button
 follow the [button rulings](../docs/contracts/ui.md#buttons).
+
+A dialog's fields are `SettingsRow` controls with App.xaml's
+`TinyTorrentFieldRowStyle` on a `TinyTorrentSectionStyle` card, and a dialog
+that searches shows its answer in a `ChoiceList`, so each follows the
+[dialog layout](../docs/contracts/ui.md#dialog-layout) without a size of its own.
 
 ## WinUI behavior that designs depend on
 

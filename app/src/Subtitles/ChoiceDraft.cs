@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Network;
 
@@ -10,6 +11,7 @@ internal sealed class ChoiceDraft : IDraft
 {
     private readonly Acquisition _model;
     private readonly long _entryId;
+    private readonly string _name;
     private string? _language;
     private SubtitleCandidate? _choice;
     private RetryCommand? _command;
@@ -17,11 +19,13 @@ internal sealed class ChoiceDraft : IDraft
     private CancellationTokenSource? _request;
     private Exception? _failure;
 
-    internal ChoiceDraft(Strings text, Acquisition model, long entryId)
+    /// <param name="name">The video's file name, which the person compares with the releases.</param>
+    internal ChoiceDraft(Strings text, Acquisition model, long entryId, string name)
     {
         Text = text;
         _model = model;
         _entryId = entryId;
+        _name = name;
         Languages = model
             .EffectiveLanguages.Where(language => model.Supplier?.Supports(language) == true)
             .ToArray();
@@ -33,27 +37,32 @@ internal sealed class ChoiceDraft : IDraft
     internal string[] Languages { get; }
 
     // Null until a search has answered.
-    internal IReadOnlyList<SubtitleCandidate>? Candidates { get; private set; }
+    private IReadOnlyList<SubtitleCandidate>? Candidates { get; set; }
     internal SubtitleCandidate? Choice
     {
         get => _choice;
         set
         {
             _choice = value;
+            // A failed download is about the subtitle chosen then. A list that
+            // empties reports no choice, and its failure stays.
+            if (value is not null && _failure is not null)
+            {
+                _failure = null;
+                Raise();
+                return;
+            }
             PropertyChanged?.Invoke(this, new(nameof(CanSubmit)));
         }
     }
     public bool IsPending { get; private set; }
     private bool IsSearching => _request is not null && !IsPending;
     internal bool IsBusy => IsSearching || IsPending;
-    internal bool HasResults => !IsSearching && !TargetChanged && Candidates is { Count: > 0 };
-    private bool IsEmpty => !IsBusy && _failure is null && Candidates is { Count: 0 };
     private bool TargetChanged => _failure is SubtitleException { Reason: SubtitleFailure.Changed };
     public bool CanSubmit => !IsPending && !IsSearching && HasDraft;
     public bool HasDraft => !TargetChanged && _choice is not null;
     internal bool CanChooseLanguage => !IsPending && !TargetChanged;
-    internal bool CanChoose => !IsBusy && !TargetChanged;
-    private bool CanSearch =>
+    internal bool CanSearch =>
         !IsBusy
         && !TargetChanged
         && _language is not null
@@ -63,41 +72,80 @@ internal sealed class ChoiceDraft : IDraft
         new(
             Text.Get("subtitles", "choose"),
             Segoe.Captions,
-            HasResults
-                ? new DialogButton(
-                    Text.Get("subtitles", "download_choice"),
-                    Segoe.Download,
-                    Text.Get("subtitles", "choose_tip")
-                )
-                : null
+            new DialogButton(
+                Text.Get("subtitles", "download_choice"),
+                Segoe.Download,
+                Text.Get("subtitles", "choose_tip")
+            )
         )
         {
-            Secondary = CanSearch
-                ? new DialogButton(
-                    Text.Get("subtitles", "search_again"),
-                    Segoe.Search,
-                    _block is null
-                        ? Text.Get("subtitles", "search_again_hint")
-                        : Text.Protection(_block)
-                )
-                : null,
-            Close = IsSearching ? DialogButton.Cancel(Text) : DialogButton.Close(Text),
+            Subject = _name,
         };
-    internal string Status =>
-        IsPending ? Text.Get("subtitles", "downloading_choice")
-        : IsSearching ? Text.Get("subtitles", "searching")
-        : IsEmpty ? Text.Get("subtitles", "no_candidates")
-        : HasResults ? Text.Get("subtitles", "select_candidate")
-        : string.Empty;
-    internal string Description =>
-        !IsBusy && _failure is null && _block is { CanForce: false } ? Text.Protection(_block)
-        : IsEmpty
-            ? Text.Get(
-                "subtitles",
-                Languages.Length > 1 ? "no_candidates_languages" : "no_candidates_hint"
-            )
-        : string.Empty;
-    internal string Message => _failure is null ? string.Empty : Text.Error(_failure);
+    internal string SearchTip =>
+        _block is null ? Text.Get("subtitles", "search_hint") : Text.Protection(_block);
+
+    // A hold that the person cannot pass, which ends by itself or in Settings.
+    private RequestBlock? Hold => _block is { CanForce: false } block ? block : null;
+    private ChoiceView.Note? Failure =>
+        _failure switch
+        {
+            null => null,
+            RequestBlockedException blocked => ChoiceView.Held(Text, blocked.Block),
+            var failure => ChoiceView.Failed(Text.Error(failure)),
+        };
+    internal ChoiceView View
+    {
+        get
+        {
+            if (IsSearching)
+            {
+                return new ChoiceView.Note(string.Empty)
+                {
+                    Detail = Text.Get("subtitles", "searching"),
+                };
+            }
+            if (!TargetChanged && Candidates is { Count: > 0 } candidates)
+            {
+                return new ChoiceView.Results(
+                    candidates,
+                    Text.Get("subtitles", IsPending ? "downloading_choice" : "select_candidate")
+                )
+                {
+                    Summary = Hold switch
+                    {
+                        null => string.Empty,
+                        { RetryAt: null } hold => Text.Protection(hold.Kind),
+                        var hold => Text.Retry(hold),
+                    },
+                    SummaryGlyph = Segoe.Clock,
+                    SummaryTip = Hold?.RetryAt is null ? null : SearchTip,
+                    Refusal = Failure,
+                };
+            }
+            if (Failure is { } failure)
+            {
+                return failure;
+            }
+            if (Candidates is { Count: 0 })
+            {
+                return new ChoiceView.Note(Text.Get("subtitles", "no_candidates"))
+                {
+                    Detail =
+                        Hold is null
+                            ? Text.Get(
+                                "subtitles",
+                                Languages.Length > 1
+                                    ? "no_candidates_languages"
+                                    : "no_candidates_hint"
+                            )
+                            : SearchTip,
+                };
+            }
+            return Hold is { } block
+                ? ChoiceView.Held(Text, block)
+                : new ChoiceView.Note(string.Empty);
+        }
+    }
 
     internal Task Choose(string language)
     {

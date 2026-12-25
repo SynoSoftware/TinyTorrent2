@@ -29,7 +29,7 @@ public sealed partial class BatchDialog : UserControl, IDraft
         _entries = entries;
         _videos = videos;
         InitializeComponent();
-        foreach (var (box, _, _, answer) in Groups)
+        foreach (var (box, _, answer) in Groups)
         {
             box.IsEnabled = _entries.Any(entry => entry.Answer == answer);
             box.IsChecked = answer == ProviderAnswer.Unasked && box.IsEnabled;
@@ -49,13 +49,21 @@ public sealed partial class BatchDialog : UserControl, IDraft
             _library.Text.Get("library", "fetch_metadata"),
             Segoe.Film,
             new DialogButton(_library.Text.Get("library", "fetch"), Segoe.Download)
-        );
+        )
+        {
+            SubjectDetail = _library.Text.Format(
+                "units",
+                "detail",
+                _library.Text.FormatCount("request_protection", "videos", _videos),
+                _source.Name
+            ),
+        };
 
-    private (CheckBox Box, TextBlock Label, TextBlock Count, ProviderAnswer Answer)[] Groups =>
+    private (CheckBox Box, ValueLine Line, ProviderAnswer Answer)[] Groups =>
         [
-            (Unasked, UnaskedLabel, UnaskedCount, ProviderAnswer.Unasked),
-            (NotFound, NotFoundLabel, NotFoundCount, ProviderAnswer.NotFound),
-            (Found, FoundLabel, FoundCount, ProviderAnswer.Found),
+            (Unasked, UnaskedLine, ProviderAnswer.Unasked),
+            (NotFound, NotFoundLine, ProviderAnswer.NotFound),
+            (Found, FoundLine, ProviderAnswer.Found),
         ];
 
     private HashSet<ProviderAnswer> Chosen =>
@@ -67,13 +75,9 @@ public sealed partial class BatchDialog : UserControl, IDraft
     internal void RefreshText()
     {
         var text = _library.Text;
-        ProviderLabel.Text = text.Get("library", "provider");
-        ProviderName.Text = _source.Name;
-        SelectedLabel.Text = text.Get("request_protection", "selected");
-        SelectedCount.Text = text.FormatCount("request_protection", "videos", _videos);
-        foreach (var (box, label, count, answer) in Groups)
+        foreach (var (box, line, answer) in Groups)
         {
-            label.Text = text.Get(
+            line.Label = text.Get(
                 "request_protection",
                 answer switch
                 {
@@ -82,28 +86,39 @@ public sealed partial class BatchDialog : UserControl, IDraft
                     _ => "found",
                 }
             );
-            Trimming.SetShowsToolTip(label, true);
             var number = _entries.Count(entry => entry.Answer == answer);
-            count.Text = number.ToString("N0", CultureInfo.CurrentCulture);
-            // The count sits in its own column, so the check box's name
-            // carries it for screen readers.
-            AutomationProperties.SetName(box, text.Format("filters", "count", label.Text, number));
+            line.Value = Number(number);
+            // The check box's content is two texts, so its name joins them
+            // for screen readers.
+            AutomationProperties.SetName(box, text.Format("filters", "count", line.Label, number));
         }
-        // A count smaller than the selection says why, so it is not read as
-        // what the provider has.
-        Outside.Visibility = _videos > _entries.Count ? Visibility.Visible : Visibility.Collapsed;
-        OutsideText.Text = text.FormatCount(
-            "request_protection",
-            "outside",
-            _videos - _entries.Count,
-            _source.Name
+        List<BatchNote> notes = [];
+        // With this row the counts add up to the selection, so a smaller
+        // count is not read as what the provider has.
+        if (_videos > _entries.Count)
+        {
+            notes.Add(
+                new(
+                    Segoe.Ban,
+                    text.Format("request_protection", "outside", _source.Name),
+                    Number(_videos - _entries.Count)
+                )
+            );
+        }
+        notes.AddRange(
+            _entries
+                .Select(entry => entry.Wait)
+                .OfType<RequestBlock>()
+                .Distinct()
+                .Select(wait => new BatchNote(
+                    Segoe.Clock,
+                    text.Protection(wait.Kind),
+                    text.Retry(wait)
+                ))
         );
-        Waits.ItemsSource = _entries
-            .Select(entry => entry.Wait)
-            .OfType<RequestBlock>()
-            .Distinct()
-            .Select(text.Protection)
-            .ToList();
+        Notes.ItemsSource = notes;
+
+        static string Number(int count) => count.ToString("N0", CultureInfo.CurrentCulture);
     }
 
     public Task<bool> Submit()
@@ -116,3 +131,7 @@ public sealed partial class BatchDialog : UserControl, IDraft
 
     public void Stop() { }
 }
+
+// A line under the check boxes: videos the provider cannot check with their
+// count, or a wait with its end.
+public sealed record BatchNote(string Glyph, string Text, string Value);

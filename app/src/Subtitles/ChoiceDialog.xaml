@@ -1,0 +1,50 @@
+<UserControl
+  x:Class="Syno.TinyTorrent.Subtitles.ChoiceDialog"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="using:Syno.TinyTorrent.Controls"
+  xmlns:icons="using:Syno"
+>
+  <Grid RowSpacing="12">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <Border Style="{StaticResource TinyTorrentSectionStyle}" Padding="16,8">
+      <controls:SettingsRow x:Name="LanguageRow" Style="{StaticResource TinyTorrentFieldRowStyle}">
+        <Grid Width="{StaticResource TinyTorrentFieldWidth}" ColumnSpacing="8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <ComboBox
+            x:Name="LanguageBox"
+            HorizontalAlignment="Stretch"
+            AutomationProperties.AutomationId="SubtitleChoiceLanguage"
+          />
+          <!-- One wanted language needs no choice. It starts where a combo
+               box's text does. -->
+          <TextBlock
+            x:Name="OnlyLanguage"
+            Margin="12,0,0,0"
+            Style="{StaticResource TinyTorrentBodyTextStyle}"
+            controls:Trimming.ShowsToolTip="True"
+          />
+          <!-- A disabled button shows no tooltip and passes the pointer to its
+               parent, so this parent says why the search is off. The button
+               keeps the focus while the search that it started runs. -->
+          <Grid x:Name="SearchHost" Grid.Column="1" Background="Transparent">
+            <controls:ActionButton
+              x:Name="Search"
+              Glyph="{x:Bind icons:Segoe.Search}"
+              MinWidth="{ThemeResource ContentDialogButtonMinWidth}"
+              AllowFocusWhenDisabled="True"
+              AutomationProperties.AutomationId="SubtitleSearch"
+            />
+          </Grid>
+        </Grid>
+      </controls:SettingsRow>
+    </Border>
+    <controls:ChoiceList x:Name="Results" Grid.Row="1" />
+  </Grid>
+</UserControl>

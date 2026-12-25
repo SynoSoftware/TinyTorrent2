@@ -612,7 +612,7 @@ public sealed partial class MainViewModel
 
     internal event EventHandler? DatabaseDeletionRequested;
     internal ICommand DownloadSubtitles { get; }
-    internal event EventHandler<IReadOnlySet<long>>? SubtitlesRequested;
+    internal event EventHandler<IReadOnlyList<Syno.TinyTorrent.Library.Entry>>? SubtitlesRequested;
     private bool CanDownloadSubtitles =>
         Subtitles is { Ready: true } && Library.IsAvailable && Library.SupportsMetadata;
 

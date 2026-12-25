@@ -115,22 +115,23 @@ an ascending sort lists the limited torrents first.
 Remove keeps data unless the person ticks a check box. One Remove torrents
 dialog confirms every removal, by default, with the affected torrents, a Remove
 button and a safe Cancel action. Remove confirms because a removed torrent
-cannot be restored without its torrent file or magnet link. Two check boxes on
-one line say what else goes: the downloaded files, with their total size, and
-the .torrent files the torrents were added from, with their size, shown only
-when a selected torrent's .torrent file still exists, with n of m when only some
-do. As in File Explorer, the key chooses the
+cannot be restored without its torrent file or magnet link. Two check boxes, one
+under the other, say what else goes: Delete files, with the total size of the
+downloaded files, and the .torrent files the torrents were added from, with
+their size, shown only when a selected torrent's .torrent file still exists,
+with n of m when only some do. As in File Explorer, the key chooses the
 deletion mode and the dialog never asks it: Delete, or a click on Remove, sends
 ticked files to the Recycle Bin, and Shift with either deletes them permanently.
-A line under the check boxes states the result, so the button stays Remove:
-with nothing ticked, that no files are deleted and the torrents leave only
-TinyTorrent, because people read Remove as deleting files; otherwise what goes
-to the Recycle Bin, or what is deleted permanently. When other torrents use some
-of the files, the line says those are kept and gives no size, because the engine
-keeps them and the total would overstate what goes. A permanent deletion
-takes the caution icon, because the Recycle Bin can restore the rest. The icon
-and the text stay grey when the result is what the key asked for, as with
-Shift; colour marks only a result the key did not ask for, below.
+
+A line under each check box states the result for its files, so the button
+stays Remove and each result has its own label: Kept on disk while the box is
+not ticked, because people read Remove as deleting files; Moved to the Recycle
+Bin; or Deleted permanently. When other torrents use some of the files, a
+second line under Delete files says that those are kept. It keeps its place,
+empty, while the box is not ticked, so a click moves nothing. A permanent
+deletion takes the caution icon, because the Recycle Bin can restore the rest.
+The icon and the text stay grey when the result is what the key asked for, as
+with Shift; colour marks only a result the key did not ask for, below.
 
 Some files cannot go to the Recycle Bin: files on a drive without one, such as
 a network share or a USB drive, on a drive whose Recycle Bin is turned off, or
@@ -145,23 +146,20 @@ person cannot be told, so the engine keeps such files, and the window then
 reports that they were kept, with the folder.
 
 The line states the permanent part first and what goes to the Recycle Bin
-second, each as a short sentence that starts with its verb and size, so the
-person can scan it: "Permanently deletes 4.4 GB. Moves 1.6 GB to the Recycle
-Bin.", or "Permanently deletes 6 GB. Moves the torrent file to the Recycle
-Bin." when only the .torrent file can be recycled. The engine's sizes leave out
-the files other torrents use. The permanent sentence takes the caution colour
-at the opacity of the grey text beside it, and its icon the full caution
-colour. Elsewhere only an icon carries a status colour; this text does too
-because it warns of a result the person did not ask for.
+second: "4.4 GB permanently, 1.6 GB to the Recycle Bin". When every file goes
+permanently it reads "Deleted permanently", with the size only when other
+torrents keep some of the files, because the engine's sizes leave those out and
+the size beside the check box includes them. The permanent part takes the
+caution colour at the opacity of the grey text beside it, and its icon the full
+caution colour. Elsewhere only an icon carries a status colour; this text does
+too because it warns of a result the person did not ask for.
 
-The files check box always gives the size of all the downloaded files, because
-it names the files; a size of only the recyclable part would read "Delete files
-(0 B)" for files on a network share. It reads "Permanently delete files" when
-every downloaded file goes permanently: with Shift, or with Delete when none
-can go to the Recycle Bin. The key and the engine's answer decide the label,
-not the check box, so it does not change under a click. A .torrent file that
-cannot be recycled follows the downloaded files: it is deleted permanently
-only when they are.
+The check box always gives the size of all the downloaded files, because it
+names the files; a size of only the recyclable part would read "Delete files
+0 B" for files on a network share. Its label is the same in every mode, because
+the line under it says how the files go. A .torrent file that cannot be
+recycled follows the downloaded files: it is deleted permanently only when they
+are.
 
 Only Remove
 saves the check boxes for the next removal. Add, Remove torrents, the
@@ -251,7 +249,8 @@ Add and Move ask before departure when the person has entered a source or a
 destination. An untouched editor or options alone do not justify a question.
 Save runs Add or Move; a failure retains the editor and its error. Discard drops
 the draft and continues; Cancel retains the editor and focus. The question
-names the unfinished work and its action. Save and Discard tooltips explain their
+names the unfinished work and its action: Add's sources, or the folder the files
+go to. Save and Discard tooltips explain their
 effects. Cancel is the default, so closing cannot unexpectedly start work or
 discard input. Deleting files has its own confirmation unless suppressed.
 
@@ -825,20 +824,24 @@ confirmed removal is reported in the window. Its draft is discarded after the
 attempt; a removal without confirmation discards it after the command succeeds.
 
 Move torrent moves the torrent's own files; other files in its folder stay.
-Its title is Move torrents for multiple selections. List each torrent's name
-and size once in a bounded scroll area, using the same row as Remove torrents.
-A separator divides the list from two aligned rows: From and To, the paths in
-a flexible middle column, and Browse beside To. From shows the common save
-folder or Multiple locations; each torrent's tooltip reveals its location.
-To is editable. The list scrolls while these rows and the dialog's actions stay
-visible. Multiple selections show count and total size in the existing footer.
-Preserve choices when submission is refused. When other torrents use the files,
-name them and offer to move them together.
+Its title is Move torrents for multiple selections. One torrent's name and size
+are the [line under the title](../ui.md#dialog-layout), and the dialog shows no
+list. For several torrents that line gives their count and total size, and a
+list card gives each torrent's name and size once, in the same row as Remove
+torrents. A card under it holds two aligned rows: From and To, the paths in a
+flexible middle column, and Browse beside To. From shows the common save folder
+or Multiple locations; each torrent's tooltip reveals its location. To is
+editable, and its error stands under it. The list scrolls and gives way while
+these rows and the dialog's actions stay visible. Preserve choices when
+submission is refused. When other torrents use the files, a card names them
+under one check box that offers to move them too and says that they must move
+together.
 
 Set download folder is available beside Move files in the row context menu and
 in command search. It opens the same editor for the whole selection, with a
-Download button and an explanation that destination files are checked, missing
-data downloads again, and original files remain untouched. A failed batch move
+Download button. Files stay here beside From says that the original files remain
+untouched, and a line under To says that files already there are checked and
+missing data downloads again. A failed batch move
 from an unavailable location offers Download here with the attempted destination
 and only its failed torrents. Download here starts that recovery directly;
 Set download folder opens the editor when the person needs another destination.
@@ -849,12 +852,13 @@ it does not leave Download here offered for the refused destination.
 Opening the editor reads no original source files.
 
 Move files and Remove are available from selection actions, the row context
-menu and command search; Remove has the bin icon. Remove torrents names the
-torrent count in its title and groups the torrents by folder with each
-torrent's size. A separator divides the list from the check boxes, and the
-list scrolls while they stay visible. When the downloaded files are ticked, the
-dialog lists outside torrents whose shared files will be kept. It opens once
-the file scope arrives, which the engine answers from memory, and Remove is
+menu and command search; Remove has the bin icon, on its button too. Remove torrents
+names the torrent count in its title. One torrent's name is the line under the
+title, and its folder leads the card of the check boxes. Several torrents stand
+in a list card, each with its size, and the line under the title gives their
+folder, or the number of folders; with several folders, each heads its group in
+the list. The list scrolls while the check boxes stay visible. The dialog opens
+once the file scope arrives, which the engine answers from memory, and Remove is
 always available, following [the deletion ruling](../engine/files.md#removal-and-moves).
 Its default follows [Buttons](../ui.md#buttons).
 
@@ -869,7 +873,8 @@ finish.
   both answers, as File Explorer's Replace or Skip Files does, because the
   person must choose and neither answer is expected; the glyph names the
   subject, because the title has two acts.
-- **List:** as Remove's, grouped by folder, each torrent's name trimmed with its
+- **List:** as Remove's, grouped by folder when there are several, each
+  torrent's name trimmed with its
   name and folder in a tooltip, and at the right the count and size of its
   missing files. The count's tooltip names the missing files, ten at most and
   then how many more, within the width a tooltip fits, because the person
@@ -877,13 +882,16 @@ finish.
   the same list. The list scrolls in Remove's height, so the parts below it stay
   in view.
 - **Check boxes:** one in front of each torrent, checked when the dialog opens,
-  when the dialog lists two or more. A dialog for one torrent shows none,
-  because unchecking its only torrent would be Cancel. A torrent whose question
+  when the dialog lists two or more. A dialog for one torrent has no list,
+  because unchecking its only torrent would be Cancel: its name is under the
+  title, and the body is its folder with the count at the right, whose tooltip
+  names the files as in the list. A torrent whose question
   ends while the dialog is open keeps its row, so rows never move under the
   person: its check box turns off and is disabled, and its count reads Found.
-- **Footer:** one fact, the count of checked torrents, of their missing files
-  and their size, such as 2 torrents · 4 files · 6.0 GiB: what Redownload will
-  fetch. With no torrent checked, the fact hides and both answers are disabled.
+- **Footer:** one fact, the count of the checked torrents' missing files and
+  their size, such as 4 files · 6.0 GiB: what Redownload will fetch. It stays,
+  at zero, with no torrent checked, and both answers are disabled. A dialog for
+  one torrent has no footer, because its count is in the body.
 - **Buttons:** Redownload, with the two turning arrows, Skip, with an arrow that
   jumps over a dot, and Cancel. Their tooltips say what the
   word leaves out: Redownload downloads the missing files of the checked

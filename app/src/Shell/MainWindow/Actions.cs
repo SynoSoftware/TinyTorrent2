@@ -531,7 +531,12 @@ public sealed partial class MainWindow
         {
             var draft = Model.MissingDraft;
             draft.Begin(torrents);
-            var dialog = new Dialog { Content = new FileDialog(Model, draft) };
+            var dialog = new Dialog
+            {
+                Content = new FileDialog(Model, draft),
+                // One torrent's whole body is its folder.
+                IsMessage = !draft.ShowsList,
+            };
             dialog.SetBinding(
                 ContentDialog.IsSecondaryButtonEnabledProperty,
                 new Binding
@@ -550,8 +555,8 @@ public sealed partial class MainWindow
         });
     }
 
-    // What Move, Remove and the question about lost files share: the
-    // dialog's size, and the scope read before it opens.
+    // What Move, Remove and the question about lost files share: how they fit
+    // a short window, and the scope read before they open.
     private async Task ShowFileDialog(
         DialogInteraction interaction,
         Dialog dialog,
@@ -563,12 +568,10 @@ public sealed partial class MainWindow
         var draft = content.Draft;
         void Resize(object? sender = null, SizeChangedEventArgs? args = null)
         {
-            content.Width = Math.Min(560, Root.ActualWidth - 80);
-            content.MaxHeight = Math.Clamp(Root.ActualHeight - 180, 220, 440);
+            content.IsShort = Root.ActualHeight < 640;
         }
         Resize();
         Root.SizeChanged += Resize;
-        dialog.SizeToContent();
         _fileDialog = content;
         // The scope holds Move's shared-file choices and Removal's .torrent
         // files, so the dialog opens with every row it shows.
@@ -638,7 +641,6 @@ public sealed partial class MainWindow
                 Content = content,
                 Footer = new DialogFooter.Check(content.Status),
             };
-            dialog.SizeToContent();
             try
             {
                 await ShowEditor(interaction, dialog, proxy, content.RefreshText);

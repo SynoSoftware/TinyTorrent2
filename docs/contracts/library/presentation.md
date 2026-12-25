@@ -373,15 +373,15 @@ chooses the provider for this request. The card's Fetch button offers the same
 providers, followed by Settings. Refresh metadata uses the file's saved online
 provider, independently of the default provider and automatic download setting.
 Fetch metadata opens the same dialog for one file with or without
-an existing match, starting at the chosen provider. It is titled "Fetch metadata", with Save and Cancel.
-The search box carries the native query icon, and the shared Dialog owner gives
-Title the initial focus.
+an existing match, starting at the chosen provider. It is titled "Fetch metadata", with Save and Cancel,
+and the video's file name stands under the title, because the person compares it
+with the matches. The shared Dialog owner gives Title the initial focus.
 With multiple movies selected, the command offers the [three scopes](providers.md#identification-and-early-enrichment) and
 uses the same classification for counts and accepted work.
-While it searches or saves, an indeterminate progress bar under the search box
+While it searches or saves, an indeterminate progress bar in the matches' card
 shows that the provider request is running.
-Title, an optional editable Year and the neutral Fetch ActionButton share one
-compact row. Year starts from the selected entry's existing year and remains
+Provider, Title and an optional editable Year are the rows of one card, with the
+neutral Fetch ActionButton beside Year. Year starts from the selected entry's existing year and remains
 unchanged if a search broadens; it is search input, not another saved year.
 Submitted searches, including Enter in Title, use exactly these criteria and
 never broaden them. Automatic searches on opening or provider changes try title
@@ -394,19 +394,21 @@ ellipsised title. Fetch has the shared download icon and
 a tooltip distinguishing finding matches from saving one; there is no second
 search button inside the field. Enter in the query follows Fetch's enabled
 state. Empty queries, an incomplete year and an in-flight request disable Fetch.
-The status line under the row asks for a four-digit year while Year holds
-anything else, so the person sees why Fetch is off. A permitted
+The Year row shows an error while Year holds anything but four digits or
+nothing, so the person sees why Fetch is off. A permitted
 override reads Force, with the protection reason in its tooltip. Save remains
 the dialog's default commit and applies only the selected match.
-Request status and the resulting match count appear above the results and are
-announced accessibly. No matches and errors remain inside the dialog. An
+The [card under the fields](../ui.md#dialog-layout) holds the matches under a heading, with their
+count at the right of it, and announces its state accessibly. The wait, no
+matches and errors take the place of the matches in the same card. An
 automatic year search that broadens adds “Title only” and a neutral Segoe Search
-icon to that existing, non-wrapping status line. Its tooltip and accessible help
+icon to the match count. Its tooltip and accessible help
 explain the fallback; no warning colour or additional row is used. A failed
-Save keeps the query and results available for correction. Successful Save closes
-the dialog, refreshes Library and announces the outcome without a duplicate
-success toast, following the interface's feedback-placement rule.
-A Provider choice above the search box lists per-movie download providers and
+Save keeps the query and results available for correction, and shows its error
+under them until another match is chosen. Successful Save closes the dialog,
+refreshes Library and announces the outcome without a duplicate success toast,
+following the interface's feedback-placement rule.
+A Provider choice above Title lists per-movie download providers and
 starts at the chosen provider. IMDb dataset management appears only in Settings.
 Choosing another checks protection before searching; the search and the
 saved match use that provider for this file only, and Settings stays unchanged.

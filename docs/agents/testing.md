@@ -370,6 +370,10 @@ Use `TINYTORRENT_CAPTURE_REVIEW=smoke` to rerun the recovery journeys without
 repeating the Settings viewport or full themes-and-sizes batches.
 `Capture.ps1 -Review smoke -Theme light` selects the fixture's initial theme,
 so a focused dialog color review does not need the full layout matrix.
+Use `Capture.ps1 -Review dialog-layout` for the layout of every dialog but Add,
+in its states, once wide in English and Light and once at the minimum window size
+in Spanish and Dark. It sends no command and reaches no website, so it proves
+appearance only.
 Use `Capture.ps1 -Review peers` for the native peer map, header toggles, adaptive
 arrangement, internal splitters and inspector height in Light and Dark. It checks global peers and
 empty-selection Speed against the disposable engine before supplying synthetic

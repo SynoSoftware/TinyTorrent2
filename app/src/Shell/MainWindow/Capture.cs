@@ -46,6 +46,7 @@ public sealed partial class MainWindow
         ["schedule"] = (window, outcomes, completed) => window.CaptureSchedule(outcomes, completed),
         ["desktop"] = (window, outcomes, completed) => window.CaptureDesktop(window.FirstTorrent(), outcomes, completed),
         ["dialogs"] = (window, outcomes, completed) => window.CaptureDialogs(outcomes, completed),
+        ["dialog-layout"] = (window, outcomes, completed) => window.CaptureDialogLayout(outcomes, completed),
         ["recovery"] = (window, outcomes, completed) => window.CaptureRecovery(outcomes, completed),
         ["details"] = (window, outcomes, _) => window.CaptureDetails(window.FirstTorrent(), outcomes),
         ["details-files"] = (window, outcomes, completed) =>

@@ -17,8 +17,8 @@
       TextTrimming="CharacterEllipsis"
       AutomationProperties.LiveSetting="Assertive"
     >
-      <Run x:Name="LabelRun" />
-      <Run x:Name="ErrorRun" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+      <!-- One line, because XAML turns a line break between runs into a space. -->
+      <Run x:Name="LabelRun" /><Run x:Name="ErrorRun" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
     </TextBlock>
     <Button
       x:Name="CautionButton"

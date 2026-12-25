@@ -47,5 +47,9 @@ public abstract record ClosePolicy
     // work the person has not confirmed. Key selects the `changes` texts;
     // Subject and Submit are read each time the prompt's text refreshes.
     public sealed record Ask(string Key, string Glyph, Func<string> Subject, Func<string> Submit)
-        : ClosePolicy;
+        : ClosePolicy
+    {
+        // Subject is the folder that the files go to.
+        public bool IsFolder { get; init; }
+    }
 }

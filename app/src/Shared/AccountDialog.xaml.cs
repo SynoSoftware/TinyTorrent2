@@ -41,7 +41,7 @@ internal abstract record AccountInput
 /// <see cref="Access"/>: an API key, or a user name and password. The opener
 /// saves and checks the values, so every plugin shares this one dialog.
 /// </summary>
-internal sealed class AccountDialog : UserControl, IDraft
+public sealed partial class AccountDialog : UserControl, IDraft
 {
     private readonly Access _access;
 
@@ -51,24 +51,20 @@ internal sealed class AccountDialog : UserControl, IDraft
     private readonly AccountInput _saved;
     private readonly Func<AccountInput, Task> _save;
     private readonly Func<AccountInput, CancellationToken, Task>? _check;
-    private readonly CheckBox _own = new();
-    private readonly TextBox _username = new();
-    private readonly PasswordBox _secret = new();
-    private readonly FieldHeader _usernameHeader = new();
-    private readonly FieldHeader _secretHeader = new();
-    private readonly InfoBar _saveError = new()
-    {
-        IsClosable = false,
-        Severity = InfoBarSeverity.Error,
-    };
     private readonly CheckStatus _status = new() { Width = 280 };
     private CancellationTokenSource? _checking;
     private Exception? _saveFailure;
     private bool _incomplete;
     private Strings Text { get; }
-    private string Title { get; }
+
+    // The provider or supplier.
+    private string Service { get; }
     public DialogLabels Labels =>
-        new(Title, Segoe.KeyRound, DialogButton.Save(Text, Text.Get("account", "save_tip")));
+        new(
+            Text.Format("account", "title", Service),
+            Segoe.KeyRound,
+            DialogButton.Save(Text, Text.Get("account", "save_tip"))
+        );
 
     /// <summary>The check button and its progress, or null when the opener cannot check.</summary>
     internal CheckStatus? Status => _check is null ? null : _status;
@@ -80,7 +76,7 @@ internal sealed class AccountDialog : UserControl, IDraft
     public ClosePolicy ClosePolicy => new ClosePolicy.Discard();
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <param name="title">The provider or supplier name, which the key hint also names.</param>
+    /// <param name="service">The provider or supplier name, which the title and the key hint name.</param>
     /// <param name="saved">The saved values. A saved password or key is <see cref="Secret.Kept"/>.</param>
     /// <param name="check">
     /// Checks access without saving and reports the result itself, or null
@@ -88,7 +84,7 @@ internal sealed class AccountDialog : UserControl, IDraft
     /// </param>
     internal AccountDialog(
         Strings text,
-        string title,
+        string service,
         Access access,
         bool builtIn,
         AccountInput saved,
@@ -97,32 +93,22 @@ internal sealed class AccountDialog : UserControl, IDraft
     )
     {
         Text = text;
-        Title = title;
+        Service = service;
         _access = access;
         _builtIn = builtIn;
         _saved = saved;
         _save = save;
         _check = check;
-        _own.IsChecked = saved is AccountInput.OwnKey;
-        _username.Text = saved is AccountInput.SignedIn signedIn ? signedIn.Username : string.Empty;
-        _username.Header = _usernameHeader;
-        _secret.Header = _secretHeader;
-        AutomationProperties.SetAutomationId(_own, "AccountOwnKey");
-        AutomationProperties.SetAutomationId(_username, "AccountUsername");
-        AutomationProperties.SetAutomationId(_secret, "AccountSecret");
+        InitializeComponent();
+        OwnKey.IsChecked = saved is AccountInput.OwnKey;
+        Username.Text = saved is AccountInput.SignedIn signedIn ? signedIn.Username : string.Empty;
         AutomationProperties.SetAutomationId(_status.Check, "AccountCheck");
-        Content = new StackPanel
-        {
-            Spacing = 12,
-            MinWidth = 320,
-            Children = { _own, _username, _secret, _saveError },
-        };
-        _own.Checked += (_, _) => ChooseKey();
-        _own.Unchecked += (_, _) => ChooseKey();
-        _username.TextChanged += (_, _) => Changed();
-        _secret.PasswordChanged += (_, _) => Changed();
+        OwnKey.Checked += (_, _) => ChooseKey();
+        OwnKey.Unchecked += (_, _) => ChooseKey();
+        Username.TextChanged += (_, _) => Changed();
+        SecretBox.PasswordChanged += (_, _) => Changed();
         _status.Check.Click += async (_, _) => await Check();
-        _secret.Loaded += (_, _) => RefreshText();
+        SecretBox.Loaded += (_, _) => RefreshText();
         RefreshText();
     }
 
@@ -130,7 +116,7 @@ internal sealed class AccountDialog : UserControl, IDraft
 
     // Whether the secret field holds the person's own password or key, rather
     // than leaving the built-in key in use.
-    private bool Own => UsesPassword || !_builtIn || _own.IsChecked == true;
+    private bool Own => UsesPassword || !_builtIn || OwnKey.IsChecked == true;
 
     // Whether an empty secret field keeps the saved password or key. A saved
     // password belongs to the saved user name, so another one needs a typed
@@ -140,7 +126,7 @@ internal sealed class AccountDialog : UserControl, IDraft
         {
             AccountInput.OwnKey { Key: Secret.Kept } => true,
             AccountInput.SignedIn { Password: Secret.Kept } signedIn =>
-                signedIn.Username == _username.Text.Trim(),
+                signedIn.Username == Username.Text.Trim(),
             _ => false,
         };
 
@@ -152,7 +138,7 @@ internal sealed class AccountDialog : UserControl, IDraft
     {
         get
         {
-            var typed = UsesPassword ? _secret.Password : _secret.Password.Trim();
+            var typed = UsesPassword ? SecretBox.Password : SecretBox.Password.Trim();
             Secret? secret =
                 typed.Length > 0 ? new Secret.Typed(typed)
                 : CanKeep ? new Secret.Kept()
@@ -161,7 +147,7 @@ internal sealed class AccountDialog : UserControl, IDraft
                 return !Own ? new AccountInput.BuiltIn()
                     : secret is null ? null
                     : new AccountInput.OwnKey(secret);
-            var username = _username.Text.Trim();
+            var username = Username.Text.Trim();
             if (username.Length == 0)
                 return typed.Length == 0 ? new AccountInput.BuiltIn() : null;
             return secret is null ? null : new AccountInput.SignedIn(username, secret);
@@ -172,31 +158,26 @@ internal sealed class AccountDialog : UserControl, IDraft
 
     internal void RefreshText()
     {
-        var placeholder = UsesPassword ? "saved_password" : "saved_key";
         var help = UsesPassword
             ? T("account_hint")
-            : Text.Format("account", _builtIn ? "shared_key_hint" : "key_hint", Title);
-        _own.Content = T("own_key");
-        _own.Visibility = !UsesPassword && _builtIn ? Visibility.Visible : Visibility.Collapsed;
-        ToolTipService.SetToolTip(_own, help);
-        _username.Visibility = UsesPassword ? Visibility.Visible : Visibility.Collapsed;
-        _usernameHeader.Label = T("username");
-        _secretHeader.Label = T(UsesPassword ? "password" : "api_key");
-        _secretHeader.Error = _incomplete
-            ? T(UsesPassword ? "account_hint" : "key_missing")
-            : string.Empty;
-        _usernameHeader.Error = UsesPassword ? _secretHeader.Error : string.Empty;
-        _secret.IsEnabled = Own;
-        _secret.PlaceholderText = CanKeep && Own ? T(placeholder) : string.Empty;
+            : Text.Format("account", _builtIn ? "shared_key_hint" : "key_hint", Service);
+        OwnKey.Content = T("own_key");
+        OwnKey.Visibility = !UsesPassword && _builtIn ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(OwnKey, help);
+        UsernameRow.Visibility = UsesPassword ? Visibility.Visible : Visibility.Collapsed;
+        ShowFields();
+        SecretBox.IsEnabled = Own;
+        SecretBox.PlaceholderText =
+            CanKeep && Own ? T(UsesPassword ? "saved_password" : "saved_key") : string.Empty;
         TextEditor.RevealTip(
-            _secret,
+            SecretBox,
             Text.Get("dialog", UsesPassword ? "reveal_password" : "reveal_key")
         );
-        Describe(_username, _usernameHeader);
-        Describe(_secret, _secretHeader);
-        _saveError.Message = _saveFailure is { } failure ? Text.Error(failure) : string.Empty;
-        _saveError.IsOpen = _saveFailure is not null;
-        _saveError.Visibility = _saveFailure is null ? Visibility.Collapsed : Visibility.Visible;
+        Describe(Username, UsernameRow);
+        Describe(SecretBox, SecretRow);
+        SaveError.Message = _saveFailure is { } failure ? Text.Error(failure) : string.Empty;
+        SaveError.IsOpen = _saveFailure is not null;
+        SaveError.Visibility = _saveFailure is null ? Visibility.Collapsed : Visibility.Visible;
         _status.Check.Text = Text.Get("settings", "check");
         ToolTipService.SetToolTip(_status.Check, T("check_hint"));
         var checking = _checking is { IsCancellationRequested: false };
@@ -204,12 +185,34 @@ internal sealed class AccountDialog : UserControl, IDraft
         var feedback = checking ? Text.Get("settings", "proxy_checking") : string.Empty;
         _status.Refresh(checking, null, feedback, feedback);
 
-        void Describe(Control field, FieldHeader header)
+        void Describe(Control field, SettingsRow row)
         {
-            AutomationProperties.SetName(field, header.Label);
+            AutomationProperties.SetName(field, row.Header);
             ToolTipService.SetToolTip(field, help);
-            AutomationProperties.SetHelpText(field, _incomplete ? header.Error : help);
+            AutomationProperties.SetHelpText(field, row.Error.Length > 0 ? row.Error : help);
         }
+    }
+
+    // After a refused submit, only the empty field shows an error, and it is
+    // no longer optional.
+    private void ShowFields()
+    {
+        if (!UsesPassword)
+        {
+            SecretRow.Header = T("api_key");
+            SecretRow.Error = _incomplete ? T("key_missing") : string.Empty;
+            return;
+        }
+        var lacksUsername = _incomplete && string.IsNullOrWhiteSpace(Username.Text);
+        var lacksPassword = _incomplete && !lacksUsername;
+        UsernameRow.Header = lacksUsername
+            ? Text.Get("settings", "proxy_username")
+            : T("username");
+        UsernameRow.Error = lacksUsername ? T("username_missing") : string.Empty;
+        SecretRow.Header = lacksPassword
+            ? Text.Get("settings", "proxy_password")
+            : T("password");
+        SecretRow.Error = lacksPassword ? T("password_missing") : string.Empty;
     }
 
     private string T(string key) => Text.Get("account", key);
@@ -217,8 +220,8 @@ internal sealed class AccountDialog : UserControl, IDraft
     // Choosing the built-in key discards a typed key, so it is never saved.
     private void ChooseKey()
     {
-        if (_own.IsChecked != true)
-            _secret.Password = string.Empty;
+        if (OwnKey.IsChecked != true)
+            SecretBox.Password = string.Empty;
         Changed();
     }
 
@@ -249,7 +252,7 @@ internal sealed class AccountDialog : UserControl, IDraft
         }
         catch (Exception) when (cancellation.IsCancellationRequested)
         {
-            System.Diagnostics.Debug.WriteLine($"Account check cancelled ({Title}).");
+            System.Diagnostics.Debug.WriteLine($"Account check cancelled ({Service}).");
         }
         finally
         {
@@ -302,8 +305,8 @@ internal sealed class AccountDialog : UserControl, IDraft
     public Task Discard()
     {
         Stop();
-        _own.IsChecked = _saved is AccountInput.OwnKey;
-        _secret.Password = string.Empty;
+        OwnKey.IsChecked = _saved is AccountInput.OwnKey;
+        SecretBox.Password = string.Empty;
         return Task.CompletedTask;
     }
 }
