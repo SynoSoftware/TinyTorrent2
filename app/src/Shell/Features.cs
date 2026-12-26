@@ -42,6 +42,7 @@ internal sealed class Features
     private bool _libraryShown;
     private bool _active;
     private HttpRoute? _route;
+    private bool _routePending;
     private Task? _subtitlesStarting;
     private Task? _settled;
     private bool _resetting;
@@ -216,6 +217,8 @@ internal sealed class Features
             Post(subtitles, () => Subtitles, () => _owner.Notifications.ShowSubtitleFailure(failure));
         Raise();
         _subtitlesStarting = subtitles.Initialize(_owner.Text.Language);
+        if (_routePending && _route is { } route)
+            _ = ApplyRoute(route, includeDataset: false);
         var source = new LibrarySource(_client, new FileSources(_database));
         _source = source;
         source.Changed += (_, _) =>
@@ -329,40 +332,54 @@ internal sealed class Features
         var route = settings.Proxy.RouteSettings(settings.Adapter.ConfirmedText ?? string.Empty);
         if (_route == route)
             return;
+        // The first snapshot confirms HTTP without clearing holds saved across restarts.
+        _routePending = _route is not null;
         _route = route;
         // The new route ends a running data download, which the person did
         // not ask for, so it is stopped as an interruption first.
         _ = Library.Download?.Interrupt();
         _ = Geolocation.Download.Interrupt();
         _http.Configure(route);
+        if (_routePending && Subtitles is not null)
+            await ApplyRoute(route, includeDataset: true);
+    }
+
+    // The database can open or recover later. Only a new route interrupts downloads.
+    private async Task ApplyRoute(HttpRoute route, bool includeDataset)
+    {
         await _access.WaitAsync();
+        var applied = false;
         try
         {
-            if (IsClosed || _route != route)
+            if (IsClosed || !_routePending || !ReferenceEquals(_route, route))
                 return;
             if (_database is not { } database || Subtitles is not { } subtitles)
                 return;
-            await Library.SuspendProtection(
-                () =>
-                    subtitles.Suspend(() =>
-                        database.Run(connection =>
-                        {
-                            RequestPolicy.ClearBackoff(connection);
-                            subtitles.ChangeRoute(connection);
-                            return true;
-                        })
-                    ),
-                includeDataset: true
-            );
+            await Library.SuspendProtection(() => subtitles.Suspend(Apply), includeDataset);
+
+            async Task Apply()
+            {
+                applied = await database
+                    .Run(connection =>
+                    {
+                        RequestPolicy.ClearBackoff(connection);
+                        subtitles.ChangeRoute(connection);
+                        return true;
+                    })
+                    .ConfigureAwait(false);
+            }
         }
         catch (Exception error)
         {
-            if (_route == route)
-                _route = null;
-            Report(error);
+            if (ReferenceEquals(_route, route))
+                Report(error);
         }
         finally
         {
+            // Refreshing the views can fail after the transaction committed.
+            // Repeating it would erase holds earned on the new route.
+            if (applied && ReferenceEquals(_route, route))
+                _routePending = false;
             _access.Release();
         }
     }
@@ -465,7 +482,7 @@ internal sealed class Features
                 {
                     return;
                 }
-                if (ReferenceEquals(_failure, failure))
+                if (!_routePending && ReferenceEquals(_failure, failure))
                     _failure = null;
             }
             Raise();
@@ -506,6 +523,12 @@ internal sealed class Features
             if (_opening is { IsCompleted: true, Result: false })
                 _opening = null;
             using var operation = BeginRecovery();
+            if (_routePending && _route is { } route && Subtitles is not null)
+            {
+                await ApplyRoute(route, includeDataset: false);
+                if (IsClosed || _routePending || !ReferenceEquals(database, _database))
+                    return;
+            }
             if (Library.HasFailure)
                 await Library.Recover();
             else
@@ -671,16 +694,26 @@ internal sealed class Features
         }
     }
 
-    internal async Task RetrySubtitles()
+    internal Task RetrySubtitles() => RefreshSubtitles(retry: true);
+
+    // Check and account saves can recover failed startup. Neither asks to
+    // retry file saves, and an account save already requests reconciliation.
+    internal Task EnsureSubtitles() => RefreshSubtitles(retry: false);
+
+    private async Task RefreshSubtitles(bool retry)
     {
         if (IsClosed || _resetting || Subtitles is not { } subtitles)
+            return;
+        if (retry)
+            subtitles.ResetSaveWarnings();
+        else if (_subtitlesStarting is { IsCompletedSuccessfully: true } && _failure is null)
             return;
         if (_subtitlesStarting is { IsFaulted: true })
             _subtitlesStarting = subtitles.Initialize(_owner.Text.Language);
         if (_subtitlesStarting is { } starting)
             await starting;
         if (ReferenceEquals(subtitles, Subtitles))
-            await Refresh(wait: true);
+            await Refresh(wait: retry);
     }
 
     internal void Disconnect()

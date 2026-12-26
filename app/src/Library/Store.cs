@@ -36,7 +36,7 @@ internal sealed partial class Store(Database database, Imdb.Dataset imdb)
         {
             using var command = connection.CreateCommand();
             command.CommandText =
-                "SELECT COUNT(*),COUNT(video_id) FROM library_entries WHERE kind=$video;";
+                "SELECT COUNT(*),COUNT(video_id) FROM library_rows WHERE kind=$video;";
             command.Parameters.AddWithValue("$video", (int)FileKind.Video);
             using var reader = command.ExecuteReader();
             reader.Read();
@@ -802,6 +802,7 @@ internal sealed partial class Store(Database database, Imdb.Dataset imdb)
     {
         long? Number(int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetInt64(ordinal);
         var ratings = reader.GetOrdinal("ratings");
+        var subtitles = reader.GetString(reader.GetOrdinal("subtitles"));
         return new Entry(
             reader.GetInt64(0),
             reader.GetString(1),
@@ -828,13 +829,14 @@ internal sealed partial class Store(Database database, Imdb.Dataset imdb)
             Bitrate = Number(reader.GetOrdinal("bitrate")),
             Width = (int?)Number(reader.GetOrdinal("width")),
             Height = (int?)Number(reader.GetOrdinal("height")),
-            Subtitles = new(
-                reader
-                    .GetString(reader.GetOrdinal("subtitles"))
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                    .Order(StringComparer.OrdinalIgnoreCase)
-                    .ToArray()
-            ),
+            Subtitles = subtitles.Length == 0
+                ? Languages.None
+                : new(
+                    subtitles
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .Order(StringComparer.OrdinalIgnoreCase)
+                        .ToArray()
+                ),
             Ratings = reader.IsDBNull(ratings) ? new() : ReadRatings(reader.GetString(ratings)),
             ImdbId = Number(reader.GetOrdinal("imdb_id")),
         };

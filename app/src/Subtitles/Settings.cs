@@ -606,6 +606,8 @@ internal sealed class Settings : UserControl
                         _scanned = result;
                     }
                 }
+                // The scan already reports this failure through the work list.
+                catch (SubtitleSettingsChangedException) { }
                 finally
                 {
                     _scanning = false;

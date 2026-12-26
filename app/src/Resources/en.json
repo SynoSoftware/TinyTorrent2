@@ -2127,6 +2127,7 @@
     "failure_delete": "Couldn't delete the subtitle file. Check the download folder's permissions.",
     "failure_changed": "The video or the subtitle settings changed. Open Download subtitle again.",
     "find_interrupted": "Find stopped because the subtitle settings or the connection changed. Select Find again.",
+    "settings_changed": "The subtitle settings changed. Start this action again.",
     "choose": "Download subtitle",
     "download_title": "Download subtitles",
     "choose_tip": "Download the selected subtitle beside the video",

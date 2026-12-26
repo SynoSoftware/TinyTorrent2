@@ -271,6 +271,11 @@ internal sealed partial class Database
             ORDER BY d.explicit DESC,d.decided DESC LIMIT 1);
         CREATE TEMP TABLE present (origin TEXT NOT NULL PRIMARY KEY);
         CREATE TEMP TABLE received (file_index INTEGER PRIMARY KEY);
+        CREATE TEMP TABLE shared_files (
+            entry_id INTEGER NOT NULL, origin TEXT NOT NULL, file_index INTEGER NOT NULL, name TEXT NOT NULL,
+            PRIMARY KEY(origin,file_index)
+        );
+        CREATE INDEX shared_locations ON shared_files(entry_id);
         CREATE TEMP TABLE video_attempts (
             origin TEXT NOT NULL, file_index INTEGER NOT NULL, catalog_id TEXT NOT NULL,
             evidence TEXT NOT NULL, request TEXT NOT NULL, outcome INTEGER, question_id TEXT,

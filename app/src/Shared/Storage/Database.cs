@@ -59,7 +59,7 @@ internal sealed partial class Database : IAsyncDisposable
             using var command = connection.CreateCommand();
             command.CommandText = """
                 SELECT movies,series,episodes,
-                    (SELECT COUNT(*) FROM current_files WHERE complete=1),
+                    (SELECT COUNT(*) FROM library_rows),
                     subtitles,languages
                 FROM (SELECT COUNT(CASE WHEN type='movie' THEN 1 END) AS movies,
                         COUNT(CASE WHEN type='tv' THEN 1 END) AS series,

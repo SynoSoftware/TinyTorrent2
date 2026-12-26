@@ -28,11 +28,13 @@ internal sealed partial class Acquisition(
     private int _personWaiting;
     private readonly CancellationTokenSource _lifetime = new();
     private Task _saves = Task.CompletedTask;
+    private bool _reconcileAfterSave;
     private readonly object _requestSync = new();
-    private CancellationTokenSource _requests = new();
+    private Requests _requests = new(new CancellationTokenSource());
     private Task? _worker;
     private string _language = "en";
     private bool _connected;
+    private volatile bool _closing;
     private bool _disposed;
     private Account _account = new Account.BuiltIn(SubtitleSupplier.OpenSubtitles);
     private Allowance _allowance = new();
@@ -68,6 +70,8 @@ internal sealed partial class Acquisition(
     private SupplierReach _reach;
     private SqliteException? _databaseFailure;
     private bool _saveFailed;
+    // Several jobs can try the same vacant rank when earlier files already exist.
+    private readonly Dictionary<string, string> _failedSaves = new(StringComparer.OrdinalIgnoreCase);
     internal SqliteException? DatabaseFailure => _databaseFailure;
     internal SubtitleFailure Failure =>
         _databaseFailure is not null ? SubtitleFailure.Database
@@ -97,10 +101,15 @@ internal sealed partial class Acquisition(
     internal event EventHandler? Changed;
     internal event EventHandler? LanguagesChanged;
 
-    // A subtitle that could not be downloaded, saved or deleted. Raised once
-    // for each failure, on a worker thread, so the window reports it as an
-    // event.
+    // Raised on a worker thread. Automatic retries of the same failed save
+    // keep the message bar but do not repeat the file notification.
     internal event EventHandler<FileFailure>? FileFailed;
+
+    internal void ResetSaveWarnings()
+    {
+        lock (_requestSync)
+            _failedSaves.Clear();
+    }
 
     internal async Task Initialize(string language)
     {
@@ -113,6 +122,7 @@ internal sealed partial class Acquisition(
             _check = AccountCheck.Unchecked;
             _reach = SupplierReach.Ok;
             _saveFailed = false;
+            ResetSaveWarnings();
             _checkedAccount = null;
             _batch.Clear();
             Found = null;
@@ -180,7 +190,7 @@ internal sealed partial class Acquisition(
             // Invalidate ended a reconciliation that was running, so its movies
             // get their searches from this one. The caller waits for the change
             // alone, not for the folders a reconciliation inspects.
-            _ = Reconcile();
+            _ = ReconcileInBackground();
         }
     }
 
@@ -213,11 +223,17 @@ internal sealed partial class Acquisition(
     // DisposeAsync applies every queued write before the lifetime ends.
     private Task Queue(Func<Task> write)
     {
-        var previous = _saves;
+        Task previous;
         // Completes before the returned task, so a caller that resumes after
         // its write sees Saving finished when nothing else is queued.
         var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _saves = written.Task;
+        lock (_requestSync)
+        {
+            if (_closing)
+                return Task.FromCanceled(new CancellationToken(true));
+            previous = _saves;
+            _saves = written.Task;
+        }
         return Write();
 
         async Task Write()
@@ -225,13 +241,21 @@ internal sealed partial class Acquisition(
             try
             {
                 await previous.ConfigureAwait(false);
-                if (_disposed)
-                    throw new OperationCanceledException();
                 await write().ConfigureAwait(false);
             }
             finally
             {
-                written.SetResult();
+                // A later write, even one that fails or only changes Extras,
+                // inherits any reconciliation owed by earlier writes.
+                lock (_requestSync)
+                {
+                    if (_saves == written.Task && _reconcileAfterSave)
+                    {
+                        _reconcileAfterSave = false;
+                        _ = ReconcileInBackground();
+                    }
+                    written.SetResult();
+                }
                 // A view that waits for Saving shows the saved values when
                 // the last queued write raises Changed.
                 Notify();
@@ -241,29 +265,27 @@ internal sealed partial class Acquisition(
 
     // Saves a configuration change that changes jobs, alone under the
     // operation gate and ahead of the worker. The counts are read again before
-    // other work continues. Reconcile takes the gate itself, so it runs after
-    // the release.
+    // other work continues. Queue leaves the folder scan to the last write.
     private async Task Reconfigure(Func<Task> save)
     {
         await TakeForPerson(_lifetime.Token).ConfigureAwait(false);
         try
         {
             await save().ConfigureAwait(false);
+            _reconcileAfterSave = true;
             await RefreshCounts().ConfigureAwait(false);
         }
         finally
         {
             _operation.Release();
         }
-        Notify();
-        await Reconcile().ConfigureAwait(false);
     }
 
     internal Task SetEnabled(bool enabled) => Queue(() => WriteEnabled(enabled));
 
     private async Task WriteEnabled(bool enabled)
     {
-        Invalidate();
+        Invalidate(settingsChanged: true);
         await Reconfigure(async () =>
             {
                 await Run(
@@ -318,7 +340,7 @@ internal sealed partial class Acquisition(
             )
         )
             throw new SubtitleException(SubtitleFailure.Unconfigured);
-        Invalidate();
+        Invalidate(settingsChanged: true);
         await Reconfigure(async () =>
             {
                 await Run(
@@ -431,7 +453,7 @@ internal sealed partial class Acquisition(
     {
         var changed = account != _account;
         if (changed)
-            Invalidate();
+            Invalidate(settingsChanged: true);
         var username = account is Account.SignedIn signedIn ? signedIn.Username : string.Empty;
         var secret = account switch
         {
@@ -576,30 +598,39 @@ internal sealed partial class Acquisition(
         Func<CancellationToken, Task<T>> operation
     )
     {
-        CancellationToken requests;
+        Requests requests;
         lock (_requestSync)
         {
-            requests = _requests.Token;
+            requests = _requests;
         }
         using var pending = CancellationTokenSource.CreateLinkedTokenSource(
-            requests,
+            requests.Token,
             _lifetime.Token,
             cancellation
         );
-        await TakeForPerson(pending.Token).ConfigureAwait(false);
+        var taken = false;
         try
         {
+            await TakeForPerson(pending.Token).ConfigureAwait(false);
+            taken = true;
             return await operation(pending.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (Interrupted(requests, cancellation))
+        {
+            throw new SubtitleSettingsChangedException();
         }
         finally
         {
-            try
+            if (taken)
             {
-                await RefreshAllowance().ConfigureAwait(false);
-            }
-            finally
-            {
-                ReleaseForPerson();
+                try
+                {
+                    await RefreshAllowance().ConfigureAwait(false);
+                }
+                finally
+                {
+                    ReleaseForPerson();
+                }
             }
         }
     }
@@ -616,14 +647,29 @@ internal sealed partial class Acquisition(
 
     private bool PersonWaits => Volatile.Read(ref _personWaiting) > 0;
 
-    private void Invalidate()
+    // Keep the reason with the requests it ended. A later settings write
+    // cannot turn a disconnect or a route change into a settings failure.
+    private sealed class Requests(CancellationTokenSource source)
+    {
+        internal CancellationTokenSource Source { get; } = source;
+        internal CancellationToken Token { get; } = source.Token;
+        internal bool SettingsChanged { get; set; }
+    }
+
+    private bool Interrupted(Requests? requests, CancellationToken stop) =>
+        requests is { SettingsChanged: true, Token.IsCancellationRequested: true }
+        && !stop.IsCancellationRequested
+        && !_closing;
+
+    private void Invalidate(bool settingsChanged = false)
     {
         lock (_requestSync)
         {
             ReportWorkWaiting();
-            _requests.Cancel();
-            _requests.Dispose();
-            _requests = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            _requests.SettingsChanged = settingsChanged;
+            _requests.Source.Cancel();
+            _requests.Source.Dispose();
+            _requests = new(CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token));
         }
     }
 
@@ -685,7 +731,8 @@ internal sealed partial class Acquisition(
         // source that _lifetime ends below.
         lock (_requestSync)
         {
-            _requests.Cancel();
+            _closing = true;
+            _requests.Source.Cancel();
         }
         await _saves.ConfigureAwait(false);
         _disposed = true;
@@ -718,7 +765,7 @@ internal sealed partial class Acquisition(
             }
         await _operation.WaitAsync().ConfigureAwait(false);
         _operation.Release();
-        _requests.Dispose();
+        _requests.Source.Dispose();
         _lifetime.Dispose();
     }
 }
@@ -776,6 +823,12 @@ internal sealed class SubtitleException(SubtitleFailure reason, DateTimeOffset? 
 internal sealed class FindInterruptedException() : Exception("Find was interrupted."), IFailure
 {
     public string Describe(Strings text) => text.Get("subtitles", "find_interrupted");
+}
+
+internal sealed class SubtitleSettingsChangedException()
+    : Exception("Subtitle settings changed."), IFailure
+{
+    public string Describe(Strings text) => text.Get("subtitles", "settings_changed");
 }
 
 /// <summary>

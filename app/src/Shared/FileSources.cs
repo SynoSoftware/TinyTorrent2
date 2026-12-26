@@ -270,19 +270,16 @@ internal sealed class FileSources(Database database)
     )
     {
         using var command = connection.CreateCommand();
-        var changed = false;
-        if (leaves)
-        {
-            command.CommandText = Database.Reconcile;
-            changed = command.ExecuteNonQuery() != 0;
-        }
+        var changed = leaves && Database.Reconcile(command);
         changed |= change();
         if (!changed)
             return false;
         command.CommandText =
-            "DELETE FROM locations WHERE entry_id NOT IN (SELECT entry_id FROM source_files);"
-            + (arrives ? Database.Reconcile : string.Empty)
-            + Database.Cleanup;
+            "DELETE FROM locations WHERE entry_id NOT IN (SELECT entry_id FROM source_files);";
+        command.ExecuteNonQuery();
+        if (arrives)
+            Database.Reconcile(command);
+        command.CommandText = Database.Cleanup;
         command.ExecuteNonQuery();
         return true;
     }

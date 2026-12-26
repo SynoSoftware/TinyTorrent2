@@ -147,14 +147,18 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
             Purpose = "download",
             Fresh = lookup.Fresh,
         };
-        var bytes = await Answer(async () =>
-            {
-                var reply = await supplier
-                    .Download(candidate, Client(operation), cancellation)
-                    .ConfigureAwait(false);
-                return await Decode(reply, cancellation).ConfigureAwait(false);
-            })
-            .ConfigureAwait(false);
+        ProviderReply reply;
+        try
+        {
+            reply = await Answer(() => supplier.Download(candidate, Client(operation), cancellation))
+                .ConfigureAwait(false);
+        }
+        catch (SubtitleException error)
+            when (error.Reason == SubtitleFailure.Format && operation.ApiReply is { } access)
+        {
+            throw await Backoff(access).ConfigureAwait(false);
+        }
+        var bytes = await Answer(() => Decode(reply, cancellation)).ConfigureAwait(false);
         await policy.Succeed(Scope(account, "download")).ConfigureAwait(false);
         return bytes;
     }
@@ -210,10 +214,7 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
                     && !cancellation.IsCancellationRequested
             )
         {
-            var hold = await policy
-                .Fail(Scope(account, "search"), new(RequestBlockKind.Backoff))
-                .ConfigureAwait(false);
-            throw new SubtitleException(SubtitleFailure.Network, hold.RetryAt);
+            throw await Backoff(Scope(account, "search")).ConfigureAwait(false);
         }
         await policy.Succeed(Scope(account, "search")).ConfigureAwait(false);
         return found;
@@ -265,6 +266,12 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
         return new(candidates, empty);
     }
 
+    private async Task<SubtitleException> Backoff(ProviderAccess access)
+    {
+        var hold = await policy.Fail(access, new(RequestBlockKind.Backoff)).ConfigureAwait(false);
+        return new SubtitleException(SubtitleFailure.Network, hold.RetryAt);
+    }
+
     // Runs one of the supplier's operations. An answer with a shape its reader
     // did not expect can throw anything, so it is an answer the supplier cannot
     // read, which fails this operation alone. The host's own failures pass the
@@ -313,6 +320,7 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
         CancellationToken cancellation
     )
     {
+        operation.ApiReply = null;
         if (kind != SupplierRequest.Link)
         {
             if (!Configured(operation.Account))
@@ -350,6 +358,8 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
                         // completes, because a reply it cannot read fails it.
                         if (kind is SupplierRequest.SignIn or SupplierRequest.Link)
                             await policy.Succeed(call.Request.Access).ConfigureAwait(false);
+                        if (kind is not (SupplierRequest.File or SupplierRequest.Link))
+                            operation.ApiReply = call.Request.Access;
                         return reply;
                     }
                     // A redirect the supplier does not allow fails like any
@@ -450,6 +460,9 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
     )
     {
         internal string Purpose { get; init; } = "search";
+        // Only while the supplier reads an API answer. A missing request or
+        // a broken file affects just the subtitle it names.
+        internal ProviderAccess? ApiReply { get; set; }
         internal FreshRequest? Fresh { get; init; }
         internal Func<bool>? GivesWay { get; init; }
     }

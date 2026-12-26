@@ -58,7 +58,9 @@ internal sealed class ChoiceDraft : IDraft
     public bool IsPending { get; private set; }
     private bool IsSearching => _request is not null && !IsPending;
     internal bool IsBusy => IsSearching || IsPending;
-    private bool TargetChanged => _failure is SubtitleException { Reason: SubtitleFailure.Changed };
+    private bool TargetChanged =>
+        _failure is SubtitleException { Reason: SubtitleFailure.Changed }
+            or SubtitleSettingsChangedException;
     public bool CanSubmit => !IsPending && !IsSearching && HasDraft;
     public bool HasDraft => !TargetChanged && _choice is not null;
     internal bool CanChooseLanguage => !IsPending && !TargetChanged;
@@ -197,7 +199,7 @@ internal sealed class ChoiceDraft : IDraft
         {
             if (ReferenceEquals(_request, request))
             {
-                if (!request.IsCancellationRequested)
+                if (!request.IsCancellationRequested && !TargetChanged)
                 {
                     try
                     {
@@ -265,8 +267,8 @@ internal sealed class ChoiceDraft : IDraft
     // Naming no property says that any of them may have changed.
     private void Raise() => PropertyChanged?.Invoke(this, new(string.Empty));
 
-    // A cancellation the dialog did not start means a settings change or the
-    // video leaving its torrent stopped the request.
+    // A settings change has its own failure. A cancellation the dialog did
+    // not start can still mean the video left its torrent.
     private static Exception Explain(Exception error) =>
         error is OperationCanceledException
             ? new SubtitleException(SubtitleFailure.Changed)

@@ -128,7 +128,9 @@ is an answer it cannot read, because a supplier can change an answer's shape at
 any time. The host's own failures, such as a cancellation, a held request or a
 database error, keep their meaning.
 The host records each operation's outcome: success, and a backoff when the supplier cannot read an answer, for a search as for
-Check and Download. A search also backs off once when its pages together take
+Check and Download. An unreadable download-link reply holds that account's
+downloads. A missing file or a broken subtitle archive affects only the
+reference that named it. A search also backs off once when its pages together take
 more than 60 seconds; a single request that times out holds through the shared
 HTTP path instead. An [ISupplier](../../app/src/Subtitles/ISupplier.cs) keeps only what
 differs: request shapes, language mappings, how it signs in, and reading its
@@ -197,7 +199,9 @@ app. A waiting batch's status names the same problem instead of
 Searching. A subtitle that could
 not be downloaded or saved for one movie is an event: one error toast names the
 latest subtitle file and counts the others, and stays until the person closes
-it. Settings shows only state: whether access was checked and when a used-up
+it. Retrying a failed save in the background does not repeat the event for
+that path until the file is saved, the job ends or the person selects Find or
+Retry. Settings shows only state: whether access was checked and when a used-up
 allowance returns. This lets the person understand missing subtitles without
 reading logs; routine success and transient retries remain invisible.
 Diagnostics retain technical detail without credentials.

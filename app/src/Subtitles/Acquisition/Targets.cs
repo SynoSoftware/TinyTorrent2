@@ -75,14 +75,7 @@ internal sealed partial class Acquisition
                             SubtitleFile.Rank(reader.GetString(0), reader.GetString(1))
                         );
                     }
-                var videos = Videos(connection);
-                return languages
-                    .SelectMany(language =>
-                        Enumerable
-                            .Range(1, ranks)
-                            .SelectMany(rank => Grouped(videos, language, rank))
-                    )
-                    .ToArray();
+                return Grouped(Videos(connection), languages, ranks).ToArray();
             },
             cancellation
         );
@@ -101,8 +94,7 @@ internal sealed partial class Acquisition
                 var videos = entries is null
                     ? Videos(connection)
                     : Videos(connection, Neighbours(connection, Stems(connection, entries)), entries);
-                return EffectiveLanguages
-                    .SelectMany(language => Grouped(videos, language, 1))
+                return Grouped(videos, EffectiveLanguages, 1)
                     .Where(target =>
                         Eligible(target)
                         && (
@@ -153,15 +145,25 @@ internal sealed partial class Acquisition
 
     private static IEnumerable<Target> Grouped(
         IEnumerable<Video> videos,
-        string language,
-        int rank
-    ) =>
-        videos
+        IEnumerable<string> languages,
+        int ranks
+    )
+    {
+        var groups = videos
             .GroupBy(
-                video => SubtitleFile.Destination(video.FinalPath, language, rank),
+                video => Path.ChangeExtension(video.FinalPath, null),
                 StringComparer.OrdinalIgnoreCase
             )
-            .Select(group => new Target(group.Key, language, group.ToArray()) { Rank = rank });
+            .Select(group => group.ToArray())
+            .ToArray();
+        foreach (var language in languages)
+            for (var rank = 1; rank <= ranks; rank++)
+                foreach (var group in groups)
+                {
+                    var path = SubtitleFile.Destination(group[0].FinalPath, language, rank);
+                    yield return new Target(path, language, group) { Rank = rank };
+                }
+    }
 
     // The entries' paths without their extensions, which name their subtitles.
     private static IEnumerable<string> Stems(

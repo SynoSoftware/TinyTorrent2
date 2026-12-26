@@ -42,6 +42,9 @@ advance the evidence stage. Reset does not restart completed or failed jobs.
 Batch counts use distinct movies, and work uses unambiguous output
 paths/languages, so two torrents sharing a video do not double the displayed
 cost or network work. Separate copies at different paths remain separate targets.
+While a manual batch runs, the disabled scope choices show their labels
+without counts. Status and Stop stay live. The visible view counts movies
+again when the batch ends.
 
 Removing a torrent deletes its associations and records no remaining source
 uses when C# observes confirmed removal or next connects. Plain Remove leaves

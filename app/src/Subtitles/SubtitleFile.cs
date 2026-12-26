@@ -12,19 +12,19 @@ internal static partial class SubtitleFile
 {
     private static readonly IReadOnlyDictionary<string, string> LanguageNames = Languages();
 
-    internal static bool BelongsTo(string subtitle, string movie, string folder, bool sole)
+    internal static IEnumerable<string> MovieNames(string subtitle, string folder)
     {
-        var title = FileName.Interpret(movie).Name;
-        if (
-            Names(subtitle, folder)
-                .Any(name =>
-                    name.StartsWith(title, StringComparison.OrdinalIgnoreCase)
-                    && (name.Length == title.Length || ". _-([".Contains(name[title.Length]))
-                )
-        )
-            return true;
-        if (!sole)
-            return false;
+        foreach (var name in Names(subtitle, folder))
+        {
+            yield return name;
+            for (var i = 0; i < name.Length; i++)
+                if (". _-([".Contains(name[i]))
+                    yield return name[..i];
+        }
+    }
+
+    internal static bool IsGeneric(string subtitle)
+    {
         var name = Path.GetFileNameWithoutExtension(subtitle);
         var separator = name.LastIndexOf('.');
         // A Movie.language name explicitly identifies another movie; the

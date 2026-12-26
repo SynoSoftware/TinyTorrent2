@@ -125,9 +125,22 @@ internal sealed partial class Acquisition
     {
         lock (_requestSync)
         {
-            if (_disposed || !_connected)
+            if (_closing || !_connected)
                 return Task.CompletedTask;
             return (_reconciliation ??= new(ReconcilePass)).Request();
+        }
+    }
+
+    private async Task ReconcileInBackground()
+    {
+        try
+        {
+            await Reconcile().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_closing) { }
+        catch (Exception error)
+        {
+            Log(error);
         }
     }
 

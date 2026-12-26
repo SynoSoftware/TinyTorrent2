@@ -229,6 +229,11 @@ because the status line holds state, not events. The failure of Find, Stop,
 Check, Scan or a settings change is reported also after the person left the
 view. It is dropped only when subtitle work closed or was replaced, for example
 by a database reset, because it then describes work that no longer exists.
+When a subtitle setting interrupts Check, the choice list, a chosen download
+or a requested Scan, the action explains why it stopped. Stopping the work
+or closing the window remains silent.
+Settings writes finish after saving and refreshing the counts. Changes that
+affect jobs request one background reconciliation after the queued writes.
 Filled fields never imply access.
 Saving a changed supplier, account, proxy, or network adapter returns the
 status to Not checked, because the old result no longer describes the saved

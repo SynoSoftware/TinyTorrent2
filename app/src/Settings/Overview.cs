@@ -101,8 +101,8 @@ public sealed class Overview : INotifyPropertyChanged
         SettingsCategory.Schedule => _main.FollowsSchedule ? _main.ScheduleSummary : string.Empty,
         SettingsCategory.Network => _main.IsConnected ? _main.IncomingStatus : Strings.NoValue,
         null => _settings.Text.Format("settings", "home_activity",
-            _main.Torrents.Count(torrent => torrent.Matches(TorrentFilter.Downloading)),
-            _main.Torrents.Count(torrent => torrent.Matches(TorrentFilter.Seeding))),
+            _main.Filters[(int)TorrentFilter.Downloading].Count,
+            _main.Filters[(int)TorrentFilter.Seeding].Count),
         _ => string.Empty,
     };
 

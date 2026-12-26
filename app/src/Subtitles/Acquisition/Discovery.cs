@@ -93,13 +93,13 @@ internal sealed partial class Acquisition
 
     internal Task<ScanResult> Rescan()
     {
-        CancellationToken requests;
+        Requests requests;
         lock (_requestSync)
         {
-            requests = _requests.Token;
+            requests = _requests;
         }
         return ShowScan(
-            requests,
+            requests.Token,
             async (run, cancellation) =>
             {
                 await TakeForPerson(cancellation).ConfigureAwait(false);
@@ -180,7 +180,8 @@ internal sealed partial class Acquisition
                 {
                     ReleaseForPerson();
                 }
-            }
+            },
+            requests
         );
     }
 
@@ -224,7 +225,8 @@ internal sealed partial class Acquisition
     // Runs a scan as an item of the work list, which the person can stop.
     private async Task<ScanResult> ShowScan(
         CancellationToken cancellation,
-        Func<WorkRun, CancellationToken, Task<ScanResult>> scan
+        Func<WorkRun, CancellationToken, Task<ScanResult>> scan,
+        Requests? manual = null
     )
     {
         var run = new WorkRun(this, SubtitleWork.Discovery);
@@ -240,6 +242,12 @@ internal sealed partial class Acquisition
                 ? WorkOutcome.Failed
                 : WorkOutcome.Completed;
             return result;
+        }
+        catch (OperationCanceledException) when (Interrupted(manual, run.Token))
+        {
+            var error = new SubtitleSettingsChangedException();
+            run.Operation.Error = error;
+            throw error;
         }
         catch (OperationCanceledException)
         {
@@ -443,20 +451,27 @@ internal sealed partial class Acquisition
                                 var result = new List<(Discovery, string, string)>();
                                 var files = await SubtitleFiles(folder.Key, pending, cancellation)
                                     .ConfigureAwait(false);
+                                var eligible = folder.Where(movie => movie.Video.Eligible).ToArray();
+                                ILookup<string, int>? names = null;
                                 foreach (var file in files)
                                 {
                                     cancellation.ThrowIfCancellationRequested();
-                                    var matches = folder
-                                        .Where(movie =>
-                                            movie.Video.Eligible
-                                            && SubtitleFile.BelongsTo(
-                                                file,
-                                                movie.Video.FinalPath,
-                                                folder.Key.Folder,
-                                                sole
-                                            )
-                                        )
-                                        .ToArray();
+                                    var matches = eligible;
+                                    if (!sole || !SubtitleFile.IsGeneric(file))
+                                    {
+                                        names ??= Enumerable.Range(0, eligible.Length)
+                                            .ToLookup(
+                                                index => FileName.Interpret(eligible[index].Video.FinalPath).Name,
+                                                StringComparer.OrdinalIgnoreCase
+                                            );
+                                        // Identify uses the first matching release in folder order.
+                                        matches = SubtitleFile.MovieNames(file, folder.Key.Folder)
+                                            .SelectMany(name => names[name])
+                                            .Distinct()
+                                            .Order()
+                                            .Select(index => eligible[index])
+                                            .ToArray();
+                                    }
                                     if (
                                         matches
                                             .Select(movie => movie.Video.EntryId)
@@ -464,7 +479,7 @@ internal sealed partial class Acquisition
                                             .Count() != 1
                                     )
                                         continue;
-                                    if (!matches.Any(pending.Contains))
+                                    if (!matches.Any(accepted.Contains))
                                         continue;
                                     var language = await SubtitleFile
                                         .Identify(
@@ -476,7 +491,7 @@ internal sealed partial class Acquisition
                                         )
                                         .ConfigureAwait(false);
                                     if (language is not null)
-                                        foreach (var movie in matches.Where(pending.Contains))
+                                        foreach (var movie in matches.Where(accepted.Contains))
                                             result.Add((movie, file, language));
                                 }
                                 return result;
@@ -494,6 +509,7 @@ internal sealed partial class Acquisition
                         _skippedScans.UnionWith(pending.Select(movie => movie.Key));
                     continue;
                 }
+                var byMovie = records.ToLookup(record => record.Movie);
                 // The quiet check takes _operation only for this step; the
                 // other scans hold it already.
                 if (run is null)
@@ -530,9 +546,7 @@ internal sealed partial class Acquisition
                                     ("$origin", video.Origin),
                                     ("$index", video.Index)
                                 );
-                                foreach (
-                                    var record in records.Where(record => record.Movie == movie)
-                                )
+                                foreach (var record in byMovie[movie])
                                 {
                                     Execute(
                                         connection,

@@ -492,21 +492,20 @@ internal sealed partial class PipeClient : IDisposable
                 Return(document, bytes);
                 if (message.TryGetProperty("type", out var type))
                 {
-                    if (
-                        type.GetString() is "activate" or "close" or "confirm_exit" or "activations"
-                    )
-                        Control?.Invoke(type.GetString()!);
-                    else if (type.GetString() == "settings")
+                    var notification = type.GetString();
+                    if (notification is "activate" or "close" or "confirm_exit" or "activations")
+                        Control?.Invoke(notification);
+                    else if (notification == "settings")
                         SettingsRequested?.Invoke(message.GetProperty("setting").GetString()!);
-                    else if (type.GetString() == "torrent")
+                    else if (notification == "torrent")
                         TorrentRequested?.Invoke(message.GetProperty("torrent_id").GetString()!);
-                    else if (type.GetString() == "redownload")
+                    else if (notification == "redownload")
                         DownloadRequested?.Invoke(
                             message.GetProperty("torrent_ids").EnumerateArray().Select(id => id.GetString()!).ToArray(),
                             message.GetProperty("destination").GetString()!);
-                    else if (type.GetString() == "toast")
+                    else if (notification == "toast")
                         Toast?.Invoke(message);
-                    else if (type.GetString() == "snapshot")
+                    else if (notification == "snapshot")
                         Publish(ReadOutcome(message, "snapshot"));
                 }
                 else if (message.TryGetProperty("request_id", out var id))

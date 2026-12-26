@@ -412,7 +412,7 @@ internal sealed class DiskSource : IAsyncDisposable
                 }
             }
         }
-        PairMoves(removed, added, updated);
+        PairMoves(removed, added, Key, (before, after) => updated.Add((before.Index, after)));
         // A torrent may still list a removed file, or a moved file at its old
         // path. The engine owns a torrent's files, so it is asked to look.
         var gone = removed.Select(file => file.File.Path).ToList();
@@ -526,50 +526,49 @@ internal sealed class DiskSource : IAsyncDisposable
             _present.ExceptWith(paths.Keys);
         }
         var added = found.Where(file => !known.Contains(file.Path)).ToList();
-        var lost = missing.ToLookup(file => (file.File.Volume, file.File.Id));
-        var gained = added.ToLookup(file => (file.Volume, file.Id));
-        foreach (var identity in lost)
-        {
-            if (identity.Count() != 1 || gained[identity.Key].Count() != 1)
-            {
-                continue;
-            }
-            var before = identity.Single();
-            var after = gained[identity.Key].Single();
-            updated.Add((before.Index, Merge(before.File, after)));
-            missing.Remove(before);
-            added.Remove(after);
-        }
+        PairMoves(
+            missing,
+            added,
+            file => (file.Volume, file.Id),
+            (before, after) => updated.Add((before.Index, Merge(before.File, after)))
+        );
         return (added, updated, missing);
     }
 
-    // A file moved to another volume has a new ID. When exactly one file
-    // with a name and size was found gone and exactly one new file has that
-    // name and size, it is the same entry at its new path.
-    private static void PairMoves(
+    private static void PairMoves<TKey>(
         List<SavedDiskFile> removed,
         List<DiskFile> added,
-        List<(int, DiskFile)> updated
+        Func<DiskFile, TKey> key,
+        Action<SavedDiskFile, DiskFile> pair
     )
     {
-        var gone = removed.ToLookup(file => Key(file.File));
-        var arrived = added.Where(file => file.Size is not null).ToLookup(Key);
-        foreach (var name in gone)
+        if (removed.Count == 0 || added.Count == 0)
+            return;
+
+        var gone = removed.ToLookup(file => key(file.File));
+        var arrived = added.ToLookup(key);
+        var departures = new HashSet<int>();
+        var arrivals = new HashSet<DiskFile>();
+        foreach (var group in gone)
         {
-            if (name.Count() != 1 || arrived[name.Key].Count() != 1)
+            if (group.Key is null || group.Count() != 1 || arrived[group.Key].Count() != 1)
             {
                 continue;
             }
-            var before = name.Single();
-            var after = arrived[name.Key].Single();
-            updated.Add((before.Index, after));
-            removed.Remove(before);
-            added.Remove(after);
+            var before = group.Single();
+            var after = arrived[group.Key].Single();
+            pair(before, after);
+            departures.Add(before.Index);
+            arrivals.Add(after);
         }
+        removed.RemoveAll(file => departures.Contains(file.Index));
+        added.RemoveAll(arrivals.Contains);
     }
 
-    private static (string, long?) Key(DiskFile file) =>
-        (Path.GetFileName(file.Path).ToUpperInvariant(), file.Size);
+    // A file moved to another volume has a new ID. Only a unique name
+    // and known size can pair it with a file confirmed gone.
+    private static (string, long)? Key(DiskFile file) =>
+        file.Size is long size ? (Path.GetFileName(file.Path).ToUpperInvariant(), size) : null;
 
     // An unknown size or date keeps the saved value.
     private static DiskFile Merge(DiskFile saved, DiskFile current) =>

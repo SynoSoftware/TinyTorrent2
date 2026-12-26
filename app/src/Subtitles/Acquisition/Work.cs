@@ -67,6 +67,17 @@ internal sealed partial class Acquisition
                 _lifetime.Token
             )
             .ConfigureAwait(false);
+        // A job that finished, moved or was cancelled no longer owns a warning.
+        lock (_requestSync)
+        {
+            if (_failedSaves.Count > 0)
+            {
+                var active = pending.Select(job => job.Job.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var path in _failedSaves.Keys)
+                    if (!active.Contains(path))
+                        _failedSaves.Remove(path);
+            }
+        }
         Finding = pending.Any(job => job.Job.Manual);
         Blocked = blocked;
         if (_batch.Count > 0)

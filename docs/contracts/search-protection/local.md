@@ -69,6 +69,10 @@ its ordinary matching owner.
   and the interruption is reported in its existing UI. File replacement
   remains serialized with Library reads; no database lock is held while
   draining the transfer or importing the data.
+  If the database write fails, the confirmed route stays in use. Retry or
+  reopening the database applies the pending change for the current route
+  without interrupting another download. The first snapshot on startup leaves
+  saved backoff in place.
 
 Protection transactions stay in `library.db`, and dataset failures stay out of
 that file's incompatible-storage recovery. The cross-provider IMDb rating read

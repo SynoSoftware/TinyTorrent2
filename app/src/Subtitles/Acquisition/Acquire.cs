@@ -379,17 +379,28 @@ internal sealed partial class Acquisition
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            ReportFile(target.Path, SubtitleFailure.Save);
-            // A folder that refuses the file refuses it again, so the job waits
-            // for Reconcile or Find instead of retrying on a timer.
-            _saveFailed = true;
-            await SetOutcome(target, SubtitleOutcome.Unavailable, null, cancellation)
-                .ConfigureAwait(false);
+            await SaveFailed(target, target.Path, cancellation).ConfigureAwait(false);
         }
         finally
         {
             await RefreshAllowance().ConfigureAwait(false);
         }
+    }
+
+    private Task SaveFailed(Target job, string path, CancellationToken cancellation)
+    {
+        bool report;
+        lock (_requestSync)
+        {
+            report = !_failedSaves.Values.Contains(path, StringComparer.OrdinalIgnoreCase);
+            _failedSaves[job.Path] = path;
+        }
+        if (report)
+            ReportFile(path, SubtitleFailure.Save);
+        // A folder that refuses the file refuses it again, so the job waits
+        // for Reconcile or Find instead of retrying on a timer.
+        _saveFailed = true;
+        return SetOutcome(job, SubtitleOutcome.Unavailable, null, cancellation);
     }
 
     private async Task SaveMatch(
@@ -429,7 +440,18 @@ internal sealed partial class Acquisition
             !present.Any(output => output.Reference == reference)
             && (match.Exact || present.Length < target.Guesses)
         )
-            await Download(Vacant(target), match, lookup, cancellation).ConfigureAwait(false);
+        {
+            var destination = Vacant(target);
+            try
+            {
+                await Download(destination, match, lookup, cancellation).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                await SaveFailed(target, destination.Path, cancellation).ConfigureAwait(false);
+                return;
+            }
+        }
         await Complete(target, match.Exact ? SubtitleMatch.Exact : SubtitleMatch.Likely)
             .ConfigureAwait(false);
     }
@@ -488,6 +510,10 @@ internal sealed partial class Acquisition
         var created = await SubtitleFile
             .Publish(target.Path, bytes, cancellation)
             .ConfigureAwait(false);
+        lock (_requestSync)
+            foreach (var (job, path) in _failedSaves)
+                if (string.Equals(path, target.Path, StringComparison.OrdinalIgnoreCase))
+                    _failedSaves.Remove(job);
         // Publication has committed; cancellation must not discard ownership of its file.
         await Record(
                 target,
@@ -526,6 +552,7 @@ internal sealed partial class Acquisition
             if (!CanFind)
                 return;
             stop.Token.ThrowIfCancellationRequested();
+            ResetSaveWarnings();
             lock (_requestSync)
                 requests = _requests.Token;
             work = CancellationTokenSource.CreateLinkedTokenSource(requests, stop.Token);
@@ -592,7 +619,7 @@ internal sealed partial class Acquisition
             when (
                 requests.IsCancellationRequested
                 && !stop.IsCancellationRequested
-                && !_lifetime.IsCancellationRequested
+                && !_closing
             )
         {
             // A configuration, engine or network change cancelled the request

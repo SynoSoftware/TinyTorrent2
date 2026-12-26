@@ -78,7 +78,7 @@ public sealed partial class MainWindow
                     await subtitles.Save(saved with { Input = input });
                     try
                     {
-                        await Model.Features.RetrySubtitles();
+                        await Model.Features.EnsureSubtitles();
                     }
                     catch (Exception error)
                     {

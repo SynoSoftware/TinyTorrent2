@@ -157,7 +157,7 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
         if (!_bridge.IsVisible)
             return;
         Present();
-        if (!_reading)
+        if (!_reading && _bridge.Model?.Finding != true)
             _ = Recount();
     }
 
@@ -166,7 +166,7 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
         _reading = true;
         try
         {
-            while (_bridge.IsVisible && _bridge.Model is { } model)
+            while (_bridge.IsVisible && _bridge.Model is { Finding: false } model)
             {
                 var version = _recount;
                 var counts = await model.Count(_entries);
@@ -208,7 +208,12 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
         var keys = new[] { "new", "missing_data", "all" };
         var labels = keys.Select(
                 (key, index) =>
-                    _text.Format("filters", "count", _text.Get("request_protection", key), _counts[index])
+                {
+                    var label = _text.Get("request_protection", key);
+                    return _bridge.Model?.Finding == true
+                        ? label
+                        : _text.Format("filters", "count", label, _counts[index]);
+                }
             )
             .ToArray();
         if (!labels.SequenceEqual(_scopeLabels))

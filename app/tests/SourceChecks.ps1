@@ -967,8 +967,10 @@ public sealed class SubtitleReply : HttpMessageHandler {
             }
         }
         Invoke-Value $batch 'SetEnabled' @($true) | Out-Null
+        Invoke-Value $batch 'Reconcile' @() | Out-Null
         Sql 'UPDATE subtitle_jobs SET reference=''SubDL:fixture'' WHERE manual=1;' | Out-Null
         Invoke-Value $batch 'SelectSupplier' @([Enum]::Parse($supplierType, 'SubSource')) | Out-Null
+        Invoke-Value $batch 'Reconcile' @() | Out-Null
         Require ((Sql 'SELECT COUNT(*) FROM subtitle_jobs WHERE manual=1 AND reference IS NULL;') -eq 1) 'A supplier change cancelled a batch job waiting for its download.'
         Require ($batch.GetType().GetProperty('Enabled', $flags).GetValue($batch)) 'Choosing another supplier erased automatic intent.'
         $accountSupplier = [Enum]::Parse($supplierType, 'OpenSubtitles')
@@ -977,6 +979,7 @@ public sealed class SubtitleReply : HttpMessageHandler {
         Require ($batch.GetType().GetProperty('Enabled', $flags).GetValue($batch) -and
             !$batch.GetType().GetProperty('CanCheck', $flags).GetValue($batch)) 'An incomplete account erased automatic intent or allowed Check.'
         Invoke-Value $batch 'SetEnabled' @($false) | Out-Null
+        Invoke-Value $batch 'Reconcile' @() | Out-Null
         Require ((Sql 'SELECT COUNT(*) FROM subtitle_jobs WHERE manual=1;') -eq 1) 'Switching automatic downloads off cancelled a manual batch.'
         # A kept password belongs to its saved user name, so another user
         # name needs a typed password.
@@ -1012,14 +1015,14 @@ using System.Threading.Tasks;
 public sealed class SubtitleSearchReply : HttpMessageHandler {
     public int Searches, Downloads, Replies;
     public bool Fail, Empty, Quota, PaymentRequired, Partial;
-    public string OmdbError;
+    public string OmdbError, DownloadAnswer;
     // The reply table: a status, or a transport or route failure.
     public HttpStatusCode Status = HttpStatusCode.OK;
     public bool Transport, Route;
     public static Task Validate(CancellationToken cancellation) => Task.CompletedTask;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation) {
         var response = new HttpResponseMessage(HttpStatusCode.OK);
-        if (request.RequestUri.Host is "replies.invalid" or "download.db-ip.com") {
+        if (request.RequestUri.Host is "replies.invalid" or "download.db-ip.com" or "dl.opensubtitles.com") {
             Replies++;
             if (Route) throw new HttpRequestException("Offline route failure", new System.InvalidOperationException());
             if (Transport) throw new HttpRequestException("Offline connection failure");
@@ -1027,6 +1030,11 @@ public sealed class SubtitleSearchReply : HttpMessageHandler {
             return Task.FromResult(response);
         }
         if (request.RequestUri.AbsolutePath == "/api/v1/download") {
+            if (DownloadAnswer != null) {
+                Downloads++;
+                response.Content = new StringContent(DownloadAnswer);
+                return Task.FromResult(response);
+            }
             response.StatusCode = PaymentRequired ? HttpStatusCode.PaymentRequired : HttpStatusCode.OK;
             response.Content = new StringContent("{\"remaining\":0,\"reset_time_utc\":\"" + System.DateTimeOffset.UtcNow.AddHours(5).ToString("O") + "\"}");
             return Task.FromResult(response);
@@ -1124,6 +1132,20 @@ public sealed class SubtitleSearchReply : HttpMessageHandler {
         $searchFile = New-Value 'Shared.SourceFile' @(0, $movie, $movie, [long]100) @{ Complete = $true; Wanted = $true }
         Invoke-Value $sources 'Replace' @($first, (New-Values 'Shared.SourceFile' @($searchFile)), $cancel) | Out-Null
         $operation = $search.GetType().GetField('_operation', $flags).GetValue($search)
+        # Both actions are waiting, so no supplier request or folder scan begins.
+        $operation.Wait()
+        try {
+            $check = $search.GetType().GetMethod('Check', $flags).Invoke($search, @($null, $cancel))
+            $scan = $search.GetType().GetMethod('Rescan', $flags).Invoke($search, @())
+            $change = $search.GetType().GetMethod('SetLanguages', $flags).Invoke($search, (,[string[]]@('en')))
+        }
+        finally { $operation.Release() | Out-Null }
+        Require ($change.Wait([TimeSpan]::FromSeconds(10))) 'The language change did not finish.'
+        foreach ($request in @($check, $scan)) {
+            try { $request.Wait([TimeSpan]::FromSeconds(10)) | Out-Null } catch { }
+            Require ($request.IsFaulted -and $request.Exception.InnerException.GetType().Name -eq 'SubtitleSettingsChangedException') "A subtitle action did not explain a settings change: $($request.Status)"
+        }
+        Invoke-Value $search 'SetLanguages' (,[string[]]@()) | Out-Null
         $operation.Wait()
         try {
             Invoke-Value $search 'SetConnected' @($true) | Out-Null
@@ -1308,6 +1330,23 @@ public sealed class CityFailure {
             return $null
         }
         function Read-Value($Target, [string] $Name) { return $Target.GetType().GetProperty($Name, $flags).GetValue($Target) }
+        $lookup = New-Value 'Subtitles.SubtitleLookup' @('Fixture.mkv', 'en', $validate)
+        $download = { Invoke-Value $supplier 'Download' @($http, $account, $lookup, $candidate, $cancel) | Out-Null }
+        $candidate = New-Value 'Subtitles.SubtitleCandidate' @('en', 'Fixture', 'Fixture', '41')
+        $reply.DownloadAnswer = '{"link":"https://dl.opensubtitles.com/download/missing"}'
+        $reply.Status = [Net.HttpStatusCode]::NotFound
+        $missing = Send-Reply $download
+        Require ((Read-Value $missing 'Reason') -eq 'Format') 'A missing subtitle was treated as an unreadable API reply.'
+        $reply.Status = [Net.HttpStatusCode]::OK
+        $reply.DownloadAnswer = '{}'
+        $before = $reply.Downloads
+        $failure = Send-Reply $download
+        Require ((Read-Value $failure 'Reason') -eq 'Network' -and (Read-Value $failure 'RetryAt')) 'An unreadable download link did not leave a retry time.'
+        $candidate = New-Value 'Subtitles.SubtitleCandidate' @('en', 'Another', 'Another', '42')
+        $blocked = Send-Reply $download
+        Require ($blocked.GetType().Name -eq 'RequestBlockedException' -and $reply.Downloads -eq $before + 1) 'A second subtitle spent a download during backoff.'
+        $reply.DownloadAnswer = $null
+        Sql 'DELETE FROM request_holds WHERE provider_id=''opensubtitles'';' | Out-Null
         $replyCases = @(
             @{ Status = 429; Hold = 4; Library = 'RemoteWait'; Subtitles = 'Quota'; City = 'RemoteWait' },
             @{ Status = 503; Hold = 3; Library = 'Unavailable'; Subtitles = 'Network'; City = 'Failed' },
@@ -1663,6 +1702,7 @@ public static class DeletionGate {
     Invoke-Value $subtitles 'Reconcile' @() | Out-Null
     Require ([IO.File]::Exists($caption)) 'Deletion reached a newly shared movie whose caption association had not been recorded.'
     Invoke-Value $subtitles 'SetLanguages' (,[string[]]@('en', 'es')) | Out-Null
+    Invoke-Value $subtitles 'Reconcile' @() | Out-Null
     $missingCaption = [IO.Path]::ChangeExtension($path, '.es.srt')
     Sql @'
 INSERT INTO subtitle_outputs(path,language,created) VALUES($present,'en',1),($missing,'es',1);
@@ -1680,6 +1720,7 @@ INSERT INTO subtitle_output_sources(path,language,origin,file_index,movie_path) 
             '$present' = $caption; '$missing' = $missingCaption
         }) -eq 2) 'Reconciliation changed existing associations or satisfied the other ambiguous movie.'
     Invoke-Value $subtitles 'SetLanguages' (,[string[]]@()) | Out-Null
+    Invoke-Value $subtitles 'Reconcile' @() | Out-Null
     Invoke-Value $sources 'Reconcile' @((New-Values 'Shared.Contribution' @($first)), $cancel) | Out-Null
     Invoke-Value $sources 'Replace' @($first, $files, $cancel) | Out-Null
     Sql 'INSERT OR IGNORE INTO subtitle_outputs(path,language,created) VALUES($path,$language,1); INSERT OR IGNORE INTO subtitle_output_sources(path,language,origin,file_index,movie_path) VALUES($path,$language,$origin,0,$movie);' @{
@@ -1699,6 +1740,7 @@ INSERT INTO subtitle_output_sources(path,language,origin,file_index,movie_path) 
         (Sql 'SELECT created FROM subtitle_outputs WHERE path=$path;' @{ '$path' = $caption }) -eq 1) 'Recognizing an existing caption discarded its supplier reference or created ownership.'
     Invoke-Value $subtitles 'Reconcile' @() | Out-Null
     Invoke-Value $subtitles 'SetLanguages' (,[string[]]@('es')) | Out-Null
+    Invoke-Value $subtitles 'Reconcile' @() | Out-Null
     $movedMovie = Join-Path $directory 'Followed/Example.2024.mkv'
     $movedCaption = [IO.Path]::ChangeExtension($movedMovie, '.en.srt')
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($movedMovie)) | Out-Null

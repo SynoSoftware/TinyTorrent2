@@ -806,7 +806,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     _ = ReceiveActivations();
                 else if (control == "confirm_exit")
                     ConfirmExitRequested?.Invoke(this, EventArgs.Empty);
-                else
+                else if (control == "close")
                     CloseRequested?.Invoke(this, CloseRequest.Exit);
             });
         PropertyChanged += (_, _) =>
@@ -926,6 +926,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _languageLoad = LoadLanguage(tag);
         _listed.Clear();
         var rowsChanged = false;
+        var filtersChanged = false;
+        var orderChanged = false;
         List<Torrent>? updated = null;
         var inspectedChanged = false;
         var selectionChanged = false;
@@ -942,13 +944,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 _byId.Add(torrentId, torrent);
                 _torrents.Add(torrent);
                 rowsChanged = true;
+                filtersChanged = true;
             }
             // The torrent's own id, which lives as long as the torrent, so
             // the set keeps no string of this snapshot past it.
             _listed.Add(torrent.TorrentId);
+            var state = torrent.State;
+            var error = torrent.IsError;
+            var order = torrent.QueueOrder;
             var changed = torrent.Update(item, out var affectsCommands);
             if (changed)
+            {
                 (updated ??= []).Add(torrent);
+                filtersChanged |= state != torrent.State || error != torrent.IsError;
+                orderChanged |= order != torrent.QueueOrder;
+            }
             rowsChanged |= changed;
             inspectedChanged |= changed && ReferenceEquals(torrent, Inspector.Target);
             if (affectsCommands && !selectionChanged)
@@ -964,6 +974,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 _torrents.Remove(torrent);
                 _byId.Remove(torrent.TorrentId);
                 rowsChanged = true;
+                filtersChanged = true;
             }
             _selected = _selected.Where(row => _listed.Contains(row.TorrentId)).ToArray();
         }
@@ -1002,7 +1013,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         LifetimeTotals = ReadTotals(transfers.GetProperty("all_time"));
         ObserveMemory();
         ObserveSpace();
-        if (rowsChanged)
+        if (filtersChanged || orderChanged)
             Project();
         if (accessChanged)
             Refresh();
@@ -1010,9 +1021,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (rowsChanged)
             {
+                if (filtersChanged)
+                    foreach (var choice in Filters)
+                        choice.Refresh(false);
                 Changed(nameof(Torrents));
-                foreach (var choice in Filters)
-                    choice.Refresh(false);
                 if (MoveDraft.Torrents.Length > 0)
                     MoveDraft.Refresh();
                 if (RemovalDraft.Torrents.Length > 0)

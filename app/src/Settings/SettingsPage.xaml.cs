@@ -72,8 +72,10 @@ public sealed partial class SettingsPage : UserControl
         LostFocus += OnFieldDeparture;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-        RefreshText();
+        BindText();
         UpdateDisclosure();
+        RefreshSubtitles();
+        AlignCategory();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs args)
@@ -83,7 +85,6 @@ public sealed partial class SettingsPage : UserControl
         Model.Overview.PropertyChanged += OnOverview;
         Main.PropertyChanged += OnMain;
         Main.Library.PropertyChanged += OnProviders;
-        RefreshSubtitles();
         _display.TextScaleFactorChanged += OnTextScale;
         _themeSettings = ThemeSettings.CreateForWindowId(
             XamlRoot.ContentIslandEnvironment.AppWindowId
@@ -293,11 +294,18 @@ public sealed partial class SettingsPage : UserControl
 
     internal void RefreshText()
     {
+        BindText();
+        RefreshSubtitles();
+        RefreshHome();
+        AlignCategory();
+    }
+
+    private void BindText()
+    {
         ShowImdb();
         CityRow?.RefreshText();
         Bindings.Update();
         ShowLanguageNames();
-        RefreshSubtitles();
         RefreshAdvancedMode();
         // A ComboBox keeps the text its item had when it was selected, so each
         // choice is selected again after its item texts change.
@@ -314,11 +322,9 @@ public sealed partial class SettingsPage : UserControl
             choice.SelectedItem = null;
             choice.SelectedItem = item;
         }
-        RefreshHome();
         RefreshFoldersLink();
         (SubtitlesContent?.Content as SubtitleSettings)?.RefreshText();
         _automatic?.Refresh();
-        AlignCategory();
     }
 
     private async void OnCategory(
@@ -417,21 +423,18 @@ public sealed partial class SettingsPage : UserControl
             var content = LoadCategory(out var loaded);
             if (loaded)
             {
-                RefreshText();
+                BindText();
                 UpdateDisclosure();
             }
             else
-            {
-                RefreshSubtitles();
                 RefreshHome();
-            }
             // Only the active category contributes to the restored scroll extent.
             foreach (var panel in CategoryPanels.Append(IndexContent).OfType<FrameworkElement>())
                 panel.Visibility = ReferenceEquals(panel, content)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
-            UpdateLayout();
             RefreshSubtitles();
+            UpdateLayout();
             AlignCategory();
             var position = _category is { } item
                 ? _positions.GetValueOrDefault(item)
@@ -526,7 +529,7 @@ public sealed partial class SettingsPage : UserControl
             RefreshFoldersLink();
             var subtitles = new SubtitleSettings(
                 Model.Text,
-                Main.Features.RetrySubtitles,
+                Main.Features.EnsureSubtitles,
                 ReportSubtitles
             );
             subtitles.SupplierRequested += (_, supplier) =>
@@ -548,6 +551,8 @@ public sealed partial class SettingsPage : UserControl
             _ = Model.PrepareLeave();
         RefreshAdvancedMode();
         UpdateDisclosure();
+        RefreshSubtitles();
+        AlignCategory();
     }
 
     private void RefreshAdvancedMode()
@@ -567,8 +572,6 @@ public sealed partial class SettingsPage : UserControl
             DatabaseSummary.Visibility = _showAdvanced ? Visibility.Visible : Visibility.Collapsed;
             if (!_showAdvanced)
                 DatabaseSummary.IsExpanded = false;
-            else
-                RefreshSubtitles();
         }
         foreach (var panel in CategoryPanels)
         foreach (var element in Elements(panel))
@@ -577,7 +580,6 @@ public sealed partial class SettingsPage : UserControl
         if (!_showAdvanced && ReferenceEquals(Categories.SelectedItem, AdvancedCategory))
             _ = Main.Navigation.SelectCategory(Main.SettingsHome);
         RefreshHome();
-        AlignCategory();
     }
 
     private void AlignCategory()
