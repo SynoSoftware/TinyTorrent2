@@ -290,8 +290,10 @@ internal sealed partial class ProviderHttp : IDisposable
             throw new HttpRequestException("Provider request was interrupted.", error);
         }
         catch (HttpRequestException error)
-            when (error.StatusCode is null && call is not null && !IsRoute(error))
+            when (call is not null && !IsRoute(error))
         {
+            // Its status, if any, is the proxy's: the provider's own replies
+            // reach the caller's read.
             throw await Fail(call, ReplyFailure.Unavailable, inner: error).ConfigureAwait(false);
         }
     }

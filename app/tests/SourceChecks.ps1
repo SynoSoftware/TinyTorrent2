@@ -1016,9 +1016,9 @@ public sealed class SubtitleSearchReply : HttpMessageHandler {
     public int Searches, Downloads, Replies;
     public bool Fail, Empty, Quota, PaymentRequired, Partial;
     public string OmdbError, DownloadAnswer;
-    // The reply table: a status, or a transport or route failure.
+    // The reply table: a status, or a transport, proxy or route failure.
     public HttpStatusCode Status = HttpStatusCode.OK;
-    public bool Transport, Route;
+    public bool Transport, Proxy, Route;
     public static Task Validate(CancellationToken cancellation) => Task.CompletedTask;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation) {
         var response = new HttpResponseMessage(HttpStatusCode.OK);
@@ -1026,6 +1026,7 @@ public sealed class SubtitleSearchReply : HttpMessageHandler {
             Replies++;
             if (Route) throw new HttpRequestException("Offline route failure", new System.InvalidOperationException());
             if (Transport) throw new HttpRequestException("Offline connection failure");
+            if (Proxy) throw new HttpRequestException(HttpRequestError.ProxyTunnelError, "Offline proxy refusal", null, HttpStatusCode.ProxyAuthenticationRequired);
             response.StatusCode = Status;
             return Task.FromResult(response);
         }
@@ -1351,15 +1352,17 @@ public sealed class CityFailure {
             @{ Status = 429; Hold = 4; Library = 'RemoteWait'; Subtitles = 'Quota'; City = 'RemoteWait' },
             @{ Status = 503; Hold = 3; Library = 'Unavailable'; Subtitles = 'Network'; City = 'Failed' },
             @{ Transport = $true; Hold = 3; Library = 'Unavailable'; Subtitles = 'Network'; City = 'Failed' },
+            @{ Proxy = $true; Hold = 3; Library = 'Unavailable'; Subtitles = 'Network'; City = 'Failed' },
             @{ Route = $true; Library = 'Route'; Subtitles = 'Route'; City = 'Route' }
         )
         try {
             foreach ($case in $replyCases) {
                 $reply.Status = if ($case.Status) { [Net.HttpStatusCode]$case.Status } else { [Net.HttpStatusCode]::OK }
                 $reply.Transport = [bool]$case.Transport
+                $reply.Proxy = [bool]$case.Proxy
                 $reply.Route = [bool]$case.Route
                 foreach ($feature in $replyFeatures) {
-                    $label = "$($feature.Name) reply $($case.Status)$(if ($case.Transport) { 'transport' })$(if ($case.Route) { 'route' })"
+                    $label = "$($feature.Name) reply $($case.Status)$(if ($case.Transport) { 'transport' })$(if ($case.Proxy) { 'proxy' })$(if ($case.Route) { 'route' })"
                     Sql 'DELETE FROM request_holds WHERE provider_id=$provider;' @{ '$provider' = $feature.Provider } | Out-Null
                     $failure = Send-Reply $feature.Send
                     Require ($null -ne $failure) "$label succeeded."
@@ -1393,7 +1396,7 @@ public sealed class CityFailure {
         }
         finally {
             $reply.Status = [Net.HttpStatusCode]::OK
-            $reply.Transport = $reply.Route = $false
+            $reply.Transport = $reply.Proxy = $reply.Route = $false
             $geolocation.Dispose()
             Sql 'DELETE FROM request_holds WHERE provider_id IN (''replies'',''subdl'',''dbip'');' | Out-Null
         }
