@@ -1,6 +1,6 @@
 param(
     [ValidateSet('1', 'smoke', 'shell', 'menus', 'menu-choices', 'update-check', 'location-warning', 'schedule', 'desktop', 'dialogs', 'dialog-layout', 'recovery', 'details', 'details-files', 'file-controls', 'files', 'files-layout',
-        'search', 'library', 'library-files', 'traffic', 'peers', 'peer-switch', 'peer-preferences', 'map', 'map-performance', 'map-geography', 'map-arcs', 'map-composition', 'map-handoff', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'connections', 'edits', 'add-layout', 'settings-layout', 'settings-prototype', 'subtitle-tasks', 'memory', 'footer', 'workspace', 'discovery')]
+        'search', 'library', 'library-files', 'traffic', 'peers', 'peer-switch', 'peer-preferences', 'map', 'map-performance', 'map-geography', 'map-arcs', 'map-composition', 'map-handoff', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'connections', 'edits', 'add-batch', 'add-layout', 'settings-layout', 'settings-prototype', 'subtitle-tasks', 'memory', 'footer', 'workspace', 'discovery')]
     [string] $Review = '1',
     [ValidateSet('en', 'es')]
     [string] $Language,
@@ -124,7 +124,7 @@ function Write-File([string] $path, [byte[]] $bytes) {
 
 # Writes a private single-piece torrent over $files, each a path inside the
 # torrent and its bytes, and returns the torrent's path.
-function New-Torrent([string] $name, [object[]] $files, [int] $pieceSize = 262144) {
+function New-Torrent([string] $name, [object[]] $files, [int] $pieceSize = 262144, [string] $tracker) {
     $content = [IO.MemoryStream]::new()
     foreach ($file in $files) { $content.Write($file.bytes, 0, $file.bytes.Length) }
     Assert ($content.Length -le $pieceSize) "Fixture torrent $name exceeds its single piece"
@@ -135,7 +135,8 @@ function New-Torrent([string] $name, [object[]] $files, [int] $pieceSize = 26214
     }
     $info += "4:name$($name.Length):${name}12:piece lengthi${pieceSize}e6:pieces20:"
     $path = Join-Path $run "torrents/$([guid]::NewGuid()).torrent"
-    Write-File $path ([byte[]]([Text.Encoding]::ASCII.GetBytes("d4:info$info") +
+    $announce = if ($tracker) { "8:announce$($tracker.Length):$tracker" }
+    Write-File $path ([byte[]]([Text.Encoding]::ASCII.GetBytes("d${announce}4:info$info") +
         [Security.Cryptography.SHA1]::HashData($content.ToArray()) + [Text.Encoding]::ASCII.GetBytes('7:privatei1eee')))
     return $path
 }
@@ -160,7 +161,7 @@ function Test-Idle($torrents) {
     return -not ($torrents | Where-Object { -not $_.paused -or $_.peer_count -or $_.download_rate -or $_.upload_rate })
 }
 
-if ($Review -in 'files', 'files-layout', 'library', 'library-files', 'traffic', 'workspace', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'dialogs', 'dialog-layout', 'recovery', 'discovery') {
+if ($Review -in 'add-batch', 'files', 'files-layout', 'library', 'library-files', 'traffic', 'workspace', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'dialogs', 'dialog-layout', 'recovery', 'discovery') {
     $document = @{ format = 1; torrents = @(); settings = @{ language = 'en'; theme = 'light'; port_mapping = $false;
         check_for_updates = $false; show_splash = $false; notifications_enabled = $false; prevent_sleep = $false } }
 } else {
@@ -177,7 +178,7 @@ if ($Review -eq 'recovery') {
     $document.settings.unfinished_tasks = 'continue'
 }
 $document.settings.all_paused = $Review -notin 'add-layout', 'traffic', 'library-files', 'selection'
-if ($Review -in 'workspace', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'dialogs', 'dialog-layout', 'recovery') {
+if ($Review -in 'add-batch', 'workspace', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'dialogs', 'dialog-layout', 'recovery') {
     $document.settings.dht = $false
     $document.settings.pex = $false
     $document.settings.lsd = $false
@@ -215,6 +216,13 @@ foreach ($name in 'TINYTORRENT_CAPTURE_DIRECTORY', 'TINYTORRENT_CAPTURE_REVIEW',
 try {
     $null = Start-Engine
     switch ($Review) {
+        'add-batch' {
+            $files = @(@{ bytes = [byte[]]@(1) })
+            $drop = foreach ($index in 1..257) { New-Torrent "batch-$index.bin" $files }
+            $merge = New-Torrent 'batch-1.bin' $files -tracker 'http://127.0.0.1:1/announce'
+            $later = New-Torrent 'later.bin' $files
+            Write-Json (Join-Path $captures 'fixture.json') ($drop + @($merge, $later))
+        }
         { $performance } {
             $leechers = @(50, 100, 500, 1000, 3000, 3000, 3000)
             $leechers += @(for ($index = 0; $index -lt 7; $index++) { 1000 + [int](2000 * $index / 6) })

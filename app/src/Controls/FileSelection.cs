@@ -172,7 +172,8 @@ public sealed class FileSelection : INotifyPropertyChanged
         _search = string.Empty;
         _matches = null;
         _restore = [];
-        ShowTree(root, cancellation);
+        BuildTree(root, cancellation);
+        Publish();
     }
 
     // Reads the current rows again, after a choice the engine refused.
@@ -202,13 +203,12 @@ public sealed class FileSelection : INotifyPropertyChanged
             Open(_root, value.GetProperty("folder"), new HashSet<FileNode>(), cancellation);
     }
 
-    private void ShowTree(JsonElement reply, CancellationToken cancellation = default)
+    private void BuildTree(JsonElement reply, CancellationToken cancellation = default)
     {
         Build(reply, cancellation);
         _whole = _folders.Values.All(folder => folder.State == FolderState.Loaded);
         if (_whole)
             _opened.Clear();
-        Publish();
     }
 
     // Lists `value`'s entries under `folder`, collapsing the folders opened
@@ -516,7 +516,7 @@ public sealed class FileSelection : INotifyPropertyChanged
         var restore = _restore;
         _matches = null;
         _restore = [];
-        ShowTree(reply);
+        BuildTree(reply);
         if (_whole)
         {
             var expanded = restore.ToHashSet();
@@ -525,6 +525,7 @@ public sealed class FileSelection : INotifyPropertyChanged
             Publish();
             return;
         }
+        Publish();
         var generation = _generation;
         foreach (var path in restore)
         {
@@ -534,7 +535,6 @@ public sealed class FileSelection : INotifyPropertyChanged
                 continue;
             folder.IsExpanded = true;
             folder.State = FolderState.Loading;
-            Publish();
             await Load(folder);
         }
     }

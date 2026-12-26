@@ -25,6 +25,7 @@ public sealed class AddDraft : IDraft
     private bool _sequential;
     private bool _firstLast;
     private bool _saveDestination;
+    private bool _refreshing;
     private Exception? _failure;
 
     // The engine refuses a folder, not one torrent, so a refused folder is the
@@ -335,58 +336,31 @@ public sealed class AddDraft : IDraft
     {
         IEnumerable<AddSource> Remaining() => batch.Where(Sources.Contains);
         await using var addition = BeginAddition(batch);
-        await PrepareAll(batch);
-        if (!CanEdit || IsOpen || IsAdditionCancelled)
+        if (!CanEdit || IsOpen || batch.Length == 0)
             return;
-        Exception? failure = null;
-        string? subject = null;
-        var rejected = Remaining().Where(source => source.NeedsFiles).ToArray();
-        var count = rejected.Length;
-        if (count > 0)
+        if (await Submit(batch, sharing: null) || IsAdditionCancelled || FailureAmong(Remaining()) is not { } error)
+            return;
+
+        // An uncertain reply stays in the draft, as do sources we never tried.
+        var remaining = Remaining().ToArray();
+        var failed = remaining
+            .Where(source => source.Problem is SourceProblem.Preview or SourceProblem.Refused)
+            .ToArray();
+        var count = failed.Length + remaining.Count(source => source.Problem is SourceProblem.Unconfirmed);
+        var failure = _failure is null && failed.Length > 0 ? FailureOf(failed[0]) : null;
+        var subject = failed.FirstOrDefault()?.Subject;
+        await Discard(failed);
+        if (failure is null)
         {
-            failure = new CommandException("invalid_priorities", null, "add");
-            subject = rejected[0].Subject;
-            await Discard(rejected);
+            _owner.Notifications.Report(error);
+            return;
         }
-        if (
-            CanEdit
-            && !IsOpen
-            && Remaining().Any()
-            && !await Submit(batch)
-            && FailureAmong(Remaining()) is { } error
-        )
-        {
-            var failed = Remaining()
-                .Where(source =>
-                    FailureOf(source) is not null
-                    && source.Problem is not SourceProblem.Unconfirmed
-                )
-                .ToArray();
-            count += failed.Length;
-            // A lost connection is no source's failure, and an unconfirmed
-            // source may have been added, so neither is named as not added.
-            // The notice still counts the unconfirmed ones as problems.
-            var unnamed = _failure is not null || count == 0;
-            if (failure is null && !unnamed)
-            {
-                failure = FailureOf(failed[0]);
-                subject = failed[0].Subject;
-            }
-            count += Remaining().Count(source => source.Problem is SourceProblem.Unconfirmed);
-            await Discard(failed);
-            if (unnamed)
-            {
-                _owner.Notifications.Report(error);
-                return;
-            }
-        }
-        if (failure is not null)
-            _owner.Notifications.Report(
-                failure,
-                "not_added",
-                subject is null ? null : () => subject,
-                () => _strings.Problems(_strings.Error(failure), count)
-            );
+        _owner.Notifications.Report(
+            failure,
+            "not_added",
+            subject is null ? null : () => subject,
+            () => _strings.Problems(_strings.Error(failure), count)
+        );
     }
 
     private async Task<ArrivalOutcome> AddOwned()
@@ -537,7 +511,7 @@ public sealed class AddDraft : IDraft
     private sealed class Addition : IAsyncDisposable
     {
         private readonly AddDraft _draft;
-        private readonly AddSource[] _accepted;
+        private readonly HashSet<AddSource> _accepted;
         private readonly CancellableWork _work;
         private BackgroundWork.Operation Operation => _work.Operation;
 
@@ -548,7 +522,7 @@ public sealed class AddDraft : IDraft
         internal Addition(AddDraft draft, IEnumerable<AddSource> sources)
         {
             _draft = draft;
-            _accepted = sources.ToArray();
+            _accepted = sources.ToHashSet();
             _work = new(
                 draft._owner.Work,
                 new(
@@ -564,7 +538,7 @@ public sealed class AddDraft : IDraft
 
         internal void Report(AddSource? submitting = null)
         {
-            var remaining = _accepted.Where(_draft.Sources.Contains).ToArray();
+            var remaining = _draft.Sources.Count(_accepted.Contains);
             _work.Report(
                 _work.Observation with
                 {
@@ -572,12 +546,12 @@ public sealed class AddDraft : IDraft
                         _draft._phase == AdditionPhase.Preparing
                             ? new WorkProgress.Unknown()
                             : new WorkProgress.Fraction(
-                                _accepted.Length - remaining.Length,
-                                _accepted.Length,
+                                _accepted.Count - remaining,
+                                _accepted.Count,
                                 WorkUnit.Files
                             ),
                     Execution =
-                        submitting is not null && remaining.All(source => source == submitting)
+                        submitting is not null && remaining == 1
                             ? new WorkExecution.Finishing()
                             : new WorkExecution.Running(),
                 }
@@ -588,7 +562,7 @@ public sealed class AddDraft : IDraft
         {
             if (work.TryCancel(out var signalling))
                 System.Diagnostics.Debug.WriteLine(
-                    $"Torrent addition cancelled ({_accepted.Length} sources)."
+                    $"Torrent addition cancelled ({_accepted.Count} sources)."
                 );
             return signalling;
         }
@@ -599,7 +573,7 @@ public sealed class AddDraft : IDraft
         // not cancelled reaches the end without awaiting.
         public async ValueTask DisposeAsync()
         {
-            var remaining = _accepted.Where(_draft.Sources.Contains).ToArray();
+            var remaining = _draft.Sources.Where(_accepted.Contains).ToArray();
             // A source left without a failure waits for the Add dialog or the
             // merge question, so it has not failed.
             var failure = remaining
@@ -612,8 +586,8 @@ public sealed class AddDraft : IDraft
             Operation.Error = failure;
             Operation.Summarize(
                 "sources_result",
-                _accepted.Length - remaining.Length,
-                _accepted.Length
+                _accepted.Count - remaining.Length,
+                _accepted.Count
             );
             try
             {
@@ -622,15 +596,9 @@ public sealed class AddDraft : IDraft
                 if (IsCancelled)
                 {
                     await _draft.Discard(
-                        _accepted
-                            .Where(source =>
-                                _draft.Sources.Contains(source)
-                                && source.Problem is not SourceProblem.Unconfirmed
-                            )
-                            .ToArray()
+                        remaining.Where(source => source.Problem is not SourceProblem.Unconfirmed)
                     );
-                    var unconfirmed = _accepted
-                        .Where(_draft.Sources.Contains)
+                    var unconfirmed = remaining
                         .Select(source => source.Problem)
                         .OfType<SourceProblem.Unconfirmed>()
                         .FirstOrDefault();
@@ -763,7 +731,16 @@ public sealed class AddDraft : IDraft
     {
         var destination = _destination;
         var preview = await PreviewSource(source, destination);
-        var files = await ReadFiles(source, preview);
+        JsonElement? files;
+        try
+        {
+            files = await ReadFiles(source, preview);
+        }
+        catch
+        {
+            await Release(preview.GetProperty("preview_id").GetString()!);
+            throw;
+        }
         if (!wanted())
         {
             await Release(preview.GetProperty("preview_id").GetString()!);
@@ -775,6 +752,10 @@ public sealed class AddDraft : IDraft
         );
         if (existing is not null)
         {
+            // Queue-top drops preview in reverse. Keep the first input's
+            // position even when its matching preview was acquired first.
+            if (!IsOpen && _phase == AdditionPhase.Submitting && Sources.IndexOf(source) < Sources.IndexOf(existing))
+                (source, existing) = (existing, source);
             existing.Inputs.AddRange(
                 source.Inputs.Where(input =>
                     !existing.Inputs.Contains(input, StringComparer.Ordinal)
@@ -815,13 +796,95 @@ public sealed class AddDraft : IDraft
                     : []
         );
 
-    private async Task<bool> Submit(AddSource[] batch, Dictionary<AddSource, string[]> sharing)
+    // A drop can exceed the engine's shared preview capacity. Submit the
+    // previews we own before retrying the first source that did not fit.
+    private async Task<int> PrepareGroup(AddSource[] batch, int start)
+    {
+        var ready = false;
+        for (var index = start; index < batch.Length; index++)
+        {
+            if (IsAdditionCancelled || IsOpen || !_owner.CanEdit)
+                return index;
+            var source = batch[index];
+            try
+            {
+                await Prepare(source, () => Sources.Contains(source));
+                ready |= Sources.Contains(source);
+            }
+            catch (CommandException error) when (ready && error is { Command: "preview", Code: "overloaded" })
+            {
+                return index;
+            }
+            catch (CommandException error)
+            {
+                source.FailPreview(error);
+            }
+        }
+        return batch.Length;
+    }
+
+    private async Task<bool> Confirm(
+        AddSource[] captured,
+        Dictionary<AddSource, string[]> sharing,
+        List<string> revealed
+    )
+    {
+        // Newly acquired shared-file warnings need another confirmation.
+        foreach (var source in captured)
+        {
+            if (IsAdditionCancelled)
+                return false;
+            if (
+                source.Problem is SourceProblem.Unconfirmed
+                && _owner.Find(source.Hashes) is { } existing
+            )
+            {
+                Sources.Remove(source);
+                revealed.Add(existing.TorrentId);
+                if (source.PreviewId is { } previewId)
+                    await Release(previewId);
+                continue;
+            }
+            if (source.PreviewId is null)
+                await Acquire(source);
+        }
+        var prepared = captured.Where(Sources.Contains).ToArray();
+        if (
+            !AreValid(prepared)
+            || prepared.Any(source =>
+                source.PreviewId is not null
+                && source.Content is not SourceContent.Present
+                && source.SharedWith.Length > 0
+                && (
+                    !sharing.TryGetValue(source, out var previous)
+                    || source.SharedWith.Any(name =>
+                        !previous.Contains(name, StringComparer.Ordinal)
+                    )
+                )
+            )
+        )
+        {
+            return false;
+        }
+        await Confirmation.Save(
+            captured
+                .SelectMany(source => source.Inputs)
+                .Select(_owner.Settings.AddPreference)
+                .ToArray()
+        );
+        return true;
+    }
+
+    // Only an automatic drop or paste has no shared-file confirmation to preserve.
+    private async Task<bool> Submit(AddSource[] batch, Dictionary<AddSource, string[]>? sharing)
     {
         AddSource[] Remaining() => batch.Where(Sources.Contains).ToArray();
-        if (!CanSave || !AreValid(Remaining()) || IsAdditionCancelled)
+        if (!CanSave || IsAdditionCancelled || string.IsNullOrWhiteSpace(_destination))
             return false;
         var saveDestination = SaveDestination;
         _phase = AdditionPhase.Submitting;
+        _failure = null;
+        _destinationFailure = null;
         _addStopped = false;
         Refresh();
         var destination = _destination;
@@ -829,84 +892,74 @@ public sealed class AddDraft : IDraft
         var queueTop = _queueTop;
         var sequential = _sequential;
         var firstLast = _firstLast;
+        var revealed = new List<string>();
+        var added = new HashSet<string>();
         try
         {
             await _pass;
             var captured = Remaining();
-            if (captured.Length == 0 || !AreValid(captured))
+            if (captured.Length == 0 || (sharing is not null && !AreValid(captured)))
                 return false;
             // Prepending in reverse preserves the order shown in the dialog.
             if (queueTop)
                 Array.Reverse(captured);
-            var revealed = new List<string>();
-            // Reconcile and prepare the whole batch before adding any source.
-            // Newly acquired shared-file warnings need another confirmation.
-            foreach (var source in captured)
-            {
-                if (IsAdditionCancelled)
-                    return false;
-                if (
-                    source.Problem is SourceProblem.Unconfirmed
-                    && _owner.Find(source.Hashes) is { } existing
-                )
-                {
-                    Sources.Remove(source);
-                    revealed.Add(existing.TorrentId);
-                    if (source.PreviewId is { } previewId)
-                        await Release(previewId);
-                    continue;
-                }
-                if (source.PreviewId is null)
-                    await Acquire(source);
-            }
-            var prepared = Remaining();
-            if (
-                !AreValid(prepared)
-                || prepared.Any(source =>
-                    source.PreviewId is not null
-                    && source.Content is not SourceContent.Present
-                    && source.SharedWith.Length > 0
-                    && (
-                        !sharing.TryGetValue(source, out var previous)
-                        || source.SharedWith.Any(name =>
-                            !previous.Contains(name, StringComparer.Ordinal)
-                        )
-                    )
-                )
-            )
-            {
-                _owner.Reveal([.. revealed]);
+            if (sharing is not null && !await Confirm(captured, sharing, revealed))
                 return false;
-            }
-            await Confirmation.Save(
-                captured
-                    .SelectMany(source => source.Inputs)
-                    .Select(_owner.Settings.AddPreference)
-                    .ToArray()
-            );
-            foreach (var source in captured)
+            if (sharing is null)
+                _addition?.Report();
+            var prepared = sharing is null ? 0 : captured.Length;
+            for (var index = 0; index < captured.Length; index++)
             {
-                if (IsAdditionCancelled)
-                    break;
-                if (!Sources.Contains(source) || source.PreviewId is null)
+                if (index == prepared)
+                    prepared = await PrepareGroup(captured, index);
+                if (IsAdditionCancelled || !_owner.CanSave || (sharing is null && (IsOpen || _owner.IsClosing)))
+                    return false;
+                var source = captured[index];
+                if (!Sources.Contains(source) || source.PreviewId is not { } previewId)
                     continue;
                 _addition?.Report(source);
+                if (source.NeedsFiles)
+                {
+                    source.FailAdd(new CommandException("invalid_priorities", null, "add"));
+                    source.PreviewId = null;
+                    await Release(previewId);
+                    continue;
+                }
                 if (source.Content is SourceContent.Present present)
                 {
-                    if (source.Merge)
-                        await _client.Send(
-                            "merge_trackers",
-                            new { preview_id = source.PreviewId, torrent_id = present.TorrentId },
-                            Requester.Person
-                        );
+                    // Only a torrent added by this drop can gain trackers
+                    // from a matching source in a later group.
+                    if (source.Merge || (present.MergeAvailable && added.Contains(present.TorrentId)))
+                    {
+                        try
+                        {
+                            await _client.Send(
+                                "merge_trackers",
+                                new { preview_id = source.PreviewId, torrent_id = present.TorrentId },
+                                Requester.Person
+                            );
+                        }
+                        catch (CommandException error)
+                        {
+                            source.FailAdd(error);
+                            if (sharing is null)
+                            {
+                                source.PreviewId = null;
+                                await Release(previewId);
+                            }
+                            source.Refresh();
+                            continue;
+                        }
+                    }
                     Sources.Remove(source);
-                    await Release(source.PreviewId);
                     revealed.Add(present.TorrentId);
+                    await Release(previewId);
                     continue;
                 }
                 // The engine counts a file choice once it has replied.
                 await source.Edits;
-                var previewId = source.PreviewId;
+                if (IsAdditionCancelled || source.PreviewId != previewId)
+                    return false;
                 source.PreviewId = null;
                 JsonElement addition;
                 try
@@ -925,24 +978,35 @@ public sealed class AddDraft : IDraft
                         Requester.Person
                     );
                 }
-                catch (Exception error) when (IsDestinationError(error))
+                catch (Exception error) when (sharing is not null && IsDestinationError(error))
                 {
                     // The engine reports a duplicate before it checks the folder,
                     // so an earlier unconfirmed add did not happen.
                     source.Settle();
                     _destinationFailure = error;
                     source.Refresh();
+                    await Release(previewId);
                     continue;
                 }
                 catch (Exception error)
                 {
                     source.FailAdd(error);
                     source.Refresh();
+                    if (error is not CommandException)
+                        throw;
+                    await Release(previewId);
                     continue;
                 }
                 if (addition.GetProperty("duplicate").GetBoolean())
                 {
                     source.Settle();
+                    if (sharing is null)
+                    {
+                        Sources.Remove(source);
+                        revealed.Add(addition.GetProperty("torrent_id").GetString()!);
+                        await Release(previewId);
+                        continue;
+                    }
                     source.PreviewId = previewId;
                     try
                     {
@@ -961,9 +1025,11 @@ public sealed class AddDraft : IDraft
                     continue;
                 }
                 Sources.Remove(source);
-                revealed.Add(addition.GetProperty("torrent_id").GetString()!);
+                var id = addition.GetProperty("torrent_id").GetString()!;
+                if (sharing is null)
+                    added.Add(id);
+                revealed.Add(id);
             }
-            _owner.Reveal([.. revealed]);
             if (Remaining().Length > 0)
             {
                 _failure = null;
@@ -991,6 +1057,7 @@ public sealed class AddDraft : IDraft
         finally
         {
             _phase = AdditionPhase.Idle;
+            _owner.Reveal([.. revealed.Distinct()]);
             Refresh();
         }
     }
@@ -1220,10 +1287,21 @@ public sealed class AddDraft : IDraft
 
     internal void Refresh()
     {
-        foreach (var source in Sources)
+        // Enabling a file browser raises Changed on the same call stack.
+        if (_refreshing)
+            return;
+        _refreshing = true;
+        try
         {
-            source.Files.IsEnabled = CanEdit && source.PreviewId is not null;
-            source.Refresh();
+            foreach (var source in Sources)
+            {
+                source.Files.IsEnabled = CanEdit && source.PreviewId is not null;
+                source.Refresh();
+            }
+        }
+        finally
+        {
+            _refreshing = false;
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }

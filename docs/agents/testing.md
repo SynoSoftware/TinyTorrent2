@@ -424,6 +424,14 @@ measurement journey. It also checks that tiny rate updates reuse the adopted
 bitmap, telemetry cannot cancel compatible replacement grouping, and worker
 retirement releases the returned buffers. It saves one full-content map image
 for checking the separated markers and backdrop.
+
+`Capture.ps1 -Review add-batch` passes 257 private torrent files to
+`Model.AddSources` as one drop with a paused, disposable engine. It checks membership
+across the 256-preview limit. It then removes a duplicate's target after
+preview, so the engine refuses the tracker merge. Only that source must stay
+in Add, and the following torrent must appear in the list. The journey starts
+with file paths and does not drive Windows drag and drop.
+
 Use `TINYTORRENT_CAPTURE_REVIEW=add-layout` for the workspace headers and empty/long-link
 magnet Add dialog in English and Spanish, Light and Dark, at the three review sizes.
 It also captures the engine-stopped message bar with its Restart action and records

@@ -75,6 +75,7 @@ public sealed partial class MainWindow
         ["connections"] = (window, outcomes, completed) =>
             window.CaptureConnections(window.FirstTorrent(), outcomes, completed),
         ["edits"] = (window, outcomes, completed) => window.CaptureEdits(window.FirstTorrent(), outcomes, completed),
+        ["add-batch"] = (window, outcomes, _) => window.CaptureAddBatch(outcomes),
         ["add-layout"] = (window, outcomes, completed) =>
             window.CaptureAddLayout(window.FirstTorrent(), outcomes, completed),
         ["settings-layout"] = (window, outcomes, completed) => window.CaptureSettingsLayout(outcomes, completed),
@@ -2017,6 +2018,47 @@ public sealed partial class MainWindow
             Model.SelectLanguage(language);
             await CaptureReady(Model, () => Model.CanClose && Model.Text.Language == language);
         }
+    }
+
+    private async Task CaptureAddBatch(List<object> outcomes)
+    {
+        var fixture = await File.ReadAllTextAsync(Path.Combine(_captureDirectory!, "fixture.json"));
+        var sources = JsonSerializer.Deserialize<string[]>(fixture)!;
+        var drop = sources[..^2];
+        var draft = Model.AddDraft;
+        var clock = Stopwatch.StartNew();
+        await Model.AddSources(drop, picked: false);
+        var elapsed = clock.ElapsedMilliseconds;
+        if (draft.HasDraft)
+            throw new InvalidOperationException("The drop left unsubmitted sources.");
+        await CaptureReady(Model, () => Model.Torrents.Count() == drop.Length);
+        var names = Enumerable.Range(1, drop.Length).Select(index => $"batch-{index}.bin");
+        if (!names.ToHashSet().SetEquals(Model.Torrents.Select(torrent => torrent.Name)))
+            throw new InvalidOperationException("The drop changed torrent membership.");
+        outcomes.Add(new { added = drop.Length, milliseconds = elapsed });
+
+        // Remove the duplicate after preview so the engine itself refuses the merge.
+        await draft.Receive(sources[^2..], picked: true);
+        var duplicate = draft.Sources.First();
+        if (!duplicate.MergeAvailable || draft.Sources.Count != 2)
+            throw new InvalidOperationException("The duplicate did not offer its new tracker.");
+        duplicate.Merge = true;
+        var target = Model.Torrents.Single(torrent => torrent.Name == duplicate.Name);
+        var removal = Model.RemovalDraft;
+        removal.Begin([target], DeletionMode.Recycle);
+        removal.DeleteDownloaded = false;
+        removal.DeleteTorrentFiles = false;
+        if (!await removal.Submit())
+            throw new InvalidOperationException("The merge target could not be removed.");
+        if (await draft.Submit()
+            || draft.Sources.Count != 1
+            || draft.Sources[0] != duplicate
+            || duplicate.Problem is not SourceProblem.Refused
+                { Error: CommandException { Command: "merge_trackers" } refusal })
+            throw new InvalidOperationException("Only the refused merge should remain in Add.");
+        await CaptureReady(Model, () => Model.Torrents.Any(torrent => torrent.Name == "later.bin"));
+        outcomes.Add(new { merge = refusal.Code, addedAfterRefusal = "later.bin" });
+        await draft.Discard();
     }
 
     private async Task CaptureFileControls(Torrent target, List<object> outcomes)

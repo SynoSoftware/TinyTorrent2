@@ -285,9 +285,13 @@ from Explorer that reach the window together. They go to the default folder with
 the default options, and the torrents they add are selected in the list, so the
 person sees that all of them arrived. A torrent already in the list is selected
 where it is and keeps its trackers, because offering a merge would be a
-question. A source that fails is reported in the window's error toast and
-dropped. The toast names the first source that failed, gives its reason and
-counts the others, so the person knows which file to look at. File choices for
+question. When the engine has no room for another preview, the window adds
+the prepared sources before trying that source again. All groups share one
+selection and one failure summary. Matching inputs in later groups can add
+trackers only to torrents added by that same batch. A source that fails is
+reported in the window's error toast and dropped. The toast names the first
+source that failed, gives its reason and counts the others, so the person
+knows which file to look at. File choices for
 each torrent are made later in the Files view. One drop of thirty torrents opens
 nothing, because a cascade of dialogs is the failure this protects against.
 Several files chosen through Add torrent file
