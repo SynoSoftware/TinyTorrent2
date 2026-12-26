@@ -6,8 +6,8 @@ using Syno.TinyTorrent.Shell;
 namespace Syno.TinyTorrent.Torrents;
 
 // The Remove torrents dialog. The key that opened it chose the deletion mode,
-// so the consequence line states it instead of asking, and the check boxes
-// start as the person last submitted them.
+// so a line under each check box states the result instead of asking, and the
+// check boxes start as the person last submitted them.
 public sealed class RemovalDraft : FileDraft
 {
     private DeletionMode _deletion;
@@ -16,7 +16,7 @@ public sealed class RemovalDraft : FileDraft
 
     // Where Recycle Bin mode sends the downloaded files, as the engine
     // answered once when the removal began; null in Shift mode, and after a
-    // failed read. One answer serves the line under the check boxes, the
+    // failed read. One answer serves the line under the check box, the
     // command and the subtitles, so the deletion does what the line said.
     private Preview? _preview;
 
@@ -38,7 +38,7 @@ public sealed class RemovalDraft : FileDraft
             Segoe.Trash2,
             new DialogButton(
                 Text.Get("commands", "remove"),
-                Segoe.ListX,
+                Segoe.Trash2,
                 Text.Get(
                     "remove",
                     !DeletesFiles ? "tip"
@@ -46,9 +46,12 @@ public sealed class RemovalDraft : FileDraft
                         : "recycle_tip"
                 )
             )
-        );
+        )
+        {
+            Subject = Subject,
+            SubjectDetail = ListedFolders,
+        };
     public DialogPreference Confirmation { get; }
-    public FolderGroup[] Folders { get; private set; } = [];
     public bool DeleteDownloaded
     {
         get => _deleteDownloaded;
@@ -74,17 +77,11 @@ public sealed class RemovalDraft : FileDraft
     }
 
     // As in File Explorer, Delete deletes permanently the downloaded files
-    // that cannot be recycled, and the line under the check boxes says so
+    // that cannot be recycled, and the line under the check box says so
     // first. Without the engine's answer the person is not told, so the
     // engine keeps them.
     public bool DeletesUnrecyclable =>
         Recycles && DeleteDownloaded && _preview is { Unrecyclable.Count: > 0 };
-
-    // Every downloaded file would go permanently: Shift chose it, or none can
-    // go to the Recycle Bin. The key and the engine's answer decide it, not
-    // the check box, so the label does not change under a click.
-    private bool DownloadsGoPermanently =>
-        !Recycles || _preview is { Recycle.Count: 0, Unrecyclable.Count: > 0 };
 
     // A magnet has no .torrent file, so that check box shows only when a
     // selected torrent has one.
@@ -92,74 +89,65 @@ public sealed class RemovalDraft : FileDraft
     private int TorrentFileCount => Locations.Count(torrent => torrent.TorrentFile.Length > 0);
     private bool Recycles => _deletion == DeletionMode.Recycle;
 
-    private long DownloadedBytes => Locations.Sum(torrent => Selected(torrent).Size);
     private long TorrentFileBytes => Locations.Sum(torrent => torrent.TorrentFileSize);
-    public string DownloadedText =>
-        Text.Get("remove", DownloadsGoPermanently ? "files_permanently" : "files");
+    public string DownloadedText => Text.Get("remove", "files");
+
     // All the files the check box names, in both modes: the line under it
     // says which of them can go to the Recycle Bin.
-    public string DownloadedSize => Text.Format("remove", "size", Text.Bytes(DownloadedBytes));
+    public string DownloadedSize => SizeText;
     public string TorrentFilesText =>
         TorrentFileCount == Locations.Length
             ? Text.FormatCount("remove", "torrent_files", TorrentFileCount)
             : Text.Format("remove", "some_torrent_files", TorrentFileCount, Locations.Length);
-    public string TorrentFilesSize => Text.Format("remove", "size", Text.Bytes(TorrentFileBytes));
-
-    // The line under the check boxes says what Remove does to the files, so
-    // the person need not know which key chose the deletion mode.
+    public string TorrentFilesSize => Text.Bytes(TorrentFileBytes);
     private bool DeletesTorrentFiles => DeleteTorrentFiles && HasTorrentFiles;
     private bool DeletesFiles => DeleteDownloaded || DeletesTorrentFiles;
     private bool DeletesPermanently => DeletesFiles && (!Recycles || DeletesUnrecyclable);
-    public string ConsequenceGlyph =>
-        !DeletesFiles ? Segoe.Info
-        : DeletesPermanently ? Segoe.TriangleAlert
-        : Segoe.Trash2;
 
-    // The part of the line that the key did not ask for: Delete asks for the
-    // Recycle Bin. It comes first and takes the caution colour; it is empty
-    // otherwise. The engine's sizes leave out the files other torrents use.
-    public string UnrecyclableConsequence =>
-        DeletesUnrecyclable && _preview is { } preview
-            ? Text.Format("remove", "deletes", Text.Bytes(preview.Unrecyclable.Bytes))
-            : string.Empty;
+    public RemovalResult Downloaded =>
+        !DeleteDownloaded ? Kept
+        : !Recycles ? Permanent
+        : DeletesUnrecyclable && _preview is { } preview ? Unrecyclable(preview)
+        : Recycled;
+    public RemovalResult TorrentFiles =>
+        !DeleteTorrentFiles ? Kept
+        : !Recycles ? Permanent
+        : Recycled;
 
-    // The rest of the line, in grey: what the key asked for, or that no files
-    // are deleted.
-    public string ExpectedConsequence
+    // The engine keeps the files other torrents use, which matters only while
+    // the others go.
+    public RemovalResult Shared =>
+        DeleteDownloaded
+            ? new(Segoe.Folder, Text.Get("remove", "shared_kept"))
+            : new(string.Empty, string.Empty);
+
+    private RemovalResult Kept => new(Segoe.Folder, Text.Get("remove", "kept"));
+    private RemovalResult Recycled => new(Segoe.Trash2, Text.Get("remove", "recycled"));
+    private RemovalResult Permanent => new(Segoe.TriangleAlert, Text.Get("remove", "permanently"));
+
+    // The engine's sizes leave out the files other torrents use, so the line
+    // gives a size when that is not the size beside the check box.
+    private RemovalResult Unrecyclable(Preview preview)
     {
-        get
-        {
-            if (!DeletesFiles)
-                return Text.FormatCount("remove", "keeps_files", Locations.Length);
-            var torrentFileBytes = DeletesTorrentFiles ? TorrentFileBytes : 0;
-            if (DeletesUnrecyclable && _preview is { } preview)
-            {
-                var gap = Text.Get("remove", "sentence_gap");
-                if (preview.Recycle.Count > 0)
-                {
-                    var recycled = Text.Bytes(preview.Recycle.Bytes + torrentFileBytes);
-                    return gap + Text.Format("remove", "recycles", recycled);
-                }
-                return DeletesTorrentFiles
-                    ? gap + Text.FormatCount("remove", "recycles_torrent_files", TorrentFileCount)
-                    : string.Empty;
-            }
-            // The engine keeps the files other torrents use, so the total
-            // would overstate what goes.
-            if (DeleteDownloaded && HasShared)
-                return Text.Get(
-                    "remove",
-                    Recycles ? "recycles_except_shared" : "deletes_except_shared"
-                );
-            var size = Text.Bytes((DeleteDownloaded ? DownloadedBytes : 0) + torrentFileBytes);
-            return !Recycles ? Text.Format("remove", "deletes", size)
-                : DeleteDownloaded ? Text.Format("remove", "recycles", size)
-                : Text.FormatCount("remove", "recycles_torrent_files", TorrentFileCount);
-        }
+        var recycles = preview.Recycle.Count > 0;
+        return new(
+            Segoe.TriangleAlert,
+            recycles
+                ? Text.Format("remove", "and_recycled", Text.Bytes(preview.Recycle.Bytes))
+                : string.Empty,
+            recycles || HasShared
+                ? Text.Format("remove", "size_permanently", Text.Bytes(preview.Unrecyclable.Bytes))
+                : Text.Get("remove", "permanently")
+        );
     }
 
-    // The whole line, for screen readers.
-    public string Consequence => UnrecyclableConsequence + ExpectedConsequence;
+    // The size and the lines under each check box, for screen readers.
+    public string DownloadedHelp =>
+        Lines(DownloadedSize, Downloaded.Line, HasShared ? Shared.Line : string.Empty);
+    public string TorrentFilesHelp => Lines(TorrentFilesSize, TorrentFiles.Line);
+
+    private static string Lines(params string[] lines) =>
+        string.Join(Environment.NewLine, lines.Where(line => line.Length > 0));
 
     internal RemovalDraft(MainViewModel owner, PipeClient client)
         : base(owner, client)
@@ -265,18 +253,8 @@ public sealed class RemovalDraft : FileDraft
 
     private protected override void Clear()
     {
-        Folders = [];
         Confirmation.NeverShow = false;
         _preview = null;
-    }
-
-    private protected override void RefreshItems()
-    {
-        base.RefreshItems();
-        Folders = Locations
-            .GroupBy(torrent => torrent.SavePath, FolderComparer.Instance)
-            .Select(folder => new FolderGroup(folder.Key, folder.Select(Selected).ToArray()))
-            .ToArray();
     }
 
     // Files on a drive whose Recycle Bin is not known yet count as files that
@@ -312,5 +290,11 @@ public sealed class RemovalDraft : FileDraft
     private readonly record struct FileTotal(long Count, long Bytes);
 }
 
-// The selected torrents saved in one folder, as Remove torrents lists them.
-public sealed record FolderGroup(string Folder, Torrent[] Torrents);
+// What Remove does to the files of one check box, as the line under it says.
+// The warning is the part that the key did not ask for: Delete asks for the
+// Recycle Bin. It comes first and takes the caution colour.
+public sealed record RemovalResult(string Glyph, string Text, string Warning = "")
+{
+    public bool HasWarning => Warning.Length > 0;
+    public string Line => Warning + Text;
+}

@@ -4,124 +4,57 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:icons="using:Syno"
   xmlns:controls="using:Syno.TinyTorrent.Controls"
+  xmlns:library="using:Syno.TinyTorrent.Library"
 >
-  <UserControl.Resources>
-    <Style
-      x:Key="BatchDialogNoteIconStyle"
-      TargetType="FontIcon"
-      BasedOn="{StaticResource TinyTorrentStatusIconStyle}"
-    >
-      <Setter Property="FontFamily" Value="{ThemeResource SegoeFont}" />
-      <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-      <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
-    </Style>
-  </UserControl.Resources>
-  <StackPanel Spacing="12" MinWidth="380">
-    <Grid ColumnSpacing="24">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-      </Grid.RowDefinitions>
-      <TextBlock x:Name="ProviderLabel" Style="{StaticResource TinyTorrentSecondaryTextStyle}" />
-      <TextBlock
-        x:Name="ProviderName"
-        Grid.Column="1"
-        Style="{StaticResource TinyTorrentBodyTextStyle}"
-      />
-      <TextBlock
-        x:Name="SelectedLabel"
-        Grid.Row="1"
-        Style="{StaticResource TinyTorrentSecondaryTextStyle}"
-      />
-      <TextBlock
-        x:Name="SelectedCount"
-        Grid.Row="1"
-        Grid.Column="1"
-        Style="{StaticResource TinyTorrentBodyTextStyle}"
-      />
-    </Grid>
-    <Grid ColumnSpacing="16">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-      </Grid.RowDefinitions>
-      <CheckBox x:Name="Unasked" AutomationProperties.AutomationId="MetadataUnasked">
-        <TextBlock x:Name="UnaskedLabel" Style="{StaticResource TinyTorrentBodyTextStyle}" />
+  <Border Style="{StaticResource TinyTorrentSectionStyle}" Padding="16,8">
+    <StackPanel>
+      <CheckBox
+        x:Name="Unasked"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch"
+        AutomationProperties.AutomationId="MetadataUnasked"
+      >
+        <controls:ValueLine x:Name="UnaskedLine" />
       </CheckBox>
-      <TextBlock
-        x:Name="UnaskedCount"
-        Grid.Column="1"
-        HorizontalAlignment="Right"
-        Style="{StaticResource TinyTorrentBodyTextStyle}"
-      />
-      <CheckBox x:Name="NotFound" Grid.Row="1" AutomationProperties.AutomationId="MetadataNotFound">
-        <TextBlock x:Name="NotFoundLabel" Style="{StaticResource TinyTorrentBodyTextStyle}" />
+      <CheckBox
+        x:Name="NotFound"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch"
+        AutomationProperties.AutomationId="MetadataNotFound"
+      >
+        <controls:ValueLine x:Name="NotFoundLine" />
       </CheckBox>
-      <TextBlock
-        x:Name="NotFoundCount"
-        Grid.Row="1"
-        Grid.Column="1"
-        HorizontalAlignment="Right"
-        Style="{StaticResource TinyTorrentBodyTextStyle}"
-      />
-      <CheckBox x:Name="Found" Grid.Row="2" AutomationProperties.AutomationId="MetadataFound">
-        <TextBlock x:Name="FoundLabel" Style="{StaticResource TinyTorrentBodyTextStyle}" />
+      <CheckBox
+        x:Name="Found"
+        HorizontalAlignment="Stretch"
+        HorizontalContentAlignment="Stretch"
+        AutomationProperties.AutomationId="MetadataFound"
+      >
+        <controls:ValueLine x:Name="FoundLine" />
       </CheckBox>
-      <TextBlock
-        x:Name="FoundCount"
-        Grid.Row="2"
-        Grid.Column="1"
-        HorizontalAlignment="Right"
-        Style="{StaticResource TinyTorrentBodyTextStyle}"
-      />
-    </Grid>
-    <StackPanel Spacing="4">
-      <Grid x:Name="Outside" ColumnSpacing="8">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="16" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <FontIcon
-          Glyph="{x:Bind icons:Segoe.Ban}"
-          Style="{StaticResource BatchDialogNoteIconStyle}"
-        />
-        <TextBlock
-          x:Name="OutsideText"
-          Grid.Column="1"
-          Style="{StaticResource TinyTorrentSecondaryTextStyle}"
-          controls:Trimming.ShowsToolTip="True"
-        />
-      </Grid>
-      <ItemsControl x:Name="Waits" IsTabStop="False">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <StackPanel Spacing="4" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
+      <ItemsControl x:Name="Notes" IsTabStop="False">
         <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="x:String">
-            <Grid ColumnSpacing="8">
+          <DataTemplate x:DataType="library:BatchNote">
+            <Grid MinHeight="32" ColumnSpacing="8">
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <FontIcon
-                Glyph="{x:Bind icons:Segoe.Clock}"
-                Style="{StaticResource BatchDialogNoteIconStyle}"
+                FontFamily="{x:Bind icons:Segoe.Font}"
+                Glyph="{x:Bind Glyph}"
+                Style="{StaticResource TinyTorrentGroupIconStyle}"
               />
               <TextBlock
                 Grid.Column="1"
-                Text="{x:Bind}"
+                Text="{x:Bind Text}"
                 controls:Trimming.ShowsToolTip="True"
+                Style="{StaticResource TinyTorrentSecondaryTextStyle}"
+              />
+              <TextBlock
+                Grid.Column="2"
+                Text="{x:Bind Value}"
                 Style="{StaticResource TinyTorrentSecondaryTextStyle}"
               />
             </Grid>
@@ -129,5 +62,5 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </StackPanel>
-  </StackPanel>
+  </Border>
 </UserControl>

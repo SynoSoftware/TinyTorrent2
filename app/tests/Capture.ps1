@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('1', 'smoke', 'shell', 'menus', 'menu-choices', 'update-check', 'location-warning', 'schedule', 'desktop', 'dialogs', 'recovery', 'details', 'details-files', 'file-controls', 'files', 'files-layout',
+    [ValidateSet('1', 'smoke', 'shell', 'menus', 'menu-choices', 'update-check', 'location-warning', 'schedule', 'desktop', 'dialogs', 'dialog-layout', 'recovery', 'details', 'details-files', 'file-controls', 'files', 'files-layout',
         'search', 'library', 'library-files', 'traffic', 'peers', 'peer-switch', 'peer-preferences', 'map', 'map-performance', 'map-geography', 'map-arcs', 'map-composition', 'map-handoff', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'connections', 'edits', 'add-layout', 'settings-layout', 'settings-prototype', 'subtitle-tasks', 'memory', 'footer', 'workspace', 'discovery')]
     [string] $Review = '1',
     [ValidateSet('en', 'es')]
@@ -160,7 +160,7 @@ function Test-Idle($torrents) {
     return -not ($torrents | Where-Object { -not $_.paused -or $_.peer_count -or $_.download_rate -or $_.upload_rate })
 }
 
-if ($Review -in 'files', 'files-layout', 'library', 'library-files', 'traffic', 'workspace', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'dialogs', 'recovery', 'discovery') {
+if ($Review -in 'files', 'files-layout', 'library', 'library-files', 'traffic', 'workspace', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'dialogs', 'dialog-layout', 'recovery', 'discovery') {
     $document = @{ format = 1; torrents = @(); settings = @{ language = 'en'; theme = 'light'; port_mapping = $false;
         check_for_updates = $false; show_splash = $false; notifications_enabled = $false; prevent_sleep = $false } }
 } else {
@@ -169,7 +169,7 @@ if ($Review -in 'files', 'files-layout', 'library', 'library-files', 'traffic', 
     $document = Get-Content -LiteralPath (Join-Path $fixture 'settings.json') -Raw | ConvertFrom-Json -AsHashtable
 }
 $document.settings.default_destination = $payload
-if ($Review -eq 'dialogs') { $document.settings.confirm_delete = $true }
+if ($Review -in 'dialogs', 'dialog-layout') { $document.settings.confirm_delete = $true }
 if ($Review -eq 'recovery') {
     $document.settings.notifications_enabled = $true
     $document.settings.notify_problems = $true
@@ -177,7 +177,7 @@ if ($Review -eq 'recovery') {
     $document.settings.unfinished_tasks = 'continue'
 }
 $document.settings.all_paused = $Review -notin 'add-layout', 'traffic', 'library-files', 'selection'
-if ($Review -in 'workspace', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'dialogs', 'recovery') {
+if ($Review -in 'workspace', 'selection', 'selection-frame', 'performance', 'performance-map', 'performance-selection', 'dialogs', 'dialog-layout', 'recovery') {
     $document.settings.dht = $false
     $document.settings.pex = $false
     $document.settings.lsd = $false
@@ -245,6 +245,20 @@ try {
                 Write-File $full $bytes
                 $preserved[$full] = Payload-Hash $full
                 $null = Add-Torrent (New-Torrent $name @(@{ path = $name; bytes = $bytes })) $payload
+            }
+        }
+        'dialog-layout' {
+            # Two folders, a name that does not fit its row, and two torrents
+            # that share one file through different piece sizes.
+            $members = foreach ($path in 'Movies/Example.Documentary.2024.2160p.WEB-DL.H.265-SAMPLE.mkv',
+                'Movies/Open ocean atlas - northern islands, harbors and ferry routes - complete collection 2026.mkv',
+                'Series/Harbor.Stories.S01.1080p.mkv') {
+                $name = Split-Path $path -Leaf
+                Add-Torrent (New-Torrent $name @(@{ path = $name; bytes = [Text.Encoding]::ASCII.GetBytes($name) })) (Join-Path $payload (Split-Path $path))
+            }
+            $song = @(@{ path = 'Field.Recordings.2023.flac'; bytes = [Text.Encoding]::ASCII.GetBytes('x' * 2048) })
+            $members += foreach ($size in 16384, 32768) {
+                Add-Torrent (New-Torrent 'Field.Recordings.2023.flac' $song $size) (Join-Path $payload 'Music')
             }
         }
         { $_ -in 'workspace', 'selection', 'selection-frame' } {

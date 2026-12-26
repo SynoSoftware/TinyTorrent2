@@ -16,10 +16,7 @@
         <TextBlock
           Text="{x:Bind Name, Mode=OneWay}"
           Style="{StaticResource TinyTorrentIdentityTextStyle}"
-          TextWrapping="NoWrap"
-          TextTrimming="CharacterEllipsis"
           IsTextSelectionEnabled="True"
-          VerticalAlignment="Center"
         >
           <ToolTipService.ToolTip>
             <StackPanel>
@@ -32,9 +29,28 @@
           Grid.Column="1"
           Text="{x:Bind SizeText, Mode=OneWay}"
           Style="{StaticResource TinyTorrentSecondaryTextStyle}"
-          VerticalAlignment="Center"
         />
       </Grid>
+    </DataTemplate>
+    <!-- The person decides by which files are gone, so the count lists them; a
+         tooltip is at most 456 DIPs wide. -->
+    <DataTemplate x:Key="FileDialogCountTemplate" x:DataType="torrents:ShownQuestion">
+      <TextBlock
+        Text="{x:Bind CountText, Mode=OneWay}"
+        Style="{StaticResource TinyTorrentSecondaryTextStyle}"
+        AutomationProperties.HelpText="{x:Bind Names, Mode=OneWay}"
+      >
+        <ToolTipService.ToolTip>
+          <ToolTip Visibility="{x:Bind HasNames, Mode=OneWay}">
+            <TextBlock
+              Text="{x:Bind Names, Mode=OneWay}"
+              MaxWidth="456"
+              TextWrapping="NoWrap"
+              TextTrimming="CharacterEllipsis"
+            />
+          </ToolTip>
+        </ToolTipService.ToolTip>
+      </TextBlock>
     </DataTemplate>
     <!-- Remove's row with a check box before the name and, at the right, the
          count and size of the missing files. A check box without content
@@ -53,7 +69,6 @@
           <CheckBox
             MinWidth="0"
             VerticalAlignment="Center"
-            Visibility="{x:Bind ShowsCheck}"
             IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
             IsEnabled="{x:Bind CanCheck, Mode=OneWay}"
             AutomationProperties.Name="{x:Bind Torrent.Name, Mode=OneWay}"
@@ -63,10 +78,7 @@
             Grid.Column="1"
             Text="{x:Bind Torrent.Name, Mode=OneWay}"
             Style="{StaticResource TinyTorrentIdentityTextStyle}"
-            TextWrapping="NoWrap"
-            TextTrimming="CharacterEllipsis"
             IsTextSelectionEnabled="True"
-            VerticalAlignment="Center"
           >
             <ToolTipService.ToolTip>
               <StackPanel>
@@ -76,113 +88,96 @@
             </ToolTipService.ToolTip>
           </TextBlock>
         </Grid>
-        <!-- The person decides by which files are gone, so the count lists
-             them; a tooltip is at most 456 DIPs wide. -->
-        <TextBlock
+        <ContentPresenter
           Grid.Column="1"
-          Text="{x:Bind CountText, Mode=OneWay}"
-          Style="{StaticResource TinyTorrentBodyTextStyle}"
-          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
           VerticalAlignment="Center"
-          AutomationProperties.HelpText="{x:Bind Names, Mode=OneWay}"
-        >
-          <ToolTipService.ToolTip>
-            <ToolTip Visibility="{x:Bind HasNames, Mode=OneWay}">
-              <TextBlock
-                Text="{x:Bind Names, Mode=OneWay}"
-                MaxWidth="456"
-                TextWrapping="NoWrap"
-                TextTrimming="CharacterEllipsis"
-              />
-            </ToolTip>
-          </ToolTipService.ToolTip>
-        </TextBlock>
+          Content="{x:Bind}"
+          ContentTemplate="{StaticResource FileDialogCountTemplate}"
+        />
       </Grid>
     </DataTemplate>
-    <!-- The folder heading above each group of torrents. -->
-    <DataTemplate x:Key="FileDialogFolderTemplate" x:DataType="x:String">
-      <Grid ColumnSpacing="8" MinHeight="24">
+    <torrents:FileRowTemplates
+      x:Key="FileDialogRowTemplates"
+      Torrent="{StaticResource FileDialogTorrentTemplate}"
+      Question="{StaticResource FileDialogQuestionTemplate}"
+    />
+    <!-- Starts a line where the label of the check box above it does. -->
+    <Thickness x:Key="FileDialogUnderCheckBox">28,0,0,0</Thickness>
+    <!-- What Remove does to a check box's files. Colour marks only a result
+         the key did not ask for: Delete asks for the Recycle Bin. Shift asks
+         for a permanent deletion, so its caution icon stays grey. -->
+    <DataTemplate x:Key="FileDialogResultTemplate" x:DataType="torrents:RemovalResult">
+      <Grid MinHeight="20">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="16" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <FontIcon
+          Margin="0,0,8,0"
           FontFamily="{x:Bind icons:Segoe.Font}"
-          Glyph="{x:Bind icons:Segoe.Folder}"
-          FontSize="{StaticResource TinyTorrentInlineIconSize}"
-          VerticalAlignment="Center"
+          Glyph="{x:Bind Glyph}"
+          Style="{StaticResource TinyTorrentGroupIconStyle}"
+          Visibility="{x:Bind controls:Visibilities.Unless(HasWarning)}"
         />
-        <controls:PathLine
+        <FontIcon
+          Margin="0,0,8,0"
+          FontFamily="{x:Bind icons:Segoe.Font}"
+          Glyph="{x:Bind Glyph}"
+          Style="{StaticResource TinyTorrentGroupIconStyle}"
+          Foreground="{ThemeResource SystemFillColorCautionBrush}"
+          Visibility="{x:Bind HasWarning}"
+        />
+        <!-- Two text blocks, because WinUI cannot bind a Run in a template. -->
+        <TextBlock
           Grid.Column="1"
-          Folder="{x:Bind}"
-          TextStyle="{StaticResource TinyTorrentIdentityTextStyle}"
-          FlowDirection="LeftToRight"
-          VerticalAlignment="Center"
+          Text="{x:Bind Warning}"
+          Style="{StaticResource TinyTorrentSecondaryTextStyle}"
+          Foreground="{ThemeResource TinyTorrentCautionTextBrush}"
+        />
+        <TextBlock
+          Grid.Column="2"
+          Text="{x:Bind Text}"
+          Style="{StaticResource TinyTorrentSecondaryTextStyle}"
+          controls:Trimming.ShowsToolTip="True"
+        />
+      </Grid>
+    </DataTemplate>
+    <!-- The name of a torrent that shares the files, under the check box
+         label that offers to move it too. -->
+    <DataTemplate x:Key="FileDialogSharedTemplate" x:DataType="x:String">
+      <Grid MinHeight="32">
+        <TextBlock
+          Text="{x:Bind}"
+          Style="{StaticResource TinyTorrentIdentityTextStyle}"
+          IsTextSelectionEnabled="True"
+          controls:Trimming.ShowsToolTip="True"
         />
       </Grid>
     </DataTemplate>
   </UserControl.Resources>
   <Grid>
-    <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup>
-        <VisualState x:Name="Normal" />
-        <!-- Colour marks only a result the key did not ask for: Delete asks
-             for the Recycle Bin. Shift asks for a permanent deletion, so its
-             caution icon stays grey. -->
-        <VisualState x:Name="Unrecyclable">
-          <VisualState.StateTriggers>
-            <StateTrigger IsActive="{x:Bind Removal.DeletesUnrecyclable, Mode=OneWay}" />
-          </VisualState.StateTriggers>
-          <VisualState.Setters>
-            <Setter Target="ConsequenceIcon.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
-          </VisualState.Setters>
-        </VisualState>
-      </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
     <Grid.RowDefinitions>
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <ScrollViewer
-      MaxHeight="224"
-      VerticalScrollBarVisibility="Auto"
-      HorizontalScrollBarVisibility="Disabled"
+    <!-- The list scrolls and gives way in a short window, so the choices under
+         it stay in view. Its height ends in the middle of a row, which shows
+         that more follow. The ScrollViewer holds the card's padding, so its
+         scroll bar stands beside the sizes, not on them. -->
+    <Border
+      Style="{StaticResource TinyTorrentSectionStyle}"
+      Padding="0"
+      MaxHeight="248"
+      Visibility="{x:Bind Draft.ShowsList}"
     >
-      <StackPanel Spacing="12">
-        <StackPanel Spacing="12" Visibility="{x:Bind ShowsMove}">
-          <ItemsControl
-            ItemsSource="{x:Bind Move.Torrents, Mode=OneWay}"
-            ItemTemplate="{StaticResource FileDialogTorrentTemplate}"
-            IsTabStop="False"
-          />
-          <TextBlock
-            Text="{x:Bind Move.Explanation, Mode=OneWay}"
-            Visibility="{x:Bind Move.IsDownload, Mode=OneWay}"
-            Style="{StaticResource TinyTorrentBodyTextStyle}"
-            TextWrapping="Wrap"
-          />
-          <StackPanel Spacing="8" Visibility="{x:Bind Move.ShowsShared, Mode=OneWay}">
-            <TextBlock
-              Text="{x:Bind Move.SharedText, Mode=OneWay}"
-              Style="{StaticResource TinyTorrentBodyTextStyle}"
-              IsTextSelectionEnabled="True"
-              controls:Trimming.ShowsToolTip="True"
-            />
-            <CheckBox
-              x:Name="IncludeShared"
-              Content="{x:Bind Model.Text.Get('file_action', 'include_shared'), Mode=OneWay}"
-              AutomationProperties.AutomationId="IncludeShared"
-              IsChecked="{x:Bind Move.IncludeShared, Mode=TwoWay}"
-              IsEnabled="{x:Bind Move.CanRefresh, Mode=OneWay}"
-            />
-          </StackPanel>
-        </StackPanel>
-        <ItemsControl
-          ItemsSource="{x:Bind Removal.Folders, Mode=OneWay}"
-          Visibility="{x:Bind ShowsRemoval}"
-          IsTabStop="False"
-        >
+      <ScrollViewer
+        Padding="16,8"
+        VerticalScrollBarVisibility="Auto"
+        HorizontalScrollBarVisibility="Disabled"
+      >
+        <ItemsControl ItemsSource="{x:Bind Draft.Groups, Mode=OneWay}" IsTabStop="False">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <StackPanel Spacing="12" />
@@ -191,204 +186,284 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="torrents:FolderGroup">
               <StackPanel>
-                <ContentPresenter
-                  Content="{x:Bind Folder}"
-                  ContentTemplate="{StaticResource FileDialogFolderTemplate}"
-                  HorizontalContentAlignment="Stretch"
-                />
+                <Grid
+                  ColumnSpacing="8"
+                  MinHeight="32"
+                  Visibility="{x:Bind controls:Visibilities.HasText(Heading)}"
+                >
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <FontIcon
+                    FontFamily="{x:Bind icons:Segoe.Font}"
+                    Glyph="{x:Bind icons:Segoe.Folder}"
+                    Style="{StaticResource TinyTorrentGroupIconStyle}"
+                  />
+                  <controls:PathLine
+                    Grid.Column="1"
+                    Folder="{x:Bind Heading}"
+                    TextStyle="{StaticResource TinyTorrentIdentityTextStyle}"
+                    FlowDirection="LeftToRight"
+                    VerticalAlignment="Center"
+                  />
+                </Grid>
                 <ItemsControl
-                  ItemsSource="{x:Bind Torrents}"
+                  ItemsSource="{x:Bind Rows}"
                   IsTabStop="False"
-                  Margin="24,0,0,0"
-                  ItemTemplate="{StaticResource FileDialogTorrentTemplate}"
+                  Margin="{x:Bind torrents:FileDialog.Indent(Heading)}"
+                  ItemTemplateSelector="{StaticResource FileDialogRowTemplates}"
                 />
               </StackPanel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <ItemsControl
-          ItemsSource="{x:Bind Missing.Folders, Mode=OneWay}"
-          Visibility="{x:Bind ShowsMissing}"
-          IsTabStop="False"
-        >
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Spacing="12" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="torrents:QuestionFolder">
-              <StackPanel>
-                <ContentPresenter
-                  Content="{x:Bind Folder}"
-                  ContentTemplate="{StaticResource FileDialogFolderTemplate}"
-                  HorizontalContentAlignment="Stretch"
-                />
-                <ItemsControl
-                  ItemsSource="{x:Bind Questions}"
-                  IsTabStop="False"
-                  Margin="24,0,0,0"
-                  ItemTemplate="{StaticResource FileDialogQuestionTemplate}"
-                />
-              </StackPanel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </ScrollViewer>
-    <!-- The list scrolls while the deletion choice and its consequence stay
-         visible, as Move's From and To rows do. -->
-    <StackPanel
-      Grid.Row="1"
-      Spacing="8"
-      Padding="0,16,0,0"
-      Margin="0,16,0,0"
-      BorderThickness="0,1,0,0"
-      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-      Visibility="{x:Bind ShowsRemoval}"
-    >
-      <controls:WrapPanel Orientation="Horizontal" ColumnSpacing="24">
-        <CheckBox
-          AutomationProperties.AutomationId="DeleteDownloaded"
-          AutomationProperties.HelpText="{x:Bind Removal.Consequence, Mode=OneWay}"
-          IsChecked="{x:Bind Removal.DeleteDownloaded, Mode=TwoWay}"
-          IsEnabled="{x:Bind Removal.CanEdit, Mode=OneWay}"
-        >
-          <TextBlock>
-            <Run Text="{x:Bind Removal.DownloadedText, Mode=OneWay}" />
-            <Run
-              Text="{x:Bind Removal.DownloadedSize, Mode=OneWay}"
-              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            />
-          </TextBlock>
-        </CheckBox>
-        <CheckBox
-          AutomationProperties.AutomationId="DeleteTorrentFiles"
-          AutomationProperties.HelpText="{x:Bind Removal.Consequence, Mode=OneWay}"
-          IsChecked="{x:Bind Removal.DeleteTorrentFiles, Mode=TwoWay}"
-          IsEnabled="{x:Bind Removal.CanEdit, Mode=OneWay}"
-          Visibility="{x:Bind Removal.HasTorrentFiles, Mode=OneWay}"
-        >
-          <TextBlock>
-            <Run Text="{x:Bind Removal.TorrentFilesText, Mode=OneWay}" />
-            <Run
-              Text="{x:Bind Removal.TorrentFilesSize, Mode=OneWay}"
-              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            />
-          </TextBlock>
-        </CheckBox>
-      </controls:WrapPanel>
-      <Grid ColumnSpacing="8">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <FontIcon
-          x:Name="ConsequenceIcon"
-          FontFamily="{x:Bind icons:Segoe.Font}"
-          Glyph="{x:Bind Removal.ConsequenceGlyph, Mode=OneWay}"
-          FontSize="{StaticResource TinyTorrentInlineIconSize}"
-          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-          VerticalAlignment="Top"
-          Margin="0,2,0,0"
-        />
-        <TextBlock
-          Grid.Column="1"
-          Style="{StaticResource TinyTorrentSecondaryTextStyle}"
-          TextWrapping="Wrap"
-        >
-          <Run
-            Text="{x:Bind Removal.UnrecyclableConsequence, Mode=OneWay}"
-            Foreground="{ThemeResource TinyTorrentCautionTextBrush}"
-          />
-          <Run Text="{x:Bind Removal.ExpectedConsequence, Mode=OneWay}" />
-        </TextBlock>
-      </Grid>
-    </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <!-- One torrent's name is in the title, so the body is its folder and its
+         count. -->
+    <Grid Grid.Row="1" ColumnSpacing="16" Visibility="{x:Bind ShowsMissingFolder}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <controls:PathLine
+        Folder="{x:Bind Missing.FolderText, Mode=OneWay}"
+        TextStyle="{StaticResource TinyTorrentSecondaryTextStyle}"
+        FlowDirection="LeftToRight"
+        VerticalAlignment="Center"
+      />
+      <ContentPresenter
+        Grid.Column="1"
+        VerticalAlignment="Center"
+        Content="{x:Bind Missing.OnlyQuestion, Mode=OneWay}"
+        ContentTemplate="{StaticResource FileDialogCountTemplate}"
+      />
+    </Grid>
     <Border
       Grid.Row="1"
-      BorderThickness="0,1,0,0"
-      Padding="0,16,0,0"
-      Margin="0,16,0,0"
-      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+      Style="{StaticResource TinyTorrentSectionStyle}"
+      Padding="16,8,16,12"
+      Margin="{x:Bind CardMargin}"
+      Visibility="{x:Bind ShowsRemoval}"
+    >
+      <StackPanel Spacing="8">
+        <Grid
+          ColumnSpacing="8"
+          MinHeight="32"
+          Visibility="{x:Bind controls:Visibilities.Unless(Draft.ShowsList)}"
+        >
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <FontIcon
+            FontFamily="{x:Bind icons:Segoe.Font}"
+            Glyph="{x:Bind icons:Segoe.Folder}"
+            Style="{StaticResource TinyTorrentGroupIconStyle}"
+          />
+          <controls:PathLine
+            Grid.Column="1"
+            Folder="{x:Bind Removal.FolderText, Mode=OneWay}"
+            TextStyle="{StaticResource TinyTorrentSecondaryTextStyle}"
+            FlowDirection="LeftToRight"
+            VerticalAlignment="Center"
+          />
+        </Grid>
+        <StackPanel>
+          <CheckBox
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            AutomationProperties.AutomationId="DeleteDownloaded"
+            AutomationProperties.Name="{x:Bind Removal.DownloadedText, Mode=OneWay}"
+            AutomationProperties.HelpText="{x:Bind Removal.DownloadedHelp, Mode=OneWay}"
+            IsChecked="{x:Bind Removal.DeleteDownloaded, Mode=TwoWay}"
+            IsEnabled="{x:Bind Removal.CanEdit, Mode=OneWay}"
+          >
+            <controls:ValueLine
+              Label="{x:Bind Removal.DownloadedText, Mode=OneWay}"
+              Value="{x:Bind Removal.DownloadedSize, Mode=OneWay}"
+            />
+          </CheckBox>
+          <StackPanel Margin="{StaticResource FileDialogUnderCheckBox}" Spacing="4">
+            <ContentPresenter
+              Content="{x:Bind Removal.Downloaded, Mode=OneWay}"
+              ContentTemplate="{StaticResource FileDialogResultTemplate}"
+              HorizontalContentAlignment="Stretch"
+            />
+            <!-- The line keeps its place while the files stay on disk, so a
+                 click on the check box moves nothing. -->
+            <ContentPresenter
+              Content="{x:Bind Removal.Shared, Mode=OneWay}"
+              ContentTemplate="{StaticResource FileDialogResultTemplate}"
+              HorizontalContentAlignment="Stretch"
+              Visibility="{x:Bind Removal.HasShared, Mode=OneWay}"
+            />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Visibility="{x:Bind Removal.HasTorrentFiles, Mode=OneWay}">
+          <CheckBox
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            AutomationProperties.AutomationId="DeleteTorrentFiles"
+            AutomationProperties.Name="{x:Bind Removal.TorrentFilesText, Mode=OneWay}"
+            AutomationProperties.HelpText="{x:Bind Removal.TorrentFilesHelp, Mode=OneWay}"
+            IsChecked="{x:Bind Removal.DeleteTorrentFiles, Mode=TwoWay}"
+            IsEnabled="{x:Bind Removal.CanEdit, Mode=OneWay}"
+          >
+            <controls:ValueLine
+              Label="{x:Bind Removal.TorrentFilesText, Mode=OneWay}"
+              Value="{x:Bind Removal.TorrentFilesSize, Mode=OneWay}"
+            />
+          </CheckBox>
+          <StackPanel Margin="{StaticResource FileDialogUnderCheckBox}" Spacing="4">
+            <ContentPresenter
+              Content="{x:Bind Removal.TorrentFiles, Mode=OneWay}"
+              ContentTemplate="{StaticResource FileDialogResultTemplate}"
+              HorizontalContentAlignment="Stretch"
+            />
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <StackPanel
+      Grid.Row="1"
+      Spacing="12"
+      Margin="{x:Bind CardMargin}"
       Visibility="{x:Bind ShowsMove}"
     >
-      <Grid ColumnSpacing="12">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <TextBlock
-          Text="{x:Bind Model.Text.Get('file_action', 'current'), Mode=OneWay}"
-          Style="{StaticResource TinyTorrentBodyTextStyle}"
-          VerticalAlignment="Center"
-        />
-        <controls:PathLine
-          Grid.Column="1"
-          Margin="12,0,0,0"
-          Folder="{x:Bind Move.FolderText, Mode=OneWay}"
-          FlowDirection="LeftToRight"
-          VerticalAlignment="Center"
-        >
-          <controls:PathLine.TextStyle>
-            <Style
-              TargetType="TextBlock"
-              BasedOn="{StaticResource TinyTorrentSecondaryTextStyle}"
-            >
-              <Setter Property="IsTextSelectionEnabled" Value="True" />
-            </Style>
-          </controls:PathLine.TextStyle>
-        </controls:PathLine>
-        <TextBlock
-          Grid.Row="1"
-          x:Name="DestinationLabel"
-          Margin="0,8,0,0"
-          Text="{x:Bind Model.Text.Get('file_action', 'destination'), Mode=OneWay}"
-          Style="{StaticResource TinyTorrentBodyTextStyle}"
-          VerticalAlignment="Center"
-        />
-        <TextBox
-          Grid.Row="1"
-          Grid.Column="1"
-          Margin="0,8,0,0"
-          x:Name="Destination"
-          AutomationProperties.AutomationId="MoveDestination"
-          AutomationProperties.Name="{x:Bind Model.Text.Get('file_action', 'destination'), Mode=OneWay}"
-          AutomationProperties.HelpText="{x:Bind Move.DestinationError, Mode=OneWay}"
-          AutomationProperties.LabeledBy="{x:Bind DestinationLabel}"
-          IsEnabled="{x:Bind Move.CanRefresh, Mode=OneWay}"
-          Text="{x:Bind Move.Destination, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-          FlowDirection="LeftToRight"
-        />
-        <controls:FieldHeader
-          Grid.Row="2"
-          Grid.Column="1"
-          Grid.ColumnSpan="2"
-          Margin="0,8,0,0"
-          Error="{x:Bind Move.DestinationError, Mode=OneWay}"
-        />
-        <controls:ActionButton
-          Glyph="{x:Bind icons:Segoe.FolderSearch}"
-          ToolTipService.ToolTip="{x:Bind Model.Text.Get('file_action', 'browse_tip'), Mode=OneWay}"
-          x:Name="Browse"
-          Text="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
-          AutomationProperties.AutomationId="MoveBrowse"
-          Grid.Row="1"
-          Grid.Column="2"
-          Margin="0,8,0,0"
-          VerticalAlignment="Bottom"
-          IsEnabled="{x:Bind Move.CanRefresh, Mode=OneWay}"
-          Click="OnDestination"
-        />
-      </Grid>
-    </Border>
+      <Border
+        Style="{StaticResource TinyTorrentSectionStyle}"
+        Padding="0"
+        Visibility="{x:Bind Move.ShowsShared, Mode=OneWay}"
+      >
+        <StackPanel>
+          <CheckBox
+            x:Name="IncludeShared"
+            Margin="16,8,16,0"
+            AutomationProperties.AutomationId="IncludeShared"
+            AutomationProperties.Name="{x:Bind Move.IncludeText, Mode=OneWay}"
+            AutomationProperties.HelpText="{x:Bind Model.Text.Get('file_action', 'move_together'), Mode=OneWay}"
+            IsChecked="{x:Bind Move.IncludeShared, Mode=TwoWay}"
+            IsEnabled="{x:Bind Move.CanRefresh, Mode=OneWay}"
+          >
+            <TextBlock
+              Text="{x:Bind Move.IncludeText, Mode=OneWay}"
+              Style="{StaticResource TinyTorrentBodyTextStyle}"
+            />
+          </CheckBox>
+          <TextBlock
+            Margin="44,0,16,4"
+            Text="{x:Bind Model.Text.Get('file_action', 'move_together'), Mode=OneWay}"
+            Style="{StaticResource TinyTorrentSecondaryTextStyle}"
+          />
+          <ScrollViewer
+            x:Name="SharedList"
+            Padding="44,0,16,8"
+            VerticalScrollBarVisibility="Auto"
+            HorizontalScrollBarVisibility="Disabled"
+          >
+            <ItemsControl
+              ItemsSource="{x:Bind Move.SharedNames, Mode=OneWay}"
+              ItemTemplate="{StaticResource FileDialogSharedTemplate}"
+              IsTabStop="False"
+            />
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource TinyTorrentSectionStyle}" Padding="16,8">
+        <Grid ColumnSpacing="8">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" MinHeight="40" />
+            <RowDefinition Height="Auto" MinHeight="40" />
+            <RowDefinition Height="Auto" MinHeight="20" />
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" MinWidth="60" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock
+            Text="{x:Bind Model.Text.Get('file_action', 'current'), Mode=OneWay}"
+            Style="{StaticResource TinyTorrentBodyTextStyle}"
+          />
+          <!-- The path and the line under To start where the To box's text does. -->
+          <controls:PathLine
+            Grid.Column="1"
+            Margin="12,0,0,0"
+            Folder="{x:Bind Move.FolderText, Mode=OneWay}"
+            FlowDirection="LeftToRight"
+            VerticalAlignment="Center"
+          >
+            <controls:PathLine.TextStyle>
+              <Style
+                TargetType="TextBlock"
+                BasedOn="{StaticResource TinyTorrentSecondaryTextStyle}"
+              >
+                <Setter Property="IsTextSelectionEnabled" Value="True" />
+              </Style>
+            </controls:PathLine.TextStyle>
+          </controls:PathLine>
+          <TextBlock
+            Grid.Column="2"
+            Text="{x:Bind Model.Text.Get('file_action', 'files_stay'), Mode=OneWay}"
+            Style="{StaticResource TinyTorrentSecondaryTextStyle}"
+            Visibility="{x:Bind Move.IsDownload, Mode=OneWay}"
+          />
+          <TextBlock
+            Grid.Row="1"
+            x:Name="DestinationLabel"
+            Text="{x:Bind Model.Text.Get('file_action', 'destination'), Mode=OneWay}"
+            Style="{StaticResource TinyTorrentBodyTextStyle}"
+          />
+          <TextBox
+            Grid.Row="1"
+            Grid.Column="1"
+            x:Name="Destination"
+            VerticalAlignment="Center"
+            AutomationProperties.AutomationId="MoveDestination"
+            AutomationProperties.Name="{x:Bind Model.Text.Get('file_action', 'destination'), Mode=OneWay}"
+            AutomationProperties.HelpText="{x:Bind Move.DestinationError, Mode=OneWay}"
+            AutomationProperties.LabeledBy="{x:Bind DestinationLabel}"
+            IsEnabled="{x:Bind Move.CanRefresh, Mode=OneWay}"
+            Text="{x:Bind Move.Destination, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+            FlowDirection="LeftToRight"
+          />
+          <controls:ActionButton
+            Glyph="{x:Bind icons:Segoe.FolderSearch}"
+            ToolTipService.ToolTip="{x:Bind Model.Text.Get('file_action', 'browse_tip'), Mode=OneWay}"
+            x:Name="Browse"
+            Text="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
+            AutomationProperties.AutomationId="MoveBrowse"
+            Grid.Row="1"
+            Grid.Column="2"
+            MinWidth="{ThemeResource ContentDialogButtonMinWidth}"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Center"
+            IsEnabled="{x:Bind Move.CanRefresh, Mode=OneWay}"
+            Click="OnDestination"
+          />
+          <TextBlock
+            Grid.Row="2"
+            Grid.Column="1"
+            Grid.ColumnSpan="2"
+            Margin="12,0,0,0"
+            Text="{x:Bind Move.DestinationNote, Mode=OneWay}"
+            Style="{StaticResource TinyTorrentSecondaryTextStyle}"
+            controls:Trimming.ShowsToolTip="True"
+          />
+          <controls:FieldHeader
+            Grid.Row="2"
+            Grid.Column="1"
+            Grid.ColumnSpan="2"
+            Margin="12,0,0,0"
+            Error="{x:Bind Move.DestinationError, Mode=OneWay}"
+          />
+        </Grid>
+      </Border>
+    </StackPanel>
     <ProgressRing
+      Grid.RowSpan="2"
       Width="20"
       Height="20"
       HorizontalAlignment="Center"
@@ -396,9 +471,9 @@
       IsActive="{x:Bind Draft.IsPending, Mode=OneWay}"
       Visibility="{x:Bind Draft.IsPending, Mode=OneWay}"
     />
-    <StackPanel Grid.Row="2" Spacing="8">
+    <StackPanel Grid.Row="2">
       <InfoBar
-        Margin="0,16,0,0"
+        Margin="0,12,0,0"
         IsClosable="False"
         Severity="Error"
         IsOpen="{x:Bind Draft.HasError, Mode=OneWay}"
@@ -419,7 +494,7 @@
         </InfoBar.ActionButton>
       </InfoBar>
       <InfoBar
-        Margin="0,16,0,0"
+        Margin="0,12,0,0"
         IsClosable="False"
         Severity="Error"
         IsOpen="{x:Bind Model.CanRestart, Mode=OneWay}"

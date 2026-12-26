@@ -24,6 +24,26 @@ public abstract class FileDraft : IDraft
     public bool CanRefresh => CanEdit && !_reading && _torrentIds.Length > 0;
     public bool HasShared => SharedLocations.Length > 0;
     public Torrent[] Torrents { get; private set; } = [];
+
+    // The listed torrents. Each of several folders heads its own group.
+    public FolderGroup[] Groups { get; private set; } = [];
+
+    // One torrent's name stands in the title, so only several are listed.
+    public bool ShowsList => Torrents.Length > 1;
+    private protected string Subject => Torrents is [var only] ? only.Name : string.Empty;
+
+    // The torrents' folders, each once.
+    private protected string[] SavePaths { get; private set; } = [];
+
+    // The one folder that holds the torrents, or null when they are in several.
+    public string? Folder => SavePaths is [var only] ? only : null;
+    public string FolderText => Folder ?? Text.Get("file_action", "multiple_locations");
+
+    // Where the listed torrents are, for the line under the title.
+    private protected string ListedFolders =>
+        !ShowsList ? string.Empty
+        : Folder ?? Text.Format("file_action", "folders", SavePaths.Length);
+
     // Whether the bar shows a failed scope read, which Refresh retries. A
     // submit error shows without Refresh, because reading again cannot clear it.
     public virtual bool ShowsScopeError => false;
@@ -52,6 +72,9 @@ public abstract class FileDraft : IDraft
     // The other torrents that use the selected torrents' files.
     private protected FileLocation[] SharedLocations { get; private set; } = [];
 
+    // Kept, because a new array would make the bound list build its rows again.
+    public string[] SharedNames { get; private set; } = [];
+
     // The last submit's error, until the input changes or a submit succeeds.
     internal Exception? Failure { get; private protected set; }
 
@@ -76,7 +99,7 @@ public abstract class FileDraft : IDraft
             ))
             .ToArray();
         RefreshItems();
-        SharedLocations = [];
+        Share([]);
         IsLoaded = false;
         _reading = false;
         Failure = null;
@@ -108,7 +131,7 @@ public abstract class FileDraft : IDraft
             Locations = torrents;
             if (changed)
                 RefreshItems();
-            SharedLocations = ReadLocations(scope.GetProperty("shared"));
+            Share(ReadLocations(scope.GetProperty("shared")));
             IsLoaded = true;
             ScopeFailure = null;
         }
@@ -167,8 +190,8 @@ public abstract class FileDraft : IDraft
         _torrentIds = [];
         _selection = [];
         Locations = [];
-        SharedLocations = [];
-        Torrents = [];
+        RefreshItems();
+        Share([]);
         _reading = false;
         ScopeFailure = null;
         Clear();
@@ -184,10 +207,36 @@ public abstract class FileDraft : IDraft
     internal virtual void Refresh() =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 
-    private protected virtual void RefreshItems() =>
+    private void RefreshItems()
+    {
         Torrents = Locations.Select(Selected).ToArray();
+        var folders = Locations
+            .GroupBy(torrent => torrent.SavePath, FolderComparer.Instance)
+            .ToArray();
+        SavePaths = folders.Select(folder => folder.Key).ToArray();
+        Groups =
+            GroupsByFolder && folders.Length > 1
+                ? folders.Select(folder => new FolderGroup(folder.Key, Rows(folder))).ToArray()
+                : [new FolderGroup(string.Empty, Rows(Locations))];
 
-    private protected Torrent Selected(FileLocation torrent) => _selection[torrent.TorrentId];
+        object[] Rows(IEnumerable<FileLocation> torrents) =>
+            torrents.Select(torrent => Row(Selected(torrent))).ToArray();
+    }
+
+    private protected virtual bool GroupsByFolder => true;
+
+    // What the list shows for a torrent.
+    private protected virtual object Row(Torrent torrent) => torrent;
+
+    private void Share(FileLocation[] torrents)
+    {
+        SharedLocations = torrents;
+        SharedNames = torrents.Select(torrent => torrent.Name).ToArray();
+    }
+
+    private protected string SizeText => Text.Bytes(Torrents.Sum(torrent => torrent.Size));
+
+    private Torrent Selected(FileLocation torrent) => _selection[torrent.TorrentId];
 
     private static FileLocation[] ReadLocations(JsonElement rows) =>
         rows.EnumerateArray()
@@ -228,3 +277,7 @@ public abstract class FileDraft : IDraft
         long TorrentFileSize = 0
     );
 }
+
+// The rows of the torrents saved in one folder. The heading is empty when the
+// folder does not head them.
+public sealed record FolderGroup(string Heading, object[] Rows);

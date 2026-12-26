@@ -102,22 +102,22 @@ one download, destination-validation and publication owner; a movie moved or rem
 The explicit action authorizes the request independently of automatic
 downloading. Nothing opens without the person's request.
 
-The dialog adapts to its current result instead of leaving an empty selection
-form on screen. Searching shows a status and native indeterminate progress bar;
-Cancel closes the dialog and cancels that search. Results show the selectable
-list, bounded by a maximum height, with Download enabled after selection, Search
-again when allowed, and Close. Downloading retains the selection and shows
-progress under the existing editor's pending-operation close guard.
+The video's file name stands under the title, because the person compares it
+with the releases. Language and Search share one row above the
+[card of releases](../ui.md#dialog-layout). The card keeps its height in every
+state, so nothing moves when an answer arrives: a search shows its status and a
+native indeterminate progress bar, results show the scrolling list, and an empty
+result shows “No subtitles found” with an explanation. A failed search takes the
+place of the list; a failed download shows under the list until another subtitle
+is chosen, and retains its results and selection for retry.
 
-An empty result shows a short, prominent “No subtitles found” outcome and an
-explanation, followed by Search again and Close in the footer. No disabled
-Download or Save appears without candidates. The unused list and progress control
-collapse, so content determines the height. Errors use the existing inline
-InfoBar; a failed download retains its results and selection for retry. A target
-invalidated by changed settings or a removed video offers only Close. Supplier
-holds remain visible, and Search again never overrides remote waits or pacing.
-The next available footer action is the default; asynchronous results do not
-move keyboard focus.
+Download and Cancel stay in the footer in every state, with Download disabled
+until a subtitle is chosen, so the buttons never change place. Cancel closes the
+dialog and cancels a search that runs. Downloading retains the selection and
+shows progress under the existing editor's pending-operation close guard. A
+target invalidated by changed settings or a removed video disables Search and
+Download. Supplier holds remain visible, and Search never overrides remote waits
+or pacing. Asynchronous results do not move keyboard focus.
 
 There are no subtitle piece priorities, early-byte requests or read_piece hooks
 in C++. Hash matching waits for confirmed torrent completion. A requested

@@ -263,6 +263,12 @@ public sealed class Strings
             : reason;
     }
 
+    // When a held request may run again; empty when the hold has no end time.
+    internal string Retry(RequestBlock block) =>
+        block.RetryAt is { } retry
+            ? Format("request_protection", "retry_after", Time(retry))
+            : string.Empty;
+
     public string RateUnit(RateScale scale) =>
         Get("units", scale == RateScale.KibPerSecond ? "kib_per_second" : "mb_per_second");
 

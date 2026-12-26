@@ -312,7 +312,7 @@ public sealed partial class SettingsRow : ContentControl
             || UnitSelector is not null;
         if (GetTemplateChild("RowRoot") is Grid root)
         {
-            root.MinHeight = caption.Length > 0 ? 64 : 52;
+            root.MinHeight = caption.Length > 0 ? 64 : MinHeight;
             root.RowDefinitions[0].Height = hasPrimary
                 ? new GridLength(1, GridUnitType.Star)
                 : GridLength.Auto;

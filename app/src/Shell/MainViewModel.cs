@@ -654,8 +654,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 var entries = Library
                     .Selection.Items.Cast<Syno.TinyTorrent.Library.LibraryRow>()
                     .Where(row => row.Entry.Kind == FileKind.Video)
-                    .Select(row => row.Entry.EntryId)
-                    .ToHashSet();
+                    .Select(row => row.Entry)
+                    .DistinctBy(entry => entry.EntryId)
+                    .ToArray();
                 SubtitlesRequested?.Invoke(this, entries);
                 return Task.CompletedTask;
             },

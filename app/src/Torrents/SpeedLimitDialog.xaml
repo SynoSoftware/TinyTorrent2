@@ -5,49 +5,48 @@
   xmlns:controls="using:Syno.TinyTorrent.Controls"
 >
   <StackPanel Spacing="12">
-    <TextBlock
-      Text="{x:Bind Model.SpeedLimit.Subject, Mode=OneWay}"
-      Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-      TextTrimming="CharacterEllipsis"
-      IsTextSelectionEnabled="True"
-      controls:Trimming.ShowsToolTip="True"
-    />
-    <TextBox
-      x:Name="Download"
-      Text="{x:Bind Model.SpeedLimit.Download, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-      PlaceholderText="{x:Bind Model.SpeedLimit.DownloadHint, Mode=OneWay}"
-      InputScope="Number"
-      IsEnabled="{x:Bind Model.SpeedLimit.CanEdit, Mode=OneWay}"
-      ToolTipService.ToolTip="{x:Bind Model.SpeedLimit.Global, Mode=OneWay}"
-      AutomationProperties.HelpText="{x:Bind Model.SpeedLimit.DownloadHelp, Mode=OneWay}"
-      AutomationProperties.AutomationId="TorrentDownloadLimit"
-      AutomationProperties.Name="{x:Bind DownloadLabel}"
-    >
-      <TextBox.Header>
-        <controls:FieldHeader
-          Label="{x:Bind DownloadLabel}"
+    <Border Style="{StaticResource TinyTorrentSectionStyle}" Padding="16,8">
+      <StackPanel>
+        <controls:SettingsRow
+          Style="{StaticResource TinyTorrentFieldRowStyle}"
+          Header="{x:Bind DownloadLabel}"
           Error="{x:Bind Model.SpeedLimit.DownloadError, Mode=OneWay}"
-        />
-      </TextBox.Header>
-    </TextBox>
-    <TextBox
-      x:Name="Upload"
-      Text="{x:Bind Model.SpeedLimit.Upload, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-      PlaceholderText="{x:Bind Model.SpeedLimit.UploadHint, Mode=OneWay}"
-      InputScope="Number"
-      IsEnabled="{x:Bind Model.SpeedLimit.CanEdit, Mode=OneWay}"
-      ToolTipService.ToolTip="{x:Bind Model.SpeedLimit.Global, Mode=OneWay}"
-      AutomationProperties.HelpText="{x:Bind Model.SpeedLimit.UploadHelp, Mode=OneWay}"
-      AutomationProperties.AutomationId="TorrentUploadLimit"
-      AutomationProperties.Name="{x:Bind UploadLabel}"
-    >
-      <TextBox.Header>
-        <controls:FieldHeader
-          Label="{x:Bind UploadLabel}"
+        >
+          <Grid Width="{StaticResource TinyTorrentFieldWidth}">
+            <TextBox
+              x:Name="Download"
+              Text="{x:Bind Model.SpeedLimit.Download, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+              PlaceholderText="{x:Bind Model.SpeedLimit.DownloadHint, Mode=OneWay}"
+              InputScope="Number"
+              IsEnabled="{x:Bind Model.SpeedLimit.CanEdit, Mode=OneWay}"
+              ToolTipService.ToolTip="{x:Bind Model.SpeedLimit.Global, Mode=OneWay}"
+              AutomationProperties.HelpText="{x:Bind Model.SpeedLimit.DownloadHelp, Mode=OneWay}"
+              AutomationProperties.AutomationId="TorrentDownloadLimit"
+              AutomationProperties.Name="{x:Bind DownloadLabel}"
+            />
+          </Grid>
+        </controls:SettingsRow>
+        <controls:SettingsRow
+          Style="{StaticResource TinyTorrentFieldRowStyle}"
+          Header="{x:Bind UploadLabel}"
           Error="{x:Bind Model.SpeedLimit.UploadError, Mode=OneWay}"
-        />
-      </TextBox.Header>
-    </TextBox>
+        >
+          <Grid Width="{StaticResource TinyTorrentFieldWidth}">
+            <TextBox
+              x:Name="Upload"
+              Text="{x:Bind Model.SpeedLimit.Upload, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+              PlaceholderText="{x:Bind Model.SpeedLimit.UploadHint, Mode=OneWay}"
+              InputScope="Number"
+              IsEnabled="{x:Bind Model.SpeedLimit.CanEdit, Mode=OneWay}"
+              ToolTipService.ToolTip="{x:Bind Model.SpeedLimit.Global, Mode=OneWay}"
+              AutomationProperties.HelpText="{x:Bind Model.SpeedLimit.UploadHelp, Mode=OneWay}"
+              AutomationProperties.AutomationId="TorrentUploadLimit"
+              AutomationProperties.Name="{x:Bind UploadLabel}"
+            />
+          </Grid>
+        </controls:SettingsRow>
+      </StackPanel>
+    </Border>
     <InfoBar
       IsClosable="False"
       Severity="Error"

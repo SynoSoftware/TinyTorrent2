@@ -30,21 +30,24 @@ public sealed class SpeedLimit : IDraft
             _owner.Text.Get("speed_limit", "title"),
             Segoe.Gauge,
             DialogButton.Save(_owner.Text, _owner.Text.Get("speed_limit", "save_tip"))
-        );
-    public string Subject =>
-        _torrentIds.Length > 1
-            ? _owner.Text.Format("window", "selected", _torrentIds.Length)
-            : _name;
+        )
+        {
+            Subject = _name,
+            SubjectDetail =
+                _torrentIds.Length > 1
+                    ? _owner.Text.FormatCount("window", "torrents", _torrentIds.Length)
+                    : string.Empty,
+        };
     public string DownloadHint => Hint(_download);
     public string UploadHint => Hint(_upload);
     public string Global => _owner.FormatCaps("speed_limit", "global");
     public string DownloadError =>
         _invalid && !TryLimit(_downloadInput, _download, out _)
-            ? _owner.Text.Get("errors", "invalid_limits")
+            ? _owner.Text.Get("speed_limit", "range")
             : string.Empty;
     public string UploadError =>
         _invalid && !TryLimit(_uploadInput, _upload, out _)
-            ? _owner.Text.Get("errors", "invalid_limits")
+            ? _owner.Text.Get("speed_limit", "range")
             : string.Empty;
     public string DownloadHelp => DownloadError.Length > 0 ? DownloadError : Global;
     public string UploadHelp => UploadError.Length > 0 ? UploadError : Global;
@@ -186,8 +189,8 @@ public sealed class SpeedLimit : IDraft
 public sealed partial class SpeedLimitDialog : UserControl
 {
     public MainViewModel Model { get; }
-    public string DownloadLabel => Label("download_limit");
-    public string UploadLabel => Label("upload_limit");
+    public string DownloadLabel => Label("download");
+    public string UploadLabel => Label("upload");
 
     public SpeedLimitDialog(MainViewModel model)
     {
@@ -199,7 +202,7 @@ public sealed partial class SpeedLimitDialog : UserControl
         Model.Text.Format(
             "speed_limit",
             "label",
-            Model.Text.Get("limits", name),
+            Model.Text.Get("speed", name),
             Model.Text.RateUnit(RateScale.MbPerSecond)
         );
 

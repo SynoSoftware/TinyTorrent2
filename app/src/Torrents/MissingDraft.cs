@@ -25,8 +25,7 @@ public sealed class MissingDraft : FileDraft
 
     // The title asks two acts, so its icon names the subject. The person chose
     // neither act, and Skip is the default because the files were most likely
-    // deleted on purpose. The total stays as an empty
-    // footer while no torrent is checked, so the buttons do not move.
+    // deleted on purpose.
     public override DialogLabels Labels =>
         new(
             Text.Get("missing", "title"),
@@ -42,33 +41,27 @@ public sealed class MissingDraft : FileDraft
                 Text.FormatCount("missing", "skip_tip", _questions.Count)
             ),
             Close = DialogButton.Cancel(Text, Text.Get("missing", "cancel_tip")),
-            Detail = ShowsChecks ? Total : null,
+            Subject = Subject,
+            SubjectDetail = ListedFolders,
+            Detail = ShowsList ? Total : null,
             Default = ContentDialogButton.Secondary,
         };
-    public QuestionFolder[] Folders { get; private set; } = [];
 
-    // A dialog for one torrent has no check boxes, as unchecking its only
-    // torrent would be Cancel.
-    public bool ShowsChecks => _questions.Count > 1;
+    // The question of a dialog for one torrent, which has no list to show it.
+    public ShownQuestion? OnlyQuestion =>
+        _questions.Values.ToArray() is [var only] ? only : null;
 
-    // What Redownload fetches, such as "2 torrents · 4 files · 6.0 GiB";
-    // empty while no torrent is checked.
-    public string Total
+    // What Redownload fetches, such as "4 files · 6.0 GiB". The check boxes
+    // show how many torrents that is.
+    private string Total
     {
         get
         {
             var questions = Checked.Select(shown => shown.Question).ToArray();
-            if (questions.Length == 0)
-                return string.Empty;
             return Text.Format(
                 "units",
                 "detail",
-                Text.Format(
-                    "units",
-                    "detail",
-                    Text.FormatCount("window", "torrents", questions.Length),
-                    Text.FormatCount("missing", "files", questions.Sum(question => question.Files))
-                ),
+                Text.FormatCount("missing", "files", questions.Sum(question => question.Files)),
                 Text.Bytes(questions.Sum(question => question.Size))
             );
         }
@@ -149,20 +142,9 @@ public sealed class MissingDraft : FileDraft
         _nameRead?.Cancel();
         _nameRead = null;
         _questions = [];
-        Folders = [];
     }
 
-    private protected override void RefreshItems()
-    {
-        base.RefreshItems();
-        Folders = Locations
-            .GroupBy(torrent => torrent.SavePath, FolderComparer.Instance)
-            .Select(folder => new QuestionFolder(
-                folder.Key,
-                folder.Select(torrent => _questions[torrent.TorrentId]).ToArray()
-            ))
-            .ToArray();
-    }
+    private protected override object Row(Torrent torrent) => _questions[torrent.TorrentId];
 
     // One torrent after another, so a large torrent's pages do not crowd the
     // pipe.
@@ -209,9 +191,6 @@ public sealed class MissingDraft : FileDraft
     }
 }
 
-// The torrents of the question saved in one folder, as the dialog lists them.
-public sealed record QuestionFolder(string Folder, ShownQuestion[] Questions);
-
 // One torrent's question as the dialog showed it when it opened. A question
 // that ends or changes while the dialog is open keeps its row, so rows never
 // move under the person: its check box turns off and is disabled, and the
@@ -236,7 +215,6 @@ public sealed class ShownQuestion : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public Torrent Torrent { get; }
     internal Question Question { get; }
-    public bool ShowsCheck => _draft.ShowsChecks;
 
     // The answer reaches only a torrent that still has the question shown.
     private bool IsAsked =>

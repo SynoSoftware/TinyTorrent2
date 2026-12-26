@@ -12,7 +12,6 @@ public sealed class MoveDraft : FileDraft
     private string _original = string.Empty;
     private bool _includeShared;
     public bool IsDownload { get; private set; }
-    public string Explanation => Text.Get("file_action", "download_explanation");
 
     // The engine refuses a folder, so a refused folder shows under the field
     // until the person changes it.
@@ -25,10 +24,11 @@ public sealed class MoveDraft : FileDraft
     public override bool CanSubmit =>
         CanSend && IsLoaded && HasDestination && (IsDownload || !HasShared || IncludeShared);
     public override ClosePolicy ClosePolicy =>
-        new ClosePolicy.Ask(IsDownload ? "download" : "move", Glyph, () => Destination, () => SubmitText);
+        new ClosePolicy.Ask(IsDownload ? "download" : "move", Glyph, () => Destination, () => SubmitText)
+        {
+            IsFolder = true,
+        };
 
-    // Only Move's footer gives the count and size: Removal's footer is its
-    // opt-out, so its title and check box carry them instead.
     public override DialogLabels Labels =>
         new(
             Text.FormatCount("file_action", IsDownload ? "download_title" : "move_title", Locations.Length),
@@ -40,39 +40,37 @@ public sealed class MoveDraft : FileDraft
             )
         )
         {
-            Detail = Total.Length > 0 ? Total : null,
+            Subject = Subject,
+            SubjectDetail = Total,
         };
     private string Glyph => IsDownload ? Segoe.Download : Segoe.FolderInput;
     private string SubmitText => Text.Get("file_action", IsDownload ? "download" : "move");
     public bool ShowsShared => !IsDownload && HasShared;
     public bool HasDestination => !string.IsNullOrWhiteSpace(Destination);
 
-    // The one folder that holds the torrents, or null when they are in several.
-    public string? Folder =>
-        Locations
-            .Select(torrent => torrent.SavePath)
-            .Distinct(FolderComparer.Instance)
-            .Count() == 1
-            ? Locations[0].SavePath
-            : null;
-    public string FolderText => Folder ?? Text.Get("file_action", "multiple_locations");
-    public string Total =>
-        Locations.Length == 1
-            ? string.Empty
+    // Set download folder's title already gives the count.
+    private string Total =>
+        !ShowsList || IsDownload
+            ? SizeText
             : Text.Format(
                 "units",
                 "detail",
-                Text.FormatCount("window", "torrents", Locations.Length),
-                Text.Bytes(Locations.Sum(torrent => Selected(torrent).Size))
+                Text.FormatCount("window", "torrents", Torrents.Length),
+                SizeText
             );
-    public string SharedText =>
-        Text.Format(
-            "file_action",
-            "move_shared",
-            string.Join(Environment.NewLine, SharedLocations.Select(torrent => torrent.Name))
-        );
+
+    // The From row says where the torrents are.
+    private protected override bool GroupsByFolder => false;
+    public string IncludeText =>
+        Text.FormatCount("file_action", "include_shared", SharedNames.Length);
     public string DestinationError =>
         _destinationFailure is { } failure ? Text.Error(failure) : string.Empty;
+
+    // The error takes the note's line.
+    public string DestinationNote =>
+        IsDownload && _destinationFailure is null
+            ? Text.Get("file_action", "download_note")
+            : string.Empty;
 
     // Move cannot submit without the scope, so a failed read shows. Remove
     // does not need the scope and hides it.

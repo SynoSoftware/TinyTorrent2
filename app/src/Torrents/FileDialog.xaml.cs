@@ -17,6 +17,10 @@ public sealed partial class FileDialog : UserControl
     public bool ShowsMove => Move is not null;
     public bool ShowsRemoval => Removal is not null;
     public bool ShowsMissing => Missing is not null;
+    public bool ShowsMissingFolder => ShowsMissing && !Draft.ShowsList;
+
+    // The gap between the list and the card under it.
+    public Thickness CardMargin => new(0, Draft.ShowsList ? 12 : 0, 0, 0);
     public event EventHandler? DestinationRequested;
 
     public FileDialog(MainViewModel model, FileDraft draft)
@@ -27,6 +31,16 @@ public sealed partial class FileDialog : UserControl
         RefreshText();
     }
 
+    // A long list of the torrents that share the files scrolls, and ends in
+    // the middle of a row. A short window leaves the room to the moved ones.
+    internal bool IsShort
+    {
+        set => SharedList.MaxHeight = value ? 48 : 112;
+    }
+
+    // A group's torrents stand under their heading's text, not under its icon.
+    public static Thickness Indent(string heading) => new(heading.Length > 0 ? 28 : 0, 0, 0, 0);
+
     internal void RefreshText() => Bindings.Update();
 
     private void OnDestination(object sender, RoutedEventArgs args) =>
@@ -34,4 +48,17 @@ public sealed partial class FileDialog : UserControl
 
     private async void OnRefresh(object sender, RoutedEventArgs args) =>
         await Draft.RefreshScope();
+}
+
+// The row of the torrent list: a torrent, or its question about lost files.
+public sealed partial class FileRowTemplates : DataTemplateSelector
+{
+    public DataTemplate? Torrent { get; set; }
+    public DataTemplate? Question { get; set; }
+
+    protected override DataTemplate? SelectTemplateCore(object item) =>
+        item is ShownQuestion ? Question : Torrent;
+
+    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) =>
+        SelectTemplateCore(item);
 }

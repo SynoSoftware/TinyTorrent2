@@ -151,9 +151,9 @@ A completed search counts once, including a miss, however many HTTP requests
 the supplier needs; connection, access and quota failures do not count. Downloads of the returned alternatives reuse the saved
 supplier references and do not search again. Supplier pacing remains shared
 across all requests. Automatic work and New respect the cap. Missing data,
-All selected and an individual Search again can override local protection for
+All selected and an individual Search can override local protection for
 the captured question; remote holds and pacing still apply. The choice dialog
-shows the block and offers Search again when that block allows a fresh attempt. A cached
+shows the block and offers Search when that block allows a fresh attempt. A cached
 answer or rejected admission does not consume another search. RequestPolicy
 owns the cap and access holds in the existing database.
 

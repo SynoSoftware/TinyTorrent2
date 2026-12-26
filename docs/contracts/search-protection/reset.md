@@ -15,7 +15,7 @@ The command captures the item, provider and query. Changed input uses ordinary
 admission, and a newly discovered block is explained rather than silently
 overridden.
 
-The subtitle choice dialog labels its retry **Search again**, so the action
+The subtitle choice dialog labels its retry **Search**, so the action
 describes the person's task. It keeps the same scoped override of local
 protection and explains the current block; supplier waits are never overridden.
 
