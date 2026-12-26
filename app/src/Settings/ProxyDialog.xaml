@@ -5,78 +5,102 @@
   xmlns:controls="using:Syno.TinyTorrent.Controls"
 >
   <Grid x:Name="Root">
-    <StackPanel Spacing="12">
-      <ComboBox
-        HorizontalAlignment="Stretch"
-        Header="{x:Bind Model.Text.Get('settings', 'proxy_type'), Mode=OneWay}"
-        SelectedIndex="{x:Bind Proxy.TypeIndex, Mode=TwoWay}"
-        IsEnabled="{x:Bind Proxy.CanSubmit, Mode=OneWay}"
-        ToolTipService.ToolTip="{x:Bind Model.Text.Get('settings', 'proxy_type_tip'), Mode=OneWay}"
-        AutomationProperties.HelpText="{x:Bind Model.Text.Get('settings', 'proxy_type_tip'), Mode=OneWay}"
-        AutomationProperties.AutomationId="ProxyType"
-      >
-        <ComboBoxItem Content="{x:Bind Model.Text.Get('settings', 'proxy_none'), Mode=OneWay}" />
-        <ComboBoxItem Content="SOCKS5" />
-        <ComboBoxItem Content="SOCKS4" />
-        <ComboBoxItem Content="HTTP" />
-      </ComboBox>
-      <TextBox
-        Text="{x:Bind Proxy.Host, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-        IsEnabled="{x:Bind Proxy.CanEditAddress, Mode=OneWay}"
-        MaxLength="253"
-        AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'proxy_host'), Mode=OneWay}"
-        AutomationProperties.HelpText="{x:Bind Proxy.HostError, Mode=OneWay}"
-        AutomationProperties.AutomationId="ProxyHost"
-      >
-        <TextBox.Header>
-          <controls:FieldHeader
-            Label="{x:Bind Model.Text.Get('settings', 'proxy_host'), Mode=OneWay}"
-            Error="{x:Bind Proxy.HostError, Mode=OneWay}"
-          />
-        </TextBox.Header>
-      </TextBox>
-      <TextBox
-        x:Name="Port"
-        InputScope="Number"
-        Text="{x:Bind Proxy.Port, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-        IsEnabled="{x:Bind Proxy.CanEditAddress, Mode=OneWay}"
-        AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'proxy_port'), Mode=OneWay}"
-        AutomationProperties.HelpText="{x:Bind Proxy.PortError, Mode=OneWay}"
-        AutomationProperties.AutomationId="ProxyPort"
-      >
-        <TextBox.Header>
-          <controls:FieldHeader
-            Label="{x:Bind Model.Text.Get('settings', 'proxy_port'), Mode=OneWay}"
-            Error="{x:Bind Proxy.PortError, Mode=OneWay}"
-          />
-        </TextBox.Header>
-      </TextBox>
-      <!-- A disabled field shows no tooltip and passes the pointer to its
-                 parent, so this panel says why SOCKS4 disables the fields. -->
-      <StackPanel
-        Spacing="12"
-        Background="Transparent"
-        ToolTipService.ToolTip="{x:Bind Proxy.SignInTip, Mode=OneWay}"
-      >
-        <TextBox
-          Header="{x:Bind Model.Text.Get('settings', 'proxy_username'), Mode=OneWay}"
-          Text="{x:Bind Proxy.Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-          IsEnabled="{x:Bind Proxy.CanSignIn, Mode=OneWay}"
-          MaxLength="255"
-          AutomationProperties.HelpText="{x:Bind Proxy.SignInTip, Mode=OneWay}"
-          AutomationProperties.AutomationId="ProxyUsername"
-        />
-        <PasswordBox
-          x:Name="Password"
-          Header="{x:Bind Model.Text.Get('settings', 'proxy_password'), Mode=OneWay}"
-          Password="{x:Bind Proxy.Password, Mode=TwoWay}"
-          IsEnabled="{x:Bind Proxy.CanSignIn, Mode=OneWay}"
-          MaxLength="255"
-          AutomationProperties.HelpText="{x:Bind Proxy.SignInTip, Mode=OneWay}"
-          AutomationProperties.AutomationId="ProxyPassword"
-        />
+    <Border Style="{StaticResource TinyTorrentSectionStyle}" Padding="16,8">
+      <StackPanel>
+        <controls:SettingsRow
+          Style="{StaticResource TinyTorrentFieldRowStyle}"
+          Header="{x:Bind Model.Text.Get('settings', 'proxy_type'), Mode=OneWay}"
+        >
+          <Grid Width="{StaticResource TinyTorrentFieldWidth}">
+            <ComboBox
+              HorizontalAlignment="Stretch"
+              SelectedIndex="{x:Bind Proxy.TypeIndex, Mode=TwoWay}"
+              IsEnabled="{x:Bind Proxy.CanSubmit, Mode=OneWay}"
+              ToolTipService.ToolTip="{x:Bind Model.Text.Get('settings', 'proxy_type_tip'), Mode=OneWay}"
+              AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'proxy_type'), Mode=OneWay}"
+              AutomationProperties.HelpText="{x:Bind Model.Text.Get('settings', 'proxy_type_tip'), Mode=OneWay}"
+              AutomationProperties.AutomationId="ProxyType"
+            >
+              <ComboBoxItem Content="{x:Bind Model.Text.Get('settings', 'proxy_none'), Mode=OneWay}" />
+              <ComboBoxItem Content="SOCKS5" />
+              <ComboBoxItem Content="SOCKS4" />
+              <ComboBoxItem Content="HTTP" />
+            </ComboBox>
+          </Grid>
+        </controls:SettingsRow>
+        <controls:SettingsRow
+          Style="{StaticResource TinyTorrentFieldRowStyle}"
+          Header="{x:Bind Model.Text.Get('settings', 'proxy_host'), Mode=OneWay}"
+          Error="{x:Bind Proxy.HostError, Mode=OneWay}"
+        >
+          <Grid Width="{StaticResource TinyTorrentFieldWidth}">
+            <TextBox
+              Text="{x:Bind Proxy.Host, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+              IsEnabled="{x:Bind Proxy.CanEditAddress, Mode=OneWay}"
+              MaxLength="253"
+              AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'proxy_host'), Mode=OneWay}"
+              AutomationProperties.HelpText="{x:Bind Proxy.HostError, Mode=OneWay}"
+              AutomationProperties.AutomationId="ProxyHost"
+            />
+          </Grid>
+        </controls:SettingsRow>
+        <controls:SettingsRow
+          Style="{StaticResource TinyTorrentFieldRowStyle}"
+          Header="{x:Bind Model.Text.Get('settings', 'proxy_port'), Mode=OneWay}"
+          Error="{x:Bind Proxy.PortError, Mode=OneWay}"
+        >
+          <Grid Width="{StaticResource TinyTorrentFieldWidth}">
+            <TextBox
+              x:Name="Port"
+              InputScope="Number"
+              Text="{x:Bind Proxy.Port, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+              IsEnabled="{x:Bind Proxy.CanEditAddress, Mode=OneWay}"
+              AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'proxy_port'), Mode=OneWay}"
+              AutomationProperties.HelpText="{x:Bind Proxy.PortError, Mode=OneWay}"
+              AutomationProperties.AutomationId="ProxyPort"
+            />
+          </Grid>
+        </controls:SettingsRow>
+        <!-- A disabled field shows no tooltip and passes the pointer to its
+             parent, so this panel says why SOCKS4 disables the fields. -->
+        <StackPanel
+          Background="Transparent"
+          ToolTipService.ToolTip="{x:Bind Proxy.SignInTip, Mode=OneWay}"
+        >
+          <controls:SettingsRow
+            Style="{StaticResource TinyTorrentFieldRowStyle}"
+            Header="{x:Bind Model.Text.Get('settings', 'proxy_username'), Mode=OneWay}"
+          >
+            <Grid Width="{StaticResource TinyTorrentFieldWidth}">
+              <TextBox
+                Text="{x:Bind Proxy.Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                IsEnabled="{x:Bind Proxy.CanSignIn, Mode=OneWay}"
+                MaxLength="255"
+                AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'proxy_username'), Mode=OneWay}"
+                AutomationProperties.HelpText="{x:Bind Proxy.SignInTip, Mode=OneWay}"
+                AutomationProperties.AutomationId="ProxyUsername"
+              />
+            </Grid>
+          </controls:SettingsRow>
+          <controls:SettingsRow
+            Style="{StaticResource TinyTorrentFieldRowStyle}"
+            Header="{x:Bind Model.Text.Get('settings', 'proxy_password'), Mode=OneWay}"
+          >
+            <Grid Width="{StaticResource TinyTorrentFieldWidth}">
+              <PasswordBox
+                x:Name="Password"
+                Password="{x:Bind Proxy.Password, Mode=TwoWay}"
+                IsEnabled="{x:Bind Proxy.CanSignIn, Mode=OneWay}"
+                MaxLength="255"
+                AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'proxy_password'), Mode=OneWay}"
+                AutomationProperties.HelpText="{x:Bind Proxy.SignInTip, Mode=OneWay}"
+                AutomationProperties.AutomationId="ProxyPassword"
+              />
+            </Grid>
+          </controls:SettingsRow>
+        </StackPanel>
       </StackPanel>
-    </StackPanel>
+    </Border>
     <controls:CheckStatus x:Name="Status" x:FieldModifier="internal" Width="280" />
   </Grid>
 </UserControl>

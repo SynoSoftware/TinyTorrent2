@@ -12,6 +12,14 @@ namespace Syno.TinyTorrent.Shared;
 /// <param name="Submit">The button that runs the dialog's act, or null while there is nothing to submit.</param>
 public sealed record DialogLabels(string Title, string Glyph, DialogButton? Submit)
 {
+    // The name of the one item the dialog acts on, under the title. Empty for
+    // several items and for a dialog whose title says it all.
+    public string Subject { get; init; } = string.Empty;
+
+    // A quieter fact on the same line, after the name or in its place: a
+    // folder, a count or a size.
+    public string SubjectDetail { get; init; } = string.Empty;
+
     // A second act beside Submit, which the dialog's opener connects. Null
     // hides its button.
     public DialogButton? Secondary { get; init; }

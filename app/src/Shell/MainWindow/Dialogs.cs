@@ -179,6 +179,8 @@ public sealed partial class MainWindow
     {
         var close = labels.Close ?? DialogButton.Cancel(Model.Text);
         dialog.Title = labels.Title;
+        dialog.Subject = labels.Subject;
+        dialog.SubjectDetail = labels.SubjectDetail;
         dialog.Glyph = labels.Glyph;
         dialog.IsFailure = labels.IsFailure;
         dialog.PrimaryButtonText = labels.Submit?.Text ?? string.Empty;
@@ -317,7 +319,6 @@ public sealed partial class MainWindow
                 Content = content,
                 Footer = content.Status is { } status ? new DialogFooter.Check(status) : null,
             };
-            dialog.SizeToContent();
             try
             {
                 await ShowEditor(interaction, dialog, content, content.RefreshText);
@@ -463,6 +464,29 @@ public sealed partial class MainWindow
         var line = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis };
         Controls.Trimming.SetShowsToolTip(line, true);
         return line;
+    }
+
+    // The folder that files go to, shortened in the middle, so its drive and
+    // its last folder stay readable.
+    private Grid DestinationLine(string folder)
+    {
+        var path = new Controls.PathLine
+        {
+            Folder = folder,
+            FlowDirection = FlowDirection.LeftToRight,
+            TextStyle = (Style)Application.Current.Resources["TinyTorrentBodyTextStyle"],
+        };
+        Grid.SetColumn(path, 1);
+        return new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) },
+            },
+            Children = { SupportLine(Model.Text.Get("file_action", "destination")), path },
+        };
     }
 
     private static TextBlock SupportLine(string text)

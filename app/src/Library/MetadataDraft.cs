@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Network;
 
@@ -55,6 +56,14 @@ internal sealed class MetadataDraft : IDraft
         {
             _choice = value;
             _detailBlock = null;
+            // A failed save is about the match chosen then. A list that empties
+            // reports no choice, and its failure stays.
+            if (value is not null && _failure is not null)
+            {
+                _failure = null;
+                Raise();
+                return;
+            }
             Raise(nameof(CanSubmit));
         }
     }
@@ -79,7 +88,10 @@ internal sealed class MetadataDraft : IDraft
                     Text.Protection(block)
                 )
                 : DialogButton.Save(Text, Text.Get("library", "save_metadata_tip"))
-        );
+        )
+        {
+            Subject = _entry.Name,
+        };
 
     internal bool IsWorking => _request is not null;
 
@@ -99,36 +111,77 @@ internal sealed class MetadataDraft : IDraft
         _block is null
             ? Text.Format("library", "fetch_metadata_tip", Source?.Name ?? string.Empty)
             : Text.Protection(_block);
-    internal string Message => _failure is null ? string.Empty : _library.Error(_failure);
-    internal bool IsBlocked => _failure is RequestBlockedException;
-
-    // Only a route failure has a fix in Settings; other failures need another
-    // source or a later try.
-    internal bool NeedsSettings => _failure is RouteException;
+    internal string YearError =>
+        IsYearInvalid ? Text.Get("library", "invalid_year") : string.Empty;
 
     // The search found nothing for the year, so its matches are by title only.
-    internal bool IsBroadened { get; private set; }
-    internal string BroadenedTip =>
+    private bool IsBroadened { get; set; }
+    private string BroadenedTip =>
         Year is { } year
             ? Text.Format("library", "title_only_tip", $"{Query} ({year})")
             : string.Empty;
-    internal string Status
+
+    // Only a route failure has a fix in Settings; other failures need another
+    // source or a later try.
+    private ChoiceView.Note? Failure =>
+        _failure switch
+        {
+            null => null,
+            RequestBlockedException blocked => ChoiceView.Held(Text, blocked.Block),
+            RouteException route => ChoiceView.Failed(_library.Error(route)) with
+            {
+                Fix = new DialogButton(
+                    Text.Get("commands", "settings"),
+                    Segoe.Settings,
+                    Text.Get("notifications", "settings_tip")
+                ),
+            },
+            var failure => ChoiceView.Failed(_library.Error(failure)),
+        };
+    internal ChoiceView View
     {
         get
         {
-            if (IsPending)
-                return Text.Get("library", "saving_metadata");
-            if (IsYearInvalid)
-                return Text.Get("library", "invalid_year");
-            if (IsWorking)
-                return Text.Format("library", "searching_metadata", Source?.Name ?? string.Empty);
-            if (_failure is not null || Choices is not { Count: var count })
-                return string.Empty;
-            var matches =
-                count == 0
-                    ? Text.Get("library", "no_metadata_matches")
-                    : Text.Format("library", count == 1 ? "match_one" : "match_other", count);
-            return IsBroadened ? Text.Format("library", "title_only_matches", matches) : matches;
+            if (IsWorking && !IsPending)
+            {
+                return new ChoiceView.Note(string.Empty)
+                {
+                    Detail = Text.Format(
+                        "library",
+                        "searching_metadata",
+                        Source?.Name ?? string.Empty
+                    ),
+                };
+            }
+            if (Choices is { Count: > 0 } choices)
+            {
+                var matches = Text.FormatCount("library", "match", choices.Count);
+                return new ChoiceView.Results(
+                    choices,
+                    Text.Get("library", IsPending ? "saving_metadata" : "choose_match")
+                )
+                {
+                    Summary = IsBroadened
+                        ? Text.Format("library", "title_only_matches", matches)
+                        : matches,
+                    SummaryGlyph = IsBroadened ? Segoe.Search : string.Empty,
+                    SummaryTip = IsBroadened ? BroadenedTip : null,
+                    Refusal = Failure,
+                };
+            }
+            if (Failure is { } failure)
+            {
+                return failure;
+            }
+            return Choices is null
+                ? new ChoiceView.Note(string.Empty)
+                {
+                    Detail = Text.Get("library", "matches_hint"),
+                }
+                : new ChoiceView.Note(Text.Get("library", "no_metadata_found"))
+                {
+                    Detail = Text.Get("library", "no_metadata_hint"),
+                };
         }
     }
 
@@ -206,7 +259,7 @@ internal sealed class MetadataDraft : IDraft
         if (cancellation.IsCancellationRequested)
             return;
         _block = block;
-        if (IsBlocked || block is not null && Choices is null)
+        if (_failure is RequestBlockedException || block is not null && Choices is null)
             _failure = block is null ? null : new RequestBlockedException(block);
         Raise();
     }

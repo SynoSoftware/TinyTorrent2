@@ -12,7 +12,7 @@ namespace Syno.TinyTorrent.Shared;
 
 // A ContentDialog with natural button widths, unless a Check footer's button
 // joins them. Buttons sit at the right with Footer at their left, or centred
-// in a narrow dialog without one. The implicit style in App.xaml draws it,
+// when they fill the row without one. The implicit style in App.xaml draws it,
 // because ContentDialog's own template always splits the row into equal
 // buttons.
 public sealed partial class Dialog : ContentDialog
@@ -25,6 +25,8 @@ public sealed partial class Dialog : ContentDialog
     private long _checkText;
     private bool _focusInitialized;
     private bool _isFailure;
+    private string _subject = string.Empty;
+    private string _subjectDetail = string.Empty;
 
     public static readonly DependencyProperty GlyphProperty = DependencyProperty.Register(
         nameof(Glyph),
@@ -143,10 +145,32 @@ public sealed partial class Dialog : ContentDialog
         }
     }
 
+    // The line under the title, as DialogLabels describes it.
+    public string Subject
+    {
+        get => _subject;
+        set
+        {
+            if (_subject == value)
+                return;
+            _subject = value;
+            ShowTitle();
+        }
+    }
+    public string SubjectDetail
+    {
+        get => _subjectDetail;
+        set
+        {
+            if (_subjectDetail == value)
+                return;
+            _subjectDetail = value;
+            ShowTitle();
+        }
+    }
+
     // Text starts under the title, not under its icon, so the title and the
-    // text share one left edge, and the dialog has one width, so it holds
-    // still while its text changes. Fields and lists size themselves. Read when
-    // the dialog opens.
+    // text share one left edge. Read when the dialog opens.
     public bool IsMessage { get; set; }
 
     public string PrimaryGlyph
@@ -207,10 +231,11 @@ public sealed partial class Dialog : ContentDialog
         RegisterPropertyChangedCallback(TitleProperty, (_, _) => ShowTitle());
     }
 
-    // Lifts ContentDialog's maximum size, for content that sizes itself to the
-    // window.
+    // Lifts the one width that dialogs share and ContentDialog's maximum
+    // height, for content that sizes itself to the window.
     public void SizeToContent()
     {
+        Resources["ContentDialogMinWidth"] = 0.0;
         Resources["ContentDialogMaxWidth"] = double.PositiveInfinity;
         Resources["ContentDialogMaxHeight"] = double.PositiveInfinity;
     }
@@ -265,15 +290,10 @@ public sealed partial class Dialog : ContentDialog
                     (_, _) => AlignActions()
                 );
         }
-        if (
-            IsMessage
-            && GetTemplateChild("Content") is FrameworkElement message
-            && GetTemplateChild("BackgroundElement") is FrameworkElement surface
-        )
+        if (IsMessage && GetTemplateChild("Content") is FrameworkElement message)
         {
             Grid.SetColumn(message, 1);
             Grid.SetColumnSpan(message, 1);
-            surface.MinWidth = surface.MaxWidth;
         }
         ShowTitle();
         ShowFooter();
@@ -336,6 +356,10 @@ public sealed partial class Dialog : ContentDialog
                     IsFailure ? "TinyTorrentFailureIconStyle" : "TinyTorrentSurfaceIconStyle"
                 ];
             icon.FontFamily = Segoe.Font;
+            icon.FontSize = (double)
+                Application.Current.Resources[
+                    HasSubject ? "TinyTorrentSubjectIconSize" : "TinyTorrentSurfaceIconSize"
+                ];
             icon.Glyph = IsFailure ? Segoe.CircleX : Glyph;
             icon.Visibility = Glyph.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -346,6 +370,31 @@ public sealed partial class Dialog : ContentDialog
                     ? Visibility.Collapsed
                     : Visibility.Visible;
         }
+        ShowSubject();
+    }
+
+    private bool HasSubject => Subject.Length > 0 || SubjectDetail.Length > 0;
+
+    private void ShowSubject()
+    {
+        if (
+            GetTemplateChild("SubjectArea") is not UIElement area
+            || GetTemplateChild("SubjectText") is not TextBlock text
+            || GetTemplateChild("SubjectSeparator") is not UIElement separator
+            || GetTemplateChild("SubjectDetail") is not PathLine detail
+        )
+            return;
+        var isNamed = Subject.Length > 0;
+        area.Visibility = HasSubject ? Visibility.Visible : Visibility.Collapsed;
+        text.Text = Subject;
+        text.Visibility = isNamed ? Visibility.Visible : Visibility.Collapsed;
+        separator.Visibility =
+            isNamed && SubjectDetail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        detail.Folder = SubjectDetail;
+        // A detail without a name takes the whole line, so a long folder has a
+        // width to shorten itself to.
+        Grid.SetColumn(detail, isNamed ? 2 : 0);
+        Grid.SetColumnSpan(detail, isNamed ? 1 : 3);
     }
 
     // Redirect the initial focus before it lands, so the cue never appears

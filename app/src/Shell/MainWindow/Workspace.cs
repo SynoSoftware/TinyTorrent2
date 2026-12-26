@@ -430,7 +430,10 @@ public sealed partial class MainWindow
                             ),
                             Default = ContentDialogButton.Close,
                         },
-                    () => Lines((string[])[question.Subject()])
+                    () =>
+                        question.IsFolder
+                            ? DestinationLine(question.Subject())
+                            : Lines((string[])[question.Subject()])
                 );
                 var resolved = choice == ContentDialogResult.Primary
                     ? await draft.Submit()

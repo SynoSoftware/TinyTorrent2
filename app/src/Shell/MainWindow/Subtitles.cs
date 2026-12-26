@@ -1,3 +1,4 @@
+using Syno.TinyTorrent.Library;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Subtitles;
 
@@ -16,10 +17,8 @@ public sealed partial class MainWindow
                 Model.Text,
                 (error, key) => Model.Notifications.Report(error, key, null, null),
                 entries
-            )
-            {
-                MinWidth = 480,
-            };
+            );
+            content.ShowForm();
             content.Attach(subtitles);
             content.SetVisible(true);
             var dialog = new Dialog { Content = content };
@@ -116,21 +115,18 @@ public sealed partial class MainWindow
         );
     }
 
-    private async Task ChooseSubtitle(long entryId, ChoiceDialog? content = null)
+    private async Task ChooseSubtitle(Entry entry, ChoiceDialog? content = null)
     {
         if (Model.Subtitles is not { } subtitles)
             return;
-        content ??= new ChoiceDialog(new ChoiceDraft(Model.Text, subtitles, entryId));
+        content ??= new ChoiceDialog(
+            new ChoiceDraft(Model.Text, subtitles, entry.EntryId, entry.Name)
+        );
         var draft = content.Draft;
         await Interact(async interaction =>
         {
-            interaction.Restore = () => ChooseSubtitle(entryId, content);
+            interaction.Restore = () => ChooseSubtitle(entry, content);
             var dialog = new Dialog { Content = content };
-            dialog.SecondaryButtonClick += async (_, args) =>
-            {
-                args.Cancel = true;
-                await draft.Find(true);
-            };
             dialog.Opened += async (_, _) =>
             {
                 if (!draft.HasDraft)

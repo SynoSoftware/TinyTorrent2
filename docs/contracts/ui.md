@@ -220,11 +220,12 @@ role has one size. That dictionary owns their numeric values.
 | Toast button | More and Close on a toast, as small as on the engine's popup |
 | Inline | Body-text lines, status, fields, cells, labelled and title-bar buttons |
 | Button | Icon-only buttons |
-| Header | Group, section or card identity, a toast's severity |
+| Header | Group, section or card identity, a toast's severity, a dialog's result line |
 | Statistic | A statistic's caption and value, including Settings header facts |
 | Surface | Dialogs, Inspector heading, workspace switch and Settings navigation |
 | Toolbar | Toolbar buttons |
 | Large | Empty states |
+| Subject | A dialog whose title has a second line |
 
 **Owner ruling: an icon that leads stacked lines is centred on all of them,**
 such as a caption and its value or a title and its summary, so it identifies
@@ -304,16 +305,41 @@ between the title and the content equals the space under the content, from
 gaps read as accidental. App.xaml sets these tokens and no dialog states a
 spacing of its own for them.
 
+<a id="dialog-layout"></a>Every dialog except Add has one width, so it holds
+still while its text, list or state changes, and a person who opens one dialog
+after another finds the same edges. Add sizes itself to the window, because its
+file tree needs the room.
+
+A second line under the title says what the dialog is about: the name of the
+torrent or video in the semibold identity style, then one grey fact, such as a
+size, a folder or a count. The title keeps the act, and the name leads as it
+leads a row. With a second line, the title's icon is large enough to stand
+beside both lines.
+
+Fields and lists stand on section cards. A field is a row with its label at the
+left and its box at the right, all boxes in one column and of one width. Its
+error follows the label on the same line, so nothing moves when it appears. A
+folder's box is wide and leaves no room there, so its error has a kept line
+under the box. Labels then read down one edge and boxes down another. A check
+box stands on its label's line, and the lines about it stand below, under the
+label, because a box between two lines belongs to neither. Two layouts are
+rejected: loose lines with labels above the boxes, because the text starts at
+many edges and is hard to scan; and a column that says where each part goes,
+because a part without its own label is confusing.
+
 A dialog that holds only text starts it at the title's left edge, not under
-the title's icon, and has one width, so it holds still while its text changes.
-Its first line is the fact that matters now, and the lines that support it use
-the secondary colour. A title that states a failure shows the error icon in
-place of its own. Close is disabled through a long act that nothing can stop,
-so it does not look usable; short work only refuses the close, because a button
-that dims for a moment flashes.
+the title's icon. Its first line is the fact that matters now, and the lines
+that support it use the secondary colour. A title that states a failure shows
+the error icon in place of its own. Close is disabled through a long act that
+nothing can stop, so it does not look usable; short work only refuses the
+close, because a button that dims for a moment flashes.
+
+A dialog that searches and lets the person choose one result shows the choices,
+the wait, an empty answer and every failure in one card of one height, so
+nothing around the card moves when the answer arrives.
 
 The footer is one item: the Don't show this dialog again check box, one fact
-such as a count and total size, or a check's result with the button that runs
+such as what the act will download, or a check's result with the button that runs
 it. Dialog's footer type has only these kinds and refuses to
 replace the check box, because two stacked items crowd the row. A dialog with
 the check box shows its other facts in the body. The buttons keep the Windows order: the action first, then Cancel. A

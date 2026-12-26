@@ -95,12 +95,12 @@ public sealed partial class MainWindow
             else
                 await FetchBatch(source);
         };
-        Model.SubtitlesRequested += async (_, entries) =>
+        Model.SubtitlesRequested += async (_, videos) =>
         {
-            if (entries.Count == 1)
-                await ChooseSubtitle(entries.Single());
+            if (videos is [var video])
+                await ChooseSubtitle(video);
             else
-                await DownloadSubtitles(entries);
+                await DownloadSubtitles(videos.Select(entry => entry.EntryId).ToHashSet());
         };
         AddShortcut(
             new KeyboardAccelerator

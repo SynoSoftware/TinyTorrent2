@@ -29,8 +29,8 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
     private int _recount;
     private bool _reading;
     private SettingsRow? _coverage;
-    private SettingsRow? _scopeRow;
-    private SettingsRow? _downloadRow;
+    private readonly SettingsRow _scopeRow = new();
+    private readonly SettingsRow _downloadRow = new() { BorderThickness = new Thickness(0) };
     internal string Coverage
     {
         set
@@ -66,13 +66,6 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
         AutomationProperties.SetAutomationId(_download, "SubtitleDownload");
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         Trimming.SetShowsToolTip(_status, true);
-        var choices = new Grid { ColumnSpacing = 12 };
-        choices.ColumnDefinitions.Add(new ColumnDefinition());
-        choices.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(_download, 1);
-        choices.Children.Add(_scope);
-        choices.Children.Add(_download);
-        Content = new StackPanel { Spacing = 8, Children = { choices, _status } };
         _scope.SelectionChanged += OnChoice;
         _download.SelectionChanged += OnChoice;
         Refresh();
@@ -97,16 +90,46 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
         }
     }
 
+    // The form of a dialog, whose footer holds the batch's button.
+    internal void ShowForm()
+    {
+        var resources = Application.Current.Resources;
+        _status.Style = (Style)resources["TinyTorrentSecondaryTextStyle"];
+        foreach (var (row, field) in new[] { (_scopeRow, _scope), (_downloadRow, _download) })
+        {
+            row.Style = (Style)resources["TinyTorrentFieldRowStyle"];
+            row.Content = new Grid
+            {
+                Width = (double)resources["TinyTorrentFieldWidth"],
+                Children = { field },
+            };
+        }
+        Content = new Border
+        {
+            Style = (Style)resources["TinyTorrentSectionStyle"],
+            Padding = new Thickness(16, 8, 16, 8),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    _scopeRow,
+                    _downloadRow,
+                    new Grid { MinHeight = 32, Children = { _status } },
+                },
+            },
+        };
+        Present();
+    }
+
+    // The form of the Settings section, which gives its own button.
     internal void ShowSettings(ActionButton action)
     {
-        ((Grid)((StackPanel)Content).Children[0]).Children.Clear();
-        ((StackPanel)Content).Children.Clear();
         _scope.Width = _download.Width = 260;
         var choices = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         choices.Children.Add(_download);
         choices.Children.Add(action);
-        _scopeRow = new SettingsRow { Content = _scope };
-        _downloadRow = new SettingsRow { Content = choices, BorderThickness = new Thickness(0) };
+        _scopeRow.Content = _scope;
+        _downloadRow.Content = choices;
         _coverage = new SettingsRow { BorderThickness = new Thickness(0) };
         // The status is feedback, so it keeps its own single line: in a row's
         // description it would wrap and move the Find button while it runs.
@@ -164,18 +187,11 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
     {
         _refreshing = true;
         var download = _download.SelectedIndex < 0 ? 2 : _download.SelectedIndex;
-        if (_scopeRow is not null && _downloadRow is not null)
-        {
-            _scope.Header = _download.Header = null;
-            _scopeRow.Header = T("movies_to_search");
-            _downloadRow.Header = T("matches_to_download");
+        _scopeRow.Header = T("movies_to_search");
+        _downloadRow.Header = T("matches_to_download");
+        // Only Settings has the room to explain the choice.
+        if (_coverage is not null)
             _downloadRow.Description = T("matches_hint");
-        }
-        else
-        {
-            _scope.Header = T("movies");
-            _download.Header = T("download");
-        }
         if (_language != _text.Language)
         {
             _language = _text.Language;
