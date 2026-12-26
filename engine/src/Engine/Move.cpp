@@ -201,6 +201,10 @@ void Engine::State::StartMove(std::vector<std::string> const& ids, std::string c
     }
     CommitFacts(ids, [destination, continued, mode](std::string const& id, Facts& facts)
     {
+        // The task records the new download. Until it succeeds the marker
+        // still names the files placed by the physical move.
+        if (mode == MoveMode::Download && facts.marker && facts.marker->stage != MoveStage::Staged)
+            return;
         facts.marker = Contains(continued, id) ?
             Facts::Marker{destination, MoveStage::Placing, facts.marker->copy, facts.marker->found} :
             Facts::Marker{destination};
@@ -223,8 +227,7 @@ void Engine::State::StartMove(std::vector<std::string> const& ids, std::string c
         for (auto const& id : started.ids)
         {
             auto& torrent = torrents.at(id);
-            // The latest move the person asked for replaces one that waited,
-            // and its marker replaces the abandoned move's.
+            // The latest move the person asked for replaces one that waited.
             torrent.waitingMove.reset();
             std::erase_if(returning, [&id](Returning const& running)
                 { return std::holds_alternative<Returning::Listed>(running.target) && running.TorrentId() == id; });
@@ -234,7 +237,7 @@ void Engine::State::StartMove(std::vector<std::string> const& ids, std::string c
         }
         PrepareMove(started);
         accepted({});
-    });
+    }, CommitScope::FactsAndTasks);
 }
 
 void Engine::State::StartWaitingMove(std::vector<std::string> const& ids, std::string const& destination)
@@ -300,7 +303,8 @@ bool Engine::State::DelaysMove(Outcome const& outcome)
 void Engine::State::RefuseMove(Torrent& torrent, Outcome const& outcome)
 {
     auto& refused = torrent.waitingMove ? torrent.waitingMove->refusal : torrent.moveError;
-    bool shown = refused && refused->refusal == outcome.error;
+    bool shown = torrent.waitingMove ? std::exchange(torrent.waitingMove->metadataNotified, true) :
+        refused && refused->refusal == outcome.error;
     refused = Problem{ProblemKind::MoveFailed, outcome.detail, outcome.error};
     // A wait that now names another torrent is the same problem, so the
     // status update does not report it again.
@@ -726,7 +730,8 @@ void Engine::State::ContinueMove(Move& moving)
             return;
         if (!placed)
         {
-            FailMove(moving, Problem::From(placed.error(), ProblemKind::MoveFailed));
+            FailMove(moving, split ? Problem{ProblemKind::MoveInterrupted, placed.error().detail} :
+                Problem::From(placed.error(), ProblemKind::MoveFailed));
             return;
         }
         if (!*placed)
@@ -830,16 +835,21 @@ void Engine::State::ReloadMove(Move& moving)
     // prove, and nothing is read.
     struct Compared
     {
+        std::unique_ptr<lt::add_torrent_params> original;
         std::set<lt::file_index_t> proven;
         bool all = false;
     };
     auto compared = std::make_shared<Compared>();
+    if (moving.mode == MoveMode::Download && member.facts.marker && member.facts.marker->stage != MoveStage::Staged)
+        compared->original = std::make_unique<lt::add_torrent_params>();
     moving.job->worker->Run([this, handle, replacement, compared, pieces = moving.pieces, logical = member.Paths(true),
         mode = moving.mode, destination = moving.destination, records = member.records, asked = member.facts.Asked(),
         kept = member.kept, follows = moving.cause == MoveCause::Follow, stop = exitStop.get_token()]
     {
         auto& params = replacement->params;
         params = PrepareReload(handle, stop);
+        if (compared->original)
+            *compared->original = params;
         if (mode == MoveMode::Download)
         {
             auto holding = Holding(*params.ti, kept ? *kept : params.have_pieces, params.file_priorities, asked);
@@ -862,7 +872,8 @@ void Engine::State::ReloadMove(Move& moving)
             auto const& name = logical[position++];
             if (mode == MoveMode::Download)
                 continue;
-            if (!std::filesystem::exists(std::filesystem::path(Wide(params.save_path)) / name))
+            auto file = FullPath(std::filesystem::path(Wide(params.save_path)) / name);
+            if (!std::filesystem::exists(Payload::Extended(file)))
                 continue;
             auto path = Utf8(name.wstring());
             if (path == params.ti->layout().file_path(index))
@@ -897,13 +908,19 @@ void Engine::State::ReloadMove(Move& moving)
         {
             // RestorePending adds the torrent again, and it checks the files
             // that the move left.
-            replacement->params.save_path = torrent.facts.savePath;
-            replacement->params.have_pieces.clear();
+            if (compared->original)
+                replacement->params = std::move(*compared->original);
+            else
+            {
+                replacement->params.save_path = torrent.facts.savePath;
+                replacement->params.have_pieces.clear();
+            }
             SwapHandle(torrent, *replacement);
             FailMove(moving, Problem{ProblemKind::MoveInterrupted, replacement->error.message()});
             return;
         }
         SwapHandle(torrent, *replacement);
+        moving.original = std::move(compared->original);
         torrent.ApplyIntent();
         // The writer queues this after older checkpoints. The old handle no
         // longer answers alerts, so no stale piece map can follow this one.
@@ -988,6 +1005,7 @@ void Engine::State::SaveMove(Move& moving)
                 !asked.contains(entry.first);
         });
         moving.proven.clear();
+        moving.original.reset();
         torrent.recordsUnsaved = true;
         Request(torrent.recording);
         torrent.namePhase = NamePhase::Pending;
@@ -1054,6 +1072,15 @@ void Engine::State::FailMove(Move& moving, Problem problem)
     // because moving that member would take the file from the failed
     // member's folder. The rest of the group still moves.
     auto first = moving.ids.begin() + moving.current;
+    if (moving.original)
+    {
+        auto& torrent = Working(*first);
+        Replacement original{.params = std::move(*moving.original)};
+        moving.original.reset();
+        ReloadStorage(torrent.handle, original);
+        SwapHandle(torrent, original);
+        torrent.unsaved = true;
+    }
     auto last = moving.phase == MovePhase::Preflight ? moving.ids.end() : first + 1;
     std::set<std::filesystem::path, decltype(&PathBefore)> held(PathBefore);
     for (auto member = first; member != last; ++member)
@@ -1062,9 +1089,13 @@ void Engine::State::FailMove(Move& moving, Problem problem)
         held.insert(paths.begin(), paths.end());
     }
     // The files that can be at the destination already.
-    auto arrived = held;
-    arrived.insert(moving.placed.begin(), moving.placed.end());
+    std::set<std::filesystem::path, decltype(&PathBefore)> arrived(moving.placed.begin(), moving.placed.end(),
+        PathBefore);
     arrived.insert(moving.moved.begin(), moving.moved.end());
+    auto current = held;
+    // A waiting member can share one file with the failed member and
+    // another with an earlier member that has already moved it.
+    std::set<std::string> split;
     // The waiting members whose files are all still in their old folder.
     std::vector<std::string> untouched;
     for (auto member = last; member != moving.ids.end();)
@@ -1079,8 +1110,13 @@ void Engine::State::FailMove(Move& moving, Problem problem)
             ++member;
             continue;
         }
-        if (unavailable && std::none_of(paths.begin(), paths.end(),
-            [&arrived](auto const& path) { return arrived.contains(path); }))
+        bool placed = std::any_of(paths.begin(), paths.end(),
+            [&arrived](auto const& path) { return arrived.contains(path); });
+        if (placed && moving.phase == MovePhase::Copying && problem.kind != ProblemKind::MoveSourceUnavailable &&
+            !SameFolder(Working(*member).facts.savePath, moving.destination))
+            split.insert(*member);
+        else if (unavailable && !placed && std::none_of(paths.begin(), paths.end(),
+            [&current](auto const& path) { return current.contains(path); }))
             untouched.push_back(*member);
         held.insert(paths.begin(), paths.end());
         // Failed members stay together after the current one. The new paths
@@ -1095,18 +1131,20 @@ void Engine::State::FailMove(Move& moving, Problem problem)
     // its files can still be in two folders.
     // A kept marker waits for the person, and is no unfinished task:
     // continuing a failed move on its own would repeat the failure.
-    auto clears = [&moving, untouched, interrupted = problem.kind == ProblemKind::MoveInterrupted ||
+    auto clears = [&moving, split, untouched, interrupted = problem.kind == ProblemKind::MoveInterrupted ||
         (problem.kind == ProblemKind::MoveSourceUnavailable && moving.phase == MovePhase::Copying)](std::string const& id)
-        { return (!interrupted || Contains(untouched, id)) && !Contains(moving.recovering, id); };
-    auto settle = [](Facts& facts, bool clear)
+        { return (!interrupted || Contains(untouched, id)) && !split.contains(id) && !Contains(moving.recovering, id); };
+    auto settle = [mode = moving.mode](Facts& facts, bool clear)
     {
-        if (clear)
+        if (mode == MoveMode::Download && facts.marker && facts.marker->stage != MoveStage::Staged)
+            facts.marker->failed = true;
+        else if (clear)
             facts.marker.reset();
         else if (facts.marker)
             facts.marker->Fail();
     };
     // A marker whose clearing was not saved stays, and waits like a kept one.
-    auto end = [this, &moving, failed, problem, clears, settle](bool saved)
+    auto end = [this, &moving, failed, problem, split = std::move(split), clears, settle](bool saved)
     {
         moving.current += failed.size();
         for (auto const& id : failed)
@@ -1115,7 +1153,8 @@ void Engine::State::FailMove(Move& moving, Problem problem)
             settle(torrent.facts, clears(id) && saved);
             if (moving.cause == MoveCause::Follow)
                 torrent.failedFollow = moving.destination;
-            EndMove(torrent, problem, moving.cause);
+            EndMove(torrent, split.contains(id) ? Problem{ProblemKind::MoveInterrupted, problem.detail} : problem,
+                moving.cause);
             if (problem.kind == ProblemKind::MoveSourceUnavailable)
                 moving.unavailable.push_back(id);
         }
@@ -1126,6 +1165,7 @@ void Engine::State::FailMove(Move& moving, Problem problem)
     if (!changes.Queue([this, failed, clears, settle, end]
     {
         auto document = Saved();
+        DropTorrents(document.tasks, failed, TaskKind::Move);
         for (auto const& id : failed)
         {
             if (torrents.contains(id))

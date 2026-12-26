@@ -280,6 +280,12 @@ enum class PathWork
     Abandon
 };
 
+enum class CommitScope
+{
+    Facts,
+    FactsAndTasks
+};
+
 // The work of a torrent that the last end left unfinished: a move to another
 // folder, or a check of its files.
 enum class TaskKind
@@ -489,6 +495,7 @@ enum class QueueReport
 {
     Reported,
     AwaitingFiles,
+    AwaitingRequest,
     AwaitingStatus
 };
 

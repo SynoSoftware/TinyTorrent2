@@ -60,6 +60,16 @@ public:
         bool operator==(Ladder const&) const = default;
     };
 
+    // A disk or status error, a stalled check, a failed reload or name
+    // preparation, or a rename whose folder did not answer or whose error
+    // no wait fixes. Once one error needs the person, the failure stays so.
+    struct Failed
+    {
+        Problem cause;
+        bool retryable = true;
+        bool fromStatus = false;
+    };
+
     // A storage failure, from its first error until the torrent gets
     // further, other work removes its cause, or the person answers.
     struct Failure
@@ -78,6 +88,7 @@ public:
         // alike.
         std::optional<FileProgress> progress;
 
+        void Record(Failed const& failed);
         bool operator==(Failure const&) const = default;
     };
 
@@ -126,15 +137,6 @@ public:
     // folder answers.
     using Finding = std::variant<Absent, Unusable, Usable>;
 
-    // A disk error, a status error, a stalled check, failed name
-    // preparation, or a rename whose folder did not answer or whose error no
-    // wait fixes. Once one error of a failure is one that no wait fixes, the
-    // failure stays so.
-    struct Failed
-    {
-        Problem cause;
-        bool retryable = true;
-    };
     struct Released
     {
         std::shared_ptr<Job const> job;
@@ -156,7 +158,7 @@ public:
     struct Reloaded
     {
         std::shared_ptr<Job const> job;
-        std::optional<Problem> failure;
+        std::optional<Failed> failure;
     };
     // The person's answer, or the torrent's removal.
     struct Answered

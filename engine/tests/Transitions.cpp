@@ -85,7 +85,7 @@ struct Subject
     }
     void Reload(bool done)
     {
-        Send(Control::Reloaded{Job(), done ? std::nullopt : std::optional(disk)});
+        Send(Control::Reloaded{Job(), done ? std::nullopt : std::optional(Control::Failed{disk})});
     }
     void Answer(FailureAnswer answer = FailureAnswer::Retry)
     {
@@ -264,13 +264,30 @@ std::vector<Case> const cases{
         torrent.Release();
         torrent.Probe(lostFiles);
         Expect(torrent.Runs(JobKind::Reload) && torrent.control.Lost() == lostFiles, "lost files reload");
-        torrent.Reload(false);
-        Expect(torrent.Stage() == FailureStage::Stopped && torrent.control.Cause() == disk,
-            "Stopped, the failure kept");
+        torrent.Send(Control::Reloaded{torrent.Job(), Control::Failed{names}});
+        Expect(torrent.Stage() == FailureStage::Stopped && torrent.control.Cause() == names,
+            "the stop shows the reload error");
+        torrent.Send(Control::Failed{.cause = disk, .fromStatus = true});
+        Expect(torrent.control.Cause() == names, "the old handle's status leaves the reload error visible");
+        torrent.Send(Control::Cleared{names});
+        Expect(torrent.control.Cause() == disk, "clearing the reload error keeps the original stop");
         torrent.Due();
         Expect(!torrent.Job(), "no reload before the minute check");
         torrent.Due(true);
         Expect(torrent.Runs(JobKind::Check), "the minute check");
+    }},
+    {"a reload error that waiting cannot fix ends automatic retries", []
+    {
+        Subject torrent;
+        torrent.Fail();
+        torrent.Release();
+        torrent.Probe(lostFiles);
+        Problem const invalid{ProblemKind::DownloadPathInvalid};
+        torrent.Send(Control::Reloaded{torrent.Job(), Control::Failed{invalid, false}});
+        Expect(torrent.Stage() == FailureStage::Person && torrent.control.Cause() == invalid,
+            "the new error needs the person");
+        torrent.Due(true);
+        Expect(!torrent.Job(), "no minute check after a permanent reload error");
     }},
     {"Retry after a stop with lost files reloads without them", []
     {
@@ -822,7 +839,7 @@ std::vector<Variant> const variants{
     [](State& state) { return Checked(state.control.Checking(), Control::Usable{}); },
     [](State& state) { return Checked(state.control.Checking(), Control::Absent{}); },
     [](State& state) { return Control::Event{Control::Reloaded{state.control.Running()}}; },
-    [](State& state) { return Control::Event{Control::Reloaded{state.control.Running(), disk}}; },
+    [](State& state) { return Control::Event{Control::Reloaded{state.control.Running(), Control::Failed{disk}}}; },
     [](State&) { return Control::Event{Control::Answered{FailureAnswer::Retry}}; },
     [](State&) { return Control::Event{Control::Answered{FailureAnswer::Move}}; },
     [](State&) { return Control::Event{Control::Answered{FailureAnswer::Remove}}; },

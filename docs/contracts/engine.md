@@ -52,7 +52,10 @@ seed means append to the download queue. Restore applies saved positions only
 to torrents currently in that queue, so seeds cannot create gaps in its order.
 Background eligibility changes apply the saved order once after the alert batch,
 so restoring many torrents does not replay the whole queue for each torrent.
-Explicit queue commands apply their accepted order immediately.
+Explicit queue commands apply their accepted order immediately. They rearrange
+the queued downloads in their saved slots, keeping a restoring torrent's slot
+until its first status distinguishes it from a seed. A reported seed keeps no
+slot across an explicit queue command.
 
 Detail answers mark their torrent's collection as changed while the alert batch
 is handled, and the engine publishes each changed collection once after that
@@ -160,8 +163,12 @@ queue eligibility does not wait for the next timer interval. A new addition is
 added with no file wanted, so libtorrent queues it only once its chosen files
 apply. Until the first grouped update after that, it counts as queued at its
 accepted place, so the list shows it where it will stay instead of moving it
-twice. That update settles whether libtorrent queued it, and the accepted order
-is applied again, so libtorrent's queue matches the list.
+twice. Only a grouped request sent after the choices apply settles the
+addition, even if its answer is empty. An inspector or seed query cannot
+settle it. If libtorrent drops a status update, the engine reads the queue
+position directly for additions awaiting that answer, because the next
+update can omit unchanged positions. The engine reapplies the accepted
+order so libtorrent's queue matches the list.
 
 Completed means that received payload is ready on disk. After libtorrent reports
 the download finished, keep its completion pending until `cache_flushed_alert`;
@@ -349,6 +356,10 @@ leaves the old file or the new one, never a partial file. One writer queue
 performs every write in order. Each file changes on its own, so the rename makes
 every write atomic and a database is not needed.
 
+The settings document has the same 256 MiB bound on read and write because
+pending give-backs can list two full paths for each file. The format stays
+the same. Versions with a 16 MiB limit cannot open a larger document.
+
 Refuse an unknown newer store format without rewriting it. Any required migration
 belongs to this persistence owner and must preserve a recoverable last good state
 before changing existing data.
@@ -479,7 +490,9 @@ because a check that passes while the work still fails would loop too. An error
 that no check can judge leaves the torrent to the person once the location
 answers. A stop keeps the error that caused it, also an error that only a
 stalled check or a rename on a share that did not answer reported, so the row
-and Retry stay until the stop ends.
+and Retry stay until the stop ends. A failed reload shows its own error.
+Reading the old handle's status again does not hide it. Clearing one cause
+leaves any other unresolved cause in place.
 
 A location that stops answering, also while the torrent is paused or stopped, makes the
 next resume automatic again, and the torrent waits for its location instead of

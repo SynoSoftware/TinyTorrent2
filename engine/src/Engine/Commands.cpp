@@ -1114,7 +1114,7 @@ void Engine::State::Answer(Torrent& torrent, FailureAnswer answer)
     else if (answer == FailureAnswer::Verify && torrent.waiting)
         torrent.waiting->refusal.reset();
     if (answer == FailureAnswer::Retry || answer == FailureAnswer::Move)
-        RetryGiveBack(torrent.torrentId);
+        RetryGiveBack(torrent);
     // The person's new move replaces the problem of the last one, also an
     // interrupted one.
     if (answer == FailureAnswer::Move)

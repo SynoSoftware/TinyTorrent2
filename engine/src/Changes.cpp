@@ -64,7 +64,7 @@ void Changes::Write(std::function<Json()> encode, std::function<void(Outcome)> c
         Isolate([&] { completion(std::move(outcome)); });
         committing_ = false;
         Next();
-    });
+    }, fileLimit);
 }
 
 bool Changes::IsIdle() const

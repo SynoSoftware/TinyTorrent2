@@ -341,7 +341,7 @@ Popup::Content Toasts::Failure::Content(Strings const& strings, HICON errorIcon)
 void Toasts::ShowFailure(Failure failure)
 {
     auto content = failure.Content(strings_, errorIcon_);
-    content.select = failure.opens ? commands_.open : nullptr;
+    content.select = commands_.open;
     Present(std::move(content), std::move(failure));
 }
 

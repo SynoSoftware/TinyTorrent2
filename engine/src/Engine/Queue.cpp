@@ -11,14 +11,15 @@ bool Engine::State::IsQueued(lt::queue_position_t position)
 }
 
 // libtorrent has applied the addition's files, or failed to, so it has queued
-// it last or left it unqueued. The next status batch shows which.
+// it last or left it unqueued. The next grouped request shows which.
 void Engine::State::AwaitQueueStatus(Torrent& torrent)
 {
     if (torrent.queueReport != QueueReport::AwaitingFiles)
     {
         return;
     }
-    torrent.queueReport = QueueReport::AwaitingStatus;
+    // A request already in flight may have sampled the old file selection.
+    torrent.queueReport = statusOutstanding ? QueueReport::AwaitingRequest : QueueReport::AwaitingStatus;
     statusPending = true;
 }
 
@@ -82,9 +83,10 @@ void Engine::State::Queue(std::vector<std::string> const& ids, QueueMove move, s
     std::function<void(Outcome)> completion)
 {
     auto order = CurrentQueue();
+    std::set<std::string> queued(order.begin(), order.end());
     for (auto const& id : ids)
     {
-        if (!Contains(order, id))
+        if (!queued.contains(id))
         {
             completion({ErrorCode::InvalidTorrents});
             return;
@@ -98,13 +100,32 @@ void Engine::State::Queue(std::vector<std::string> const& ids, QueueMove move, s
     }
     order = Reorder(std::move(order), ids, move, before);
     auto document = Saved();
-    document.queueOrder = order;
+    // Until the first status, a restore has the same position as a seed.
+    // Keep its slot while rearranging only the visible downloads.
+    auto next = order.begin();
+    document.queueOrder.clear();
+    std::set<std::string> seen;
+    for (auto const& id : queueOrder)
+    {
+        if (!seen.insert(id).second)
+            continue;
+        if (queued.contains(id))
+            document.queueOrder.push_back(*next++);
+        else if (auto found = torrents.find(id); found != torrents.end())
+        {
+            auto const& torrent = found->second;
+            if (torrent.waiting || torrent.statusAt == lt::time_point{})
+                document.queueOrder.push_back(id);
+        }
+    }
+    document.queueOrder.insert(document.queueOrder.end(), next, order.end());
+    auto saved = document.queueOrder;
     changes.Commit(std::move(document),
-        [this, order, completion](Outcome outcome)
+        [this, saved = std::move(saved), completion](Outcome outcome) mutable
     {
         if (!outcome.error)
         {
-            queueOrder = order;
+            queueOrder = std::move(saved);
             ApplyQueue();
         }
         completion(std::move(outcome));

@@ -158,7 +158,6 @@
     "window_invalid": "Windows cannot run the window program on this PC. TinyTorrent keeps running.\n\nReinstall the version of TinyTorrent that matches your PC.",
     "window_dependency": "A file required by the window program is missing. TinyTorrent keeps running.\n\nReinstall TinyTorrent to restore the required files.",
     "startup": "The window did not open. TinyTorrent keeps running.",
-    "save": "TinyTorrent keeps trying and exits by itself once saving works. Force exit closes it now and loses the changes since the last save. Downloaded files stay on disk.",
     "pause": "The transfer pause setting could not be saved.",
     "retry": "The torrents could not be retried.",
     "setting": "The setting could not be saved.",

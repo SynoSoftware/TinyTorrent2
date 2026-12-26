@@ -49,11 +49,12 @@ std::optional<Control::Failed> Engine::State::StatusFailure(Torrent const& torre
         return std::nullopt;
     if (auto error = torrent.diskError ? torrent.diskError : status.errc)
     {
-        return Control::Failed{Problem::From(error), (!torrent.diskError || Retryable(torrent.diskError)) &&
-            (!status.errc || Retryable(status.errc))};
+        return Control::Failed{.cause = Problem::From(error),
+            .retryable = (!torrent.diskError || Retryable(torrent.diskError)) && (!status.errc || Retryable(status.errc)),
+            .fromStatus = true};
     }
     if (status.flags & lt::torrent_flags::upload_mode)
-        return Control::Failed{Problem{ProblemKind::TorrentError}};
+        return Control::Failed{.cause = Problem{ProblemKind::TorrentError}, .fromStatus = true};
     return std::nullopt;
 }
 
@@ -742,7 +743,7 @@ void Engine::State::SaveQuestions()
         for (auto const& [id, job] : failed)
         {
             if (auto torrent = FindWorking(id); torrent && torrent->control.Running() == job)
-                Steer(*torrent, Control::Reloaded{job, problem});
+                Steer(*torrent, Control::Reloaded{job, Control::Failed{problem}});
         }
     };
     if (!changes.Queue([this, pending, fail]
@@ -881,7 +882,8 @@ void Engine::State::Rebuild(Torrent& torrent, std::shared_ptr<Control::Job const
         if (outcome.failure)
         {
             log.Write("storage", id, outcome.detail);
-            Steer(*torrent, Control::Reloaded{job, Problem::From(outcome, ProblemKind::StorageFailed)});
+            Steer(*torrent, Control::Reloaded{job, Control::Failed{Problem::From(outcome, ProblemKind::StorageFailed),
+                !outcome.cause || Retryable(outcome.cause)}});
             return;
         }
         // A removed torrent is not added again; its removal ends the handle,
@@ -897,7 +899,8 @@ void Engine::State::Rebuild(Torrent& torrent, std::shared_ptr<Control::Job const
         if (replacement.error)
         {
             log.Write("storage", id, replacement.error.message());
-            Steer(*torrent, Control::Reloaded{job, Problem::From(replacement.error)});
+            Steer(*torrent, Control::Reloaded{job, Control::Failed{Problem::From(replacement.error),
+                Retryable(replacement.error)}});
             return;
         }
         torrent->unsaved = true;

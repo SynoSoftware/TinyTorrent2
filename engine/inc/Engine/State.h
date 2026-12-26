@@ -839,6 +839,9 @@ public:
         std::set<std::string> checks;
         std::map<std::string, Problem> problems;
         std::optional<lt::typed_bitfield<lt::piece_index_t>> pieces;
+        // A download over an interrupted move must restore the old handle
+        // if the new folder cannot be saved. Its marker still names a third folder.
+        std::unique_ptr<lt::add_torrent_params> original;
         // Download mode's files that the current member's records prove at
         // the destination, whose records stay.
         std::set<lt::file_index_t> proven;
@@ -963,6 +966,8 @@ public:
         std::shared_ptr<FileWork::Job> job;
         // The one automatic retry after a failure is spent. EndTry owns it.
         bool retried = false;
+        // Once the files are back, only the marker save can need a retry.
+        std::optional<GivenBack> returned;
 
         std::string const& TorrentId() const;
     };
@@ -1067,14 +1072,16 @@ public:
     void MarkConflict(Torrent& torrent);
     std::filesystem::path ResumeFile(std::string const& id) const;
     Document Saved() const;
+    Document Saved(std::vector<Task> tasks) const;
     // Saves `edit` applied to the facts of `ids`, then applies it to the live
     // facts of each torrent whose saved facts changed and calls `done` with
-    // those ids. With no change nothing is written and `done` runs at once.
+    // those ids. With no changed facts only a task change needs a write.
     // `edit` runs twice, so it reads only the facts and what it captures.
     // Call once, inside a queued change.
     void CommitFacts(std::vector<std::string> const& ids,
         std::function<void(std::string const& id, Facts& facts)> edit,
-        std::function<void(Outcome outcome, std::vector<std::string> const& changed)> done);
+        std::function<void(Outcome outcome, std::vector<std::string> const& changed)> done,
+        CommitScope scope = CommitScope::Facts);
     TransferTotals TotalTransfers() const;
     void SaveTransfers();
     void Tick();
@@ -1863,8 +1870,9 @@ public:
     // Takes the torrents' tasks of `kind`, or of both kinds, out of `tasks`.
     static void DropTorrents(std::vector<Task>& tasks, std::vector<std::string> const& ids,
         std::optional<TaskKind> kind = std::nullopt);
-    // The ids of the torrents whose move or check the tasks hold.
-    static std::set<std::string> Holders(std::vector<Task> const& tasks);
+    // The torrents whose work of this kind, or of either kind, the tasks hold.
+    static std::set<std::string> Holders(std::vector<Task> const& tasks,
+        std::optional<TaskKind> kind = std::nullopt);
     // Adds `id` to the move to `destination` among `tasks` from `first` on,
     // or adds that move.
     static void AddMove(std::vector<Task>& tasks, std::size_t first, std::string const& id,
@@ -1894,6 +1902,8 @@ public:
     // A listed return settles its marker; a removed return retains any
     // unfinished files and its Retry. Completion follows the current target.
     void EndReturn(std::list<Returning>::iterator running, GiveBackTry given);
+    void SaveReturn(std::list<Returning>::iterator running);
+    void ReturnSaveFailed(std::list<Returning>::iterator running, Outcome const& outcome);
     // Records in its job how a give-back's try ended, alike for both kinds
     // of give-back. A folder that did not answer waits for its root's probe
     // to open it. A failure while the roots answer gets one automatic retry,
@@ -1901,7 +1911,7 @@ public:
     static GiveBackEnd EndTry(FileWork::Job& job, bool& retried, GiveBackTry const& given);
     // The person's Retry or Move tries the failed give-back of the torrent's
     // abandoned move again.
-    void RetryGiveBack(std::string const& id);
+    void RetryGiveBack(Torrent& torrent);
     // Retry tries the failed give-backs of removed torrents again.
     void RetryGiveBacks();
     // Whether the give-back of the torrent's abandoned move waits for the

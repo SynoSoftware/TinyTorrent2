@@ -57,7 +57,7 @@ Engine::State::State(std::filesystem::path path, std::function<void()> wake) :
         auto file = directory / L"settings.json";
         if (std::filesystem::exists(file))
         {
-            saved.Read(Json::parse(Store::Read(file)));
+            saved.Read(Json::parse(Store::Read(file, Changes::fileLimit)));
         }
         return std::move(saved);
     }, [this](std::expected<Document, StorageOutcome> saved)
@@ -528,6 +528,11 @@ void Engine::State::Document::Read(Json const& saved)
 // include the latest observed payload so a later settings save cannot erase it.
 Engine::State::Document Engine::State::Saved() const
 {
+    return Saved(Tasks());
+}
+
+Engine::State::Document Engine::State::Saved(std::vector<Task> tasks) const
+{
     Document document;
     document.settings = settings;
     document.transfers = TotalTransfers();
@@ -539,7 +544,7 @@ Engine::State::Document Engine::State::Saved() const
     document.unmarked = UnwrittenMarks();
     document.queueOrder = queueOrder;
     std::erase_if(document.queueOrder, [&document](auto const& id) { return !document.torrents.contains(id); });
-    document.tasks = Tasks();
+    document.tasks = std::move(tasks);
     // The save at Exit records that Exit, not a crash, cut the work off.
     document.tasksContinued = tasksContinued && !IsShuttingDown();
     return document;
@@ -547,7 +552,8 @@ Engine::State::Document Engine::State::Saved() const
 
 void Engine::State::CommitFacts(std::vector<std::string> const& ids,
     std::function<void(std::string const& id, Facts& facts)> edit,
-    std::function<void(Outcome outcome, std::vector<std::string> const& changed)> done)
+    std::function<void(Outcome outcome, std::vector<std::string> const& changed)> done,
+    CommitScope scope)
 {
     auto document = Saved();
     std::vector<std::string> changed;
@@ -560,7 +566,7 @@ void Engine::State::CommitFacts(std::vector<std::string> const& ids,
             changed.push_back(id);
         }
     }
-    if (changed.empty())
+    if (changed.empty() && scope == CommitScope::Facts)
     {
         done({}, changed);
         return;
@@ -788,6 +794,7 @@ Torrent& Engine::State::Install(std::string const& id, lt::torrent_handle handle
     torrent.facts = std::move(facts);
     torrent.conflict.clear();
     torrent.status = {};
+    torrent.statusAt = {};
     torrent.diskError.clear();
     torrent.unsaved = true;
     torrent.history.Configure(settings.recentInterval, settings.historyInterval);
@@ -1053,14 +1060,16 @@ void Engine::State::Maintain()
         ProbeRoots();
         LimitSeeds();
         auto time = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-        auto activity = Activity();
-        history.Sample(time, double(activity.downloadRate), double(activity.uploadRate));
         ContinueNames();
         ContinueReturns();
         StopStalledJobs();
         AssignDrives();
+        std::int64_t downloadRate = 0;
+        std::int64_t uploadRate = 0;
         for (auto& [id, torrent] : torrents)
         {
+            downloadRate += torrent.status.download_payload_rate;
+            uploadRate += torrent.status.upload_payload_rate;
             torrent.history.Sample(time, double(torrent.status.download_payload_rate),
                 double(torrent.status.upload_payload_rate));
             Isolate(id, [this, &torrent]
@@ -1072,6 +1081,7 @@ void Engine::State::Maintain()
                 FinishDownload(torrent);
             });
         }
+        history.Sample(time, double(downloadRate), double(uploadRate));
         RecordCopies();
         RecordTasks();
         RequestStatus(false);

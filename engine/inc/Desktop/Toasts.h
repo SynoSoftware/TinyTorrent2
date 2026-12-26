@@ -58,10 +58,6 @@ public:
         // failure that arrives in the background, or waits behind another
         // popup, never takes it, because the person may be typing elsewhere.
         bool interactive = false;
-        // Selecting its message opens the window. A failure shown while the
-        // window cannot open, such as during the final save, leaves this off,
-        // so selecting its message does nothing.
-        bool opens = true;
         // Startup failures use the same content before an engine exists.
         Popup::Content Content(Strings const& strings, HICON errorIcon) const;
     };

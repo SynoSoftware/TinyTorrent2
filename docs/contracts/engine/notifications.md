@@ -8,10 +8,10 @@ download does not need to be told that it happened, but does need to know when
 it stopped. Four switches let a person choose otherwise, including turning
 every notification off: Notify when a download finishes and Notify when a
 torrent is added start off; Notify about problems and Notify when the window
-closes and transfers continue start on. A failure of
-something the person just asked for, such as the final save on Exit, opening a
-source or starting the window, is not one of these notifications and always
-shows, because staying silent would leave the person believing it worked.
+closes and transfers continue start on. Failures opening a source or starting
+the window always show, even when notifications are off. If the final save
+on Exit fails, the engine exits silently with code 1 as described in
+[Lifetime](lifetime.md).
 
 The engine shows a toast in a popup that it draws itself, with the splash's
 acrylic look, in the corner of the taskbar's monitor where Windows shows its
@@ -95,7 +95,9 @@ not raise that window:
   torrent and Retry; with several it counts them, gives the reason they share,
   if any, and offers Retry, and selecting it opens the window, which lists
   them. Show torrent opens or raises the product window and selects that
-  torrent. Retry keeps each torrent's Resume, Pause or Force start choice. Torrents
+  torrent. When a different torrent becomes the only one stopped, Show
+  torrent follows it even if its name, folder and error are identical.
+  Retry keeps each torrent's Resume, Pause or Force start choice. Torrents
   that wait for a drive or share to answer get one notice per drive root or
   UNC share, even across different folders and bursts. A folder that links
   elsewhere counts under the root or share that
@@ -153,7 +155,8 @@ an existing seed is restored or rechecked, and only after libtorrent has written
 the finished data to disk and the finished files have their real names, so a
 file opened from that folder is whole.
 
-Each time the window closes while the engine keeps running, show a
+When the window closes while the engine keeps running, unless the person
+has already asked to reopen it, show a
 notification that TinyTorrent is still running in the notification area and
 that Exit is in its menu. Windows 11 places new tray icons in the hidden
 overflow, so without it the person cannot tell that transfers continue. Notify

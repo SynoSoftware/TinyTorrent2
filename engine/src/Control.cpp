@@ -128,6 +128,18 @@ bool Control::Owns(std::shared_ptr<Job const> const& job) const
     return job && (job == job_ || job == checkJob_);
 }
 
+void Control::Failure::Record(Failed const& failed)
+{
+    retryable = retryable && failed.retryable;
+    if (ladder.stage == FailureStage::Continued)
+        causes.clear();
+    // A detail query can repeat the old handle's error after a failed reload.
+    else if (failed.fromStatus && std::find(causes.begin(), causes.end(), failed.cause) != causes.end())
+        return;
+    std::erase(causes, failed.cause);
+    causes.push_back(failed.cause);
+}
+
 void Control::On(Failed const& failed, Reality const& reality, Effects& effects)
 {
     if (!storage_)
@@ -142,9 +154,7 @@ void Control::On(Failed const& failed, Reality const& reality, Effects& effects)
     else if (storage_->ladder.stage != FailureStage::Continued)
     {
         // The status reports the error each second; it is the same failure.
-        std::erase(storage_->causes, failed.cause);
-        storage_->causes.push_back(failed.cause);
-        storage_->retryable = storage_->retryable && failed.retryable;
+        storage_->Record(failed);
         return;
     }
     else if (Further(reality.progress, storage_->progress))
@@ -153,9 +163,8 @@ void Control::On(Failed const& failed, Reality const& reality, Effects& effects)
     }
     else
     {
+        storage_->Record(failed);
         storage_->ladder.Return();
-        storage_->causes = {failed.cause};
-        storage_->retryable = storage_->retryable && failed.retryable;
     }
     if (!Busy())
     {
@@ -259,34 +268,28 @@ void Control::On(Reloaded const& reloaded, Reality const&, Effects& effects)
         // its own, which recovers as any other.
         if (reloaded.failure && AwaitsReload())
         {
-            storage_ = Failure{.causes = {*reloaded.failure}};
+            storage_.emplace().Record(*reloaded.failure);
             return;
         }
         effects.clear = true;
         return;
     }
-    // A reload that Due started for lost files is no retry of the failure:
-    // the ladder stays where it is, and its failure is the failure
-    // returning.
-    if (storage_->ladder.stage == FailureStage::Continued)
-    {
-        if (reloaded.failure)
-        {
-            storage_->ladder.Return();
-            storage_->causes = {*reloaded.failure};
-            return;
-        }
-        storage_->progress.reset();
-        effects.clear = true;
-        return;
-    }
-    // A reload is a continue, also when it fails: its failure returned.
-    storage_->ladder.Continue();
+    // A reload that Due started for lost files in Continued is not a retry.
+    bool retry = storage_->ladder.stage != FailureStage::Continued;
     if (reloaded.failure)
     {
-        storage_->ladder.Stop(storage_->retryable);
+        storage_->Record(*reloaded.failure);
+        if (retry)
+        {
+            storage_->ladder.Continue();
+            storage_->ladder.Stop(storage_->retryable);
+        }
+        else
+            storage_->ladder.Return();
         return;
     }
+    if (retry)
+        storage_->ladder.Continue();
     // The reload changed the torrent's progress, so the first progress after
     // its resume-data check becomes the failure's.
     storage_->progress.reset();

@@ -224,7 +224,7 @@ bool Torrent::MoveWaits() const
 bool Torrent::ShowsPathWork() const
 {
     auto work = PathWork();
-    return work && !(work == tt::PathWork::Abandon && waitingMove && waitingMove->refusal);
+    return work && !(work == tt::PathWork::Abandon && (moveError || (waitingMove && waitingMove->refusal)));
 }
 
 bool Torrent::FileWork() const

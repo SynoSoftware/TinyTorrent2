@@ -596,6 +596,8 @@ void Engine::State::FinishFiles(Torrent& torrent, std::optional<lt::file_index_t
     // Other file work and additions hold the renames only on their own roots,
     // and only the torrents whose files can lie under this folder need their
     // names, which say whether one of their files takes the final name.
+    if (torrent.cacheWrite == CacheWrite::Flushing)
+        return;
     auto root = locations.RootOf(torrent.facts.savePath);
     if (IsShuttingDown() || torrent.waiting || torrent.control.Holds() || !torrents.contains(torrent.torrentId) ||
         torrent.PathWork() || torrent.filesPending ||
@@ -1150,27 +1152,36 @@ std::vector<std::filesystem::path> Engine::State::FilePaths(lt::torrent_info con
     return files;
 }
 
-std::vector<std::filesystem::path> Engine::State::FilePaths(Torrent const& torrent,
-    std::optional<std::string> const& folder, bool logical) const
+namespace
 {
-    auto folders = folder ? std::vector<std::string>{*folder} : torrent.Folders();
+void AppendPaths(std::vector<std::filesystem::path>& files, Torrent const& torrent,
+    std::vector<std::string> const& folders, bool logical)
+{
     auto paths = torrent.Paths(logical);
-    std::vector<std::filesystem::path> files;
     for (auto const& name : folders)
     {
         auto root = std::filesystem::path(Wide(name));
         for (auto const& path : paths)
             files.push_back(FullPath(root / path));
     }
+}
+}
+
+std::vector<std::filesystem::path> Engine::State::FilePaths(Torrent const& torrent,
+    std::optional<std::string> const& folder, bool logical) const
+{
+    std::vector<std::filesystem::path> files;
+    AppendPaths(files, torrent, folder ? std::vector<std::string>{*folder} : torrent.Folders(), logical);
     SortUnique(files);
     return files;
 }
 
 std::vector<std::filesystem::path> Engine::State::Footprint(Torrent const& torrent) const
 {
-    auto paths = FilePaths(torrent);
-    auto physical = FilePaths(torrent, std::nullopt, false);
-    paths.insert(paths.end(), physical.begin(), physical.end());
+    auto folders = torrent.Folders();
+    std::vector<std::filesystem::path> paths;
+    AppendPaths(paths, torrent, folders, true);
+    AppendPaths(paths, torrent, folders, false);
     SortUnique(paths);
     return paths;
 }

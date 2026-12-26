@@ -1861,8 +1861,19 @@ try {
                     Assert ($snapshot.unfinished_tasks.moves -eq 1 -and $row.error -eq 'move_unfinished' -and -not $row.moving) "$label`: after a failed Abandon the torrent is $($row.status) $($row.error), asked $($snapshot.unfinished_tasks | ConvertTo-Json -Compress)"
                     Assert (Test-Path -LiteralPath $partial) "$label`: an Abandon that was not saved gave the files back"
                 }
-                $reply = Send-Command @{ command = 'unfinished_tasks'; action = 'abandon' }
-                Assert $reply.ok "$label`: Abandon was refused"
+                $held = if ($target.name -eq 'V:') { [IO.File]::Open($partial, 'Open', 'Read', 'Read') }
+                try {
+                    $reply = Send-Command @{ command = 'unfinished_tasks'; action = 'abandon' }
+                    Assert $reply.ok "$label`: Abandon was refused"
+                    if ($held) {
+                        $null = Wait-Row $big { param($row) -not $row.moving -and $row.error -eq 'move_interrupted' -and $row.retry } "$label`: the held copy" 60
+                    }
+                }
+                finally { if ($held) { $held.Dispose() } }
+                if ($held) {
+                    $reply = Send-Command @{ command = 'retry'; torrent_ids = @($big) }
+                    Assert $reply.ok "$label`: Retry was refused"
+                }
                 $script:askedAgain = $false
                 $row = Wait-Row $big { param($row)
                     $script:askedAgain = $script:askedAgain -or $row.error -eq 'move_unfinished' -or $row.status -eq 'waiting_move'
@@ -1884,7 +1895,13 @@ try {
                     $null = New-Item -ItemType Directory -Path $elsewhere
                     Start-Half $big $destination $label
                     Stop-Timed $label
-                    $null = Start-Engine
+                    # The same torrent also has a check waiting for an answer.
+                    $file = Join-Path $directory 'settings.json'
+                    $saved = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+                    $saved.tasks += @{ kind = 'check'; torrent_id = $big }
+                    [IO.File]::WriteAllBytes($file, [Text.Encoding]::UTF8.GetBytes(($saved | ConvertTo-Json -Depth 32)))
+                    $snapshot = Start-Engine
+                    Assert ($snapshot.unfinished_tasks.checks -eq 1) "$label`: the check did not wait for an answer"
                     $held = [IO.File]::Open($partial, 'Open', 'Read', 'Read')
                     try {
                         $reply = Send-Command @{ command = 'move'; torrent_ids = @($big); destination = $elsewhere }
@@ -1893,6 +1910,11 @@ try {
                         Start-Sleep -Seconds 3
                         $row = Row-Of $big
                         Assert (-not $row.moving -and $row.error -and $row.retry -and $row.save_path -eq $volumeFolder) "$label`: while the copy is held, the torrent is $($row.status) $($row.error) in $($row.save_path), retry $($row.retry)"
+                        $saved = Saved-Marker $big
+                        Assert $saved.torrent.move_returns "$label`: the replacement Move did not save its give-back"
+                        $moves = @($saved.tasks | Where-Object { $_.kind -eq 'move' -and $big -in $_.ids })
+                        Assert ($moves.Count -eq 1 -and $moves[0].destination -eq $elsewhere) "$label`: the waiting Move would be lost at restart"
+                        Assert (@($saved.tasks | Where-Object { $_.kind -eq 'check' -and $_.torrent_id -eq $big }).Count -eq 1) "$label`: the waiting Move replaced the check"
                         $reply = Send-Command @{ command = 'unfinished_tasks'; action = 'continue' }
                         Assert $reply.ok "$label`: Continue was refused"
                     }
@@ -1981,6 +2003,9 @@ try {
             Assert ($snapshot.unfinished_tasks.checks -eq 1) "$label`: the Move dropped the asked check: $($snapshot.unfinished_tasks | ConvertTo-Json -Compress)"
             $reply = Send-Command @{ command = 'unfinished_tasks'; action = 'continue' }
             Assert $reply.ok "$label`: Continue was refused"
+            # The first snapshot can still show the completed move. Wait for
+            # the check to take and release the drive before timing the rename.
+            $null = Wait-Row $zeros { param($row) $row.status -eq 'checking' } "$label`: the continued check"
             $null = Wait-Row $zeros { param($row) $row.status -notin 'checking', 'waiting_check' -and $row.progress -eq 1 -and -not $row.error } $label
 
             # File work on two roots does not hold a rename on a third. A
@@ -2012,7 +2037,6 @@ try {
                 Assert $reply.ok "$label`: Verify was refused"
                 Wait-Log ' rename ' ($renames + 1) 60 "$label`: the rename of the held file was not tried"
                 Start-Sleep -Seconds 20
-                $null = Wait-Row $zeros { param($row) $row.status -notin 'checking', 'waiting_check' } "$label`: the zeros check"
                 $reply = Send-Command @{ command = 'move'; torrent_ids = @($big); destination = $networkFolder }
                 Assert $reply.ok "$label`: the move was refused"
                 $null = Wait-Row $big { param($row) $row.moving } $label 60
@@ -2049,8 +2073,16 @@ try {
                 $torrent | Add-Member -NotePropertyName move_returns -NotePropertyValue $form.returns -Force
                 $saved.tasks = @()
                 [IO.File]::WriteAllText($file, ($saved | ConvertTo-Json -Depth 32))
+                $held = [IO.File]::Open($partial, 'Open', 'Read', 'Read')
+                try {
+                    $snapshot = Start-Engine
+                    Assert ($null -eq $snapshot.unfinished_tasks) "$label`: the engine asked $($snapshot.unfinished_tasks | ConvertTo-Json -Compress)"
+                    $null = Wait-Row $big { param($row) -not $row.moving -and $row.retry } "$label`: the held copy" 60
+                    Stop-Timed $label
+                }
+                finally { $held.Dispose() }
                 $snapshot = Start-Engine
-                Assert ($null -eq $snapshot.unfinished_tasks) "$label`: the engine asked $($snapshot.unfinished_tasks | ConvertTo-Json -Compress)"
+                Assert ($null -eq $snapshot.unfinished_tasks) "$label`: the engine asked again after a failed give-back"
                 $row = Wait-Row $big { param($row) -not $row.moving -and -not $row.move_destination -and -not $row.error } $label 60
                 Assert ($row.save_path -eq $volumeFolder -and -not (Test-Path -LiteralPath $partial)) "$label`: the give-back left its copy or moved the torrent"
                 Assert ((Payload-Hash $source) -eq $hash) "$label`: the source changed"
@@ -2850,6 +2882,19 @@ try {
             Assert ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $hash) 'Restart changed removed payload'
         }
         'QueueOrder' {
+            # Ready can precede the folder lookups and first grouped status.
+            # Only downloads with a queue position can move.
+            function Assert-Queue([string[]] $expected, [string] $failure) {
+                $until = [DateTime]::UtcNow.AddSeconds(5)
+                do {
+                    $snapshot = (Send-Command @{ command = 'snapshot' }).data
+                    $rows = @($snapshot.torrents | Sort-Object queue)
+                    if (($rows.queue -join ',') -eq (0..($expected.Count - 1) -join ',') -and
+                        ($rows.torrent_id -join ',') -eq ($expected -join ',')) { return }
+                    Start-Sleep -Milliseconds 50
+                } while ([DateTime]::UtcNow -lt $until)
+                throw "$failure. Positions: $($rows.queue). Torrents: $($rows.torrent_id)"
+            }
             $metadata = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($TorrentFile))
             Assert (($metadata.Split('12:transfer.bin').Length - 1) -eq 1) 'Queue fixture requires the single-file transfer torrent'
             $ids = @()
@@ -2865,41 +2910,19 @@ try {
                 Assert $reply.ok 'Queue fixture addition failed'
                 $ids += $reply.data.torrent_id
             }
-            $expected = @($ids[3], $ids[0], $ids[1], $ids[2]) -join ','
-            $until = [DateTime]::UtcNow.AddSeconds(5)
-            do {
-                $snapshot = Send-Command @{ command = 'snapshot' }
-                $order = @($snapshot.data.torrents | Sort-Object queue | ForEach-Object torrent_id)
-                if (($order -join ',') -eq $expected) { break }
-                [Threading.Thread]::Sleep(50)
-            } while ([DateTime]::UtcNow -lt $until)
-            Assert (($order -join ',') -eq $expected) 'Add to top did not apply the chosen order'
+            $expected = @($ids[3], $ids[0], $ids[1], $ids[2])
+            Assert-Queue $expected 'Add to top did not apply the chosen order'
             Stop-Engine
             $null = Start-Engine
+            Assert-Queue $expected 'The download queue was not restored before Move down'
             $reply = Send-Command @{ command = 'queue'; torrent_ids = @($ids[0]); direction = 'down' }
             Assert $reply.ok 'Move down was refused'
-            $expected = @($ids[3], $ids[1], $ids[0], $ids[2]) -join ','
-            $until = [DateTime]::UtcNow.AddSeconds(5)
-            do {
-                $snapshot = Send-Command @{ command = 'snapshot' }
-                $order = @($snapshot.data.torrents | Sort-Object queue | ForEach-Object torrent_id)
-                if (($order -join ',') -eq $expected) { break }
-                [Threading.Thread]::Sleep(50)
-            } while ([DateTime]::UtcNow -lt $until)
-            Assert (($order -join ',') -eq $expected) 'Add to top or move down placed a torrent incorrectly'
+            Assert-Queue @($ids[3], $ids[1], $ids[0], $ids[2]) 'Move down placed a torrent incorrectly'
             $reply = Send-Command @{ command = 'queue'; torrent_ids = @($ids[2]); before_torrent_id = $ids[0] }
             Assert $reply.ok 'Atomic row drop was refused'
             Stop-Engine
-            $snapshot = Start-Engine
-            $expected = @($ids[3], $ids[1], $ids[2], $ids[0]) -join ','
-            $until = [DateTime]::UtcNow.AddSeconds(5)
-            do {
-                $order = @($snapshot.torrents | Sort-Object queue | ForEach-Object torrent_id)
-                if (($order -join ',') -eq $expected) { break }
-                [Threading.Thread]::Sleep(50)
-                $snapshot = (Send-Command @{ command = 'snapshot' }).data
-            } while ([DateTime]::UtcNow -lt $until)
-            Assert (($order -join ',') -eq $expected) 'Saved queue order was lost after restart'
+            $null = Start-Engine
+            Assert-Queue @($ids[3], $ids[1], $ids[2], $ids[0]) 'Saved queue order was lost after restart'
         }
         'WaitingMove' {
             # A Move that waits for another torrent's metadata once repeated
@@ -2920,13 +2943,14 @@ try {
             $reply = Send-Command @{ command = 'add'; preview_id = $preview.data.preview_id; destination = $payload; paused = $false }
             Assert $reply.ok 'The waiting-move fixture could not be added'
             $torrentId = $reply.data.torrent_id
-            $preview = Send-Command @{ command = 'preview'; source = 'magnet:?xt=urn:btih:0123456789012345678901234567890123456789'; destination = $payload }
+            # Unknown files delay the move only where it would write them.
+            $destination = Join-Path $directory 'moved'
+            $preview = Send-Command @{ command = 'preview'; source = 'magnet:?xt=urn:btih:0123456789012345678901234567890123456789'; destination = $destination }
             Assert $preview.ok 'The metadata-less magnet did not preview'
-            $reply = Send-Command @{ command = 'add'; preview_id = $preview.data.preview_id; destination = $payload; paused = $true }
+            $reply = Send-Command @{ command = 'add'; preview_id = $preview.data.preview_id; destination = $destination; paused = $true }
             Assert $reply.ok 'The metadata-less magnet could not be added'
             $magnetId = $reply.data.torrent_id
 
-            $destination = Join-Path $directory 'moved'
             $reply = Send-Command @{ command = 'move'; torrent_ids = @($torrentId); destination = $destination }
             Assert $reply.ok "A Move that waits for metadata was refused: $($reply.error.code)"
             # Twelve seconds are twelve engine ticks, and each one repeated it.
@@ -3124,6 +3148,14 @@ try {
             Copy-Item -LiteralPath (Join-Path $folder 'first.bin') -Destination $destination
             $original = Payload-Hash (Join-Path $folder 'first.bin')
             Stop-Engine
+            # Only the first torrent already placed a file before its move was interrupted.
+            $settingsFile = Join-Path $directory 'settings.json'
+            $saved = [IO.File]::ReadAllText($settingsFile) | ConvertFrom-Json
+            $torrent = $saved.torrents | Where-Object torrent_id -eq $first
+            $torrent.move_destination = $destination
+            $torrent.move_stage = 1
+            $torrent.move_failed = $true
+            [IO.File]::WriteAllBytes($settingsFile, [Text.Encoding]::UTF8.GetBytes(($saved | ConvertTo-Json -Depth 30 -Compress)))
             Dismount-Drive
             $null = Start-Engine
             Start-Window
@@ -3146,7 +3178,12 @@ try {
             foreach ($id in $recovery.torrent_ids) {
                 $row = Wait-Torrent $id { param($row) -not $row.moving -and $row.error -eq 'move_destination_unavailable' } 30 'The unavailable destination was not reported'
                 Assert ($row.save_path -eq $folder) 'The unavailable destination replaced the original download folder'
-                if ($id -eq $first) { Assert ($row.progress -eq $before) 'Destination preflight discarded the original piece claims' }
+                if ($id -eq $first) {
+                    Assert ($row.progress -eq $before) 'Destination preflight discarded the original piece claims'
+                    Assert ($row.move_destination -eq $destination) 'A refused download forgot the earlier move'
+                } else {
+                    Assert (-not $row.move_destination) 'A refused download left a new marker'
+                }
             }
             $reply = Send-Command @{ command = 'redownload'; torrent_ids = $recovery.torrent_ids; destination = $recovery.destination }
             Assert $reply.ok 'The batch could not download at its destination'

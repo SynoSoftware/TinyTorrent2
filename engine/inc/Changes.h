@@ -15,6 +15,9 @@ namespace tt
 class Changes
 {
 public:
+    // A give-back can hold two full paths per file of a large torrent.
+    static constexpr std::size_t fileLimit = 256 << 20;
+
     Changes(Store& store, std::filesystem::path file, Log& log);
     // Returns false, and queues nothing, when the queue is full. A change that
     // waits for no other runs at once, and the caller gets its exception, so a

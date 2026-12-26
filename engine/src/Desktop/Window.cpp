@@ -428,7 +428,7 @@ void Window::OnClosed(Reply const& reply)
     reply(Success());
     auto closing = IsClosing();
     Forget();
-    if (!closing)
+    if (!closing && !reopen_)
     {
         toasts_.Queue({.kind = ToastKind::Background});
     }

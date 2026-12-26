@@ -282,6 +282,7 @@ StatusQuery Engine::State::Answered(lt::torrent_status const& status)
 
 void Engine::State::On(lt::state_update_alert const& alert)
 {
+    bool routine = statusOutstanding;
     bool changed = false;
     for (auto const& status : alert.status)
     {
@@ -290,10 +291,12 @@ void Engine::State::On(lt::state_update_alert const& alert)
         case StatusQuery::Routine:
             break;
         case StatusQuery::Seed:
+            routine = false;
             seedQueries.erase(status.handle);
             QuerySeeds();
             break;
         case StatusQuery::Detail:
+            routine = false;
             Receive(status.handle, DetailKind::Status, [&status](Detail& detail)
             {
                 detail.status = status;
@@ -328,25 +331,22 @@ void Engine::State::On(lt::state_update_alert const& alert)
                 torrent->checkReads = CheckReads::Reading;
         }
     }
-    // A batch after an addition's files apply settles its queue state; a batch
-    // that leaves it out found no change since its last report. A queued
-    // addition is last in libtorrent's queue, so the accepted order applies again.
-    for (auto& [id, torrent] : torrents)
-    {
-        if (torrent.queueReport == QueueReport::AwaitingStatus)
-        {
-            torrent.queueReport = QueueReport::Reported;
-            changed = true;
-        }
-    }
     if (changed)
         queuePending = true;
-    bool routine = std::all_of(alert.status.begin(), alert.status.end(), [](auto const& status)
-    {
-        return Answered(status) == StatusQuery::Routine;
-    });
     if (routine)
     {
+        // Even an empty grouped update reports no change since the last
+        // sample. A new download joins the end, so reapply its accepted place.
+        for (auto& [id, torrent] : torrents)
+        {
+            if (torrent.queueReport == QueueReport::AwaitingRequest)
+                torrent.queueReport = QueueReport::AwaitingStatus;
+            else if (torrent.queueReport == QueueReport::AwaitingStatus)
+            {
+                torrent.queueReport = QueueReport::Reported;
+                queuePending = true;
+            }
+        }
         statusOutstanding = false;
         auto interval = std::chrono::milliseconds(settings.refreshInterval);
         auto elapsed = statusAt - snapshotAt;
@@ -519,7 +519,7 @@ void Engine::State::UpdateProblems()
         if (previous != problems.end() && previous->second.count == toast.count &&
             previous->second.code == toast.code && previous->second.detail == toast.detail &&
             previous->second.name == toast.name && previous->second.folder == toast.folder &&
-            previous->second.questions == toast.questions)
+            previous->second.torrentId == toast.torrentId && previous->second.questions == toast.questions)
             continue;
         auto notice = toast;
         notice.condition = Toast::Condition{key, previous == problems.end() ? ProblemChange::Raised : ProblemChange::Updated};
@@ -693,7 +693,8 @@ void Engine::State::On(lt::alerts_dropped_alert const& alert)
 {
     if (shutdownPhase == ShutdownPhase::Sampling && alert.dropped_alerts[lt::session_stats_alert::alert_type])
         session->post_session_stats();
-    if (alert.dropped_alerts[lt::state_update_alert::alert_type])
+    bool statusLost = alert.dropped_alerts[lt::state_update_alert::alert_type];
+    if (statusLost)
     {
         seedQueries.clear();
         statusOutstanding = false;
@@ -734,6 +735,14 @@ void Engine::State::On(lt::alerts_dropped_alert const& alert)
             alert.dropped_alerts[lt::file_error_alert::alert_type])
         {
             AwaitQueueStatus(torrent);
+        }
+        if (statusLost && (torrent.queueReport == QueueReport::AwaitingRequest ||
+            torrent.queueReport == QueueReport::AwaitingStatus))
+        {
+            // libtorrent cleared its changed list before posting the lost
+            // update. The next batch may be empty even for a queued addition.
+            torrent.status.queue_position = torrent.handle.queue_position();
+            torrent.queueReport = QueueReport::AwaitingStatus;
         }
         if (torrent.checkpointPhase == CheckpointPhase::Requested)
         {

@@ -46,8 +46,15 @@ struct Facts
         bool failed = false;
         MoveMode mode = MoveMode::Files;
 
-        // The move or its give-back failed. A failure can delete the
-        // unfinished copies, so their proof goes too.
+        // A give-back resumes at startup and can delete the partial copy.
+        void BeginReturn()
+        {
+            stage = MoveStage::Returning;
+            failed = false;
+            copy.reset();
+        }
+
+        // A failed move can delete the unfinished copies, so their proof goes too.
         void Fail()
         {
             failed = true;

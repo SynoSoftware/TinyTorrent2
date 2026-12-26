@@ -83,6 +83,11 @@ void Engine::State::ContinueReturns()
             torrent.waitingMove->refusal.reset();
             Invalidate(torrent.torrentId);
         }
+        if (running->returned)
+        {
+            SaveReturn(running++);
+            continue;
+        }
         if (torrent.PathWork() != PathWork::Abandon)
         {
             ++running;
@@ -115,7 +120,9 @@ bool Engine::State::GiveBackReady(Torrent const& torrent) const
 std::optional<Engine::State::Task::Return> Engine::State::GiveBackOf(Torrent const& torrent) const
 {
     auto const& marker = torrent.facts.marker;
-    if (!marker || marker->stage == MoveStage::Staged)
+    if (!marker || marker->stage == MoveStage::Staged ||
+        std::any_of(returning.begin(), returning.end(), [&torrent](Returning const& running)
+            { return running.returned && running.TorrentId() == torrent.torrentId; }))
         return std::nullopt;
     std::set<std::filesystem::path, decltype(&PathBefore)> found(PathBefore);
     for (auto const& path : marker->found)
@@ -129,15 +136,19 @@ std::optional<Engine::State::Task::Return> Engine::State::GiveBackOf(Torrent con
 
 std::vector<Payload::File> Engine::State::Unshared(std::vector<Payload::File> files, std::string const& id) const
 {
-    std::set<std::filesystem::path, decltype(&PathBefore)> kept(PathBefore);
+    std::set<std::filesystem::path, decltype(&PathBefore)> unshared(PathBefore);
+    for (auto const& file : files)
+        unshared.insert(file.destination);
     for (auto const& [otherId, other] : torrents)
     {
+        if (unshared.empty())
+            return {};
         if (otherId == id)
             continue;
-        auto used = Footprint(other);
-        kept.insert(used.begin(), used.end());
+        for (auto const& path : Footprint(other))
+            unshared.erase(path);
     }
-    std::erase_if(files, [&kept](Payload::File const& file) { return kept.contains(file.destination); });
+    std::erase_if(files, [&unshared](Payload::File const& file) { return !unshared.contains(file.destination); });
     return files;
 }
 
@@ -255,36 +266,42 @@ void Engine::State::StartReturn(std::list<Returning>::iterator running)
             EndReturn(running, std::move(given));
         });
     };
-    // A crash after a rename must still check the listed torrent's files.
-    if (!torrent || torrent->facts.marker->stage == MoveStage::Staged || torrent->facts.verifyFiles)
+    // A replacement Move also gives files back, without a saved Abandon
+    // answer. Save that obligation before the first rename, along with the check.
+    if (!torrent || torrent->facts.marker->stage == MoveStage::Staged ||
+        (torrent->facts.marker->stage == MoveStage::Returning && torrent->facts.verifyFiles))
     {
         run();
         return;
     }
-    auto fail = [this, running](Outcome const& outcome)
-    {
-        log.Write("move", running->TorrentId(), outcome.detail);
-        EndReturn(running, std::unexpected(StorageOutcome{
-            .failure = outcome.error == ErrorCode::Overloaded ? StorageFailure::Overloaded : StorageFailure::Failed,
-            .detail = outcome.detail}));
-    };
-    if (!changes.Queue([this, running, id, run, fail]
+    if (!changes.Queue([this, running, id, run]
     {
         if (std::holds_alternative<Task::Return>(running->target))
         {
             run();
             return;
         }
-        CommitFacts({id}, [](std::string const&, Facts& facts) { facts.verifyFiles = true; },
-            [run, fail](Outcome outcome, auto const&)
+        CommitFacts({id}, [](std::string const&, Facts& facts)
+        {
+            facts.marker->BeginReturn();
+            facts.verifyFiles = true;
+        }, [this, running, run](Outcome outcome, auto const&)
         {
             if (outcome.error)
-                fail(outcome);
+                ReturnSaveFailed(running, outcome);
             else
                 run();
         });
     }))
-        fail(Outcome{ErrorCode::Overloaded});
+        ReturnSaveFailed(running, {ErrorCode::Overloaded});
+}
+
+void Engine::State::ReturnSaveFailed(std::list<Returning>::iterator running, Outcome const& outcome)
+{
+    log.Write("move", running->TorrentId(), outcome.detail);
+    EndReturn(running, std::unexpected(StorageOutcome{
+        .failure = outcome.error == ErrorCode::Overloaded ? StorageFailure::Overloaded : StorageFailure::Failed,
+        .detail = outcome.detail}));
 }
 
 void Engine::State::EndReturn(std::list<Returning>::iterator running, GiveBackTry given)
@@ -293,75 +310,72 @@ void Engine::State::EndReturn(std::list<Returning>::iterator running, GiveBackTr
     auto end = EndTry(*running->job, running->retried, given);
     if (end == GiveBackEnd::Stopped)
         return;
-    bool removed = std::holds_alternative<Task::Return>(running->target);
-    auto torrent = FindWorking(id);
-    if (end == GiveBackEnd::Again || (end == GiveBackEnd::Failed &&
-        (removed || (torrent && torrent->waitingMove))))
+    if (end != GiveBackEnd::Ended)
     {
         log.Write("move", id, end == GiveBackEnd::Failed ? "give_back_failed" :
             running->job->Phase() == JobPhase::Unanswered ? "return_unreachable" : "give_back_retry");
+        if (end == GiveBackEnd::Failed && std::holds_alternative<Returning::Listed>(running->target))
+        {
+            auto& torrent = torrents.at(id);
+            if (!torrent.waitingMove)
+                EndMove(torrent, Problem{ProblemKind::MoveInterrupted, given.error().detail}, MoveCause::Person);
+        }
         return;
     }
-    if (removed)
+    if (std::holds_alternative<Task::Return>(running->target))
     {
         returning.erase(running);
         ContinueDeletion();
         return;
     }
-    auto failure = running->job->Failure();
-    std::optional<Problem> problem;
-    if (end == GiveBackEnd::Failed)
-        problem = Problem{ProblemKind::MoveInterrupted, given ? std::string() : given.error().detail};
+    running->returned = **given;
+    SaveReturn(running);
+}
+
+void Engine::State::SaveReturn(std::list<Returning>::iterator running)
+{
+    auto id = running->TorrentId();
     running->job->Run();
-    auto settle = [this, running, id, success = end == GiveBackEnd::Ended, failure](std::optional<Problem> problem)
+    auto settle = [this, running, id](Outcome outcome)
     {
         // A removal can commit while terminal settlement waits in the queue.
         // It inherits the completed operation, never another disk try.
         if (std::holds_alternative<Task::Return>(running->target))
         {
-            if (!success)
-            {
-                running->job->Fail(*failure);
-                return;
-            }
             returning.erase(running);
             ContinueDeletion();
+            return;
+        }
+        if (outcome.error)
+        {
+            ReturnSaveFailed(running, outcome);
             return;
         }
         returning.erase(running);
         if (auto torrent = FindWorking(id))
         {
-            EndMove(*torrent, std::move(problem), MoveCause::Person);
+            EndMove(*torrent, std::nullopt, MoveCause::Person);
             torrent->ApplyIntent();
         }
     };
-    if (!changes.Queue([this, running, id, renamed = given && *given && **given == GivenBack::Renamed,
-        problem, settle]
+    if (!changes.Queue([this, running, id, settle]
     {
         if (std::holds_alternative<Task::Return>(running->target))
         {
-            settle(problem);
+            settle({});
             return;
         }
-        CommitFacts({id}, [renamed, failed = problem.has_value()](std::string const&, Facts& facts)
+        CommitFacts({id}, [renamed = running->returned == GivenBack::Renamed](std::string const&, Facts& facts)
         {
             if (!facts.marker)
                 return;
-            if (failed)
-            {
-                facts.marker->Fail();
-                return;
-            }
             facts.marker.reset();
             facts.verifyFiles |= renamed;
-        }, [settle, problem](Outcome outcome, auto const&)
-        {
-            settle(outcome.error ? std::optional(Problem{ProblemKind::MoveInterrupted, outcome.detail}) : problem);
-        });
+        }, [settle](Outcome outcome, auto const&) { settle(std::move(outcome)); });
     }))
     {
         log.Write("busy", id, "give_back");
-        settle(Problem{ProblemKind::StorageOverloaded});
+        settle({ErrorCode::Overloaded});
     }
 }
 
@@ -396,12 +410,16 @@ GiveBackEnd Engine::State::EndTry(FileWork::Job& job, bool& retried, GiveBackTry
     return GiveBackEnd::Failed;
 }
 
-void Engine::State::RetryGiveBack(std::string const& id)
+void Engine::State::RetryGiveBack(Torrent& torrent)
 {
     for (auto& running : returning)
     {
-        if (running.TorrentId() == id && running.job->Phase() == JobPhase::Failed)
-            running.job->Queue();
+        if (running.TorrentId() != torrent.torrentId || running.job->Phase() != JobPhase::Failed)
+            continue;
+        running.job->Queue();
+        torrent.moveError.reset();
+        Invalidate(torrent.torrentId);
+        return;
     }
 }
 

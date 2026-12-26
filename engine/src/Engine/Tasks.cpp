@@ -31,14 +31,14 @@ std::optional<std::vector<std::string>> SavedStrings(Json const& saved, char con
 }
 }
 
-std::set<std::string> Engine::State::Holders(std::vector<Task> const& tasks)
+std::set<std::string> Engine::State::Holders(std::vector<Task> const& tasks, std::optional<TaskKind> kind)
 {
     std::set<std::string> ids;
     for (auto const& task : tasks)
     {
-        if (auto move = std::get_if<Task::Move>(&task.work))
+        if (auto move = std::get_if<Task::Move>(&task.work); move && kind != TaskKind::Check)
             ids.insert(move->ids.begin(), move->ids.end());
-        else if (auto check = std::get_if<Task::Check>(&task.work))
+        else if (auto check = std::get_if<Task::Check>(&task.work); check && kind != TaskKind::Move)
             ids.insert(check->torrentId);
     }
     return ids;
@@ -191,7 +191,17 @@ Json Engine::State::Document::SavedTasks() const
 std::vector<Engine::State::Task> Engine::State::Tasks() const
 {
     auto tasks = asked;
-    auto held = Holders(asked);
+    // A new move supersedes an asked move in the same save that admits it.
+    // Unask changes the live question only after that save succeeds.
+    if (!tasks.empty())
+    {
+        for (auto const& moving : moves)
+        {
+            if (moving.phase == MovePhase::Staging)
+                DropTorrents(tasks, moving.ids, TaskKind::Move);
+        }
+    }
+    auto held = Holders(tasks, TaskKind::Move);
     // A torrent removed during its move keeps the record of its give-back
     // until the save of its new folder ends it.
     auto givesBack = [this](std::string const& id)
@@ -215,6 +225,11 @@ std::vector<Engine::State::Task> Engine::State::Tasks() const
         if (!ids.empty())
             tasks.push_back({Task::Move{std::move(ids), moving.destination, moving.mode}});
     }
+    // An asked check can coexist with a new move waiting for a give-back.
+    auto waiting = WaitingMoves();
+    for (auto& job : waiting)
+        std::erase_if(job.ids, [&held](auto const& id) { return held.contains(id); });
+    held.merge(Holders(asked, TaskKind::Check));
     // The checks and the moves that wait for their turn, in the order of
     // their turns.
     std::vector<std::pair<std::uint64_t, Task>> turns;
@@ -223,12 +238,10 @@ std::vector<Engine::State::Task> Engine::State::Tasks() const
         if (torrent.checkTurn && !held.contains(id))
             turns.push_back({torrent.checkTurn->turn, {Task::Check{id}}});
     }
-    for (auto& job : WaitingMoves())
+    for (auto& job : waiting)
     {
-        std::erase_if(job.ids, [&held](auto const& id) { return held.contains(id); });
         if (!job.ids.empty())
-            turns.push_back({job.turn, {Task::Move{job.ids, *job.destination,
-                job.mode}}});
+            turns.push_back({job.turn, {Task::Move{std::move(job.ids), *job.destination, job.mode}}});
     }
     std::stable_sort(turns.begin(), turns.end(), [](auto const& left, auto const& right)
         { return left.first < right.first; });
@@ -314,12 +327,12 @@ void Engine::State::RecordTasks()
         tasksContinued = false;
     if (tasks == recordedTasks)
         return;
-    changes.Queue([this]
+    changes.Queue([this, tasks = std::move(tasks)]() mutable
     {
-        auto document = Saved();
+        auto document = Saved(std::move(tasks));
         // Read before the call, which moves the document into the commit.
         auto saved = document.tasks;
-        changes.Commit(std::move(document), [this, saved = std::move(saved)](Outcome outcome)
+        changes.Commit(std::move(document), [this, saved = std::move(saved)](Outcome outcome) mutable
         {
             if (outcome.error)
             {
@@ -327,7 +340,7 @@ void Engine::State::RecordTasks()
                 log.Write("tasks", "", outcome.detail);
             }
             else
-                recordedTasks = saved;
+                recordedTasks = std::move(saved);
         });
     });
 }
@@ -409,12 +422,14 @@ void Engine::State::Unfinished(std::vector<Task> tasks, bool continued)
     for (auto& [id, torrent] : torrents)
     {
         auto const& marker = torrent.facts.marker;
-        if (!marker || marker->failed || held.contains(id))
+        if (!marker)
             continue;
-        if (marker->stage != MoveStage::Returning)
-            AddMove(tasks, first, id, marker->destination, marker->mode);
-        else
+        // The person already abandoned this move. A later move or check
+        // can wait for an answer while the files go back.
+        if (marker->stage == MoveStage::Returning)
             AbandonMove(torrent);
+        else if (!marker->failed && !held.contains(id))
+            AddMove(tasks, first, id, marker->destination, marker->mode);
     }
     if (tasks.empty())
         return;
@@ -453,7 +468,10 @@ void Engine::State::Ask(std::vector<Task> tasks)
             for (auto const& id : move->ids)
             {
                 auto& torrent = torrents.at(id);
-                torrent.unfinished = TaskKind::Move;
+                // A move has its marker to hold it. An asked check relies
+                // on this field until the person answers both tasks.
+                if (!torrent.unfinished)
+                    torrent.unfinished = TaskKind::Move;
                 if (auto problem = torrent.Error())
                     torrent.notifiedError = problem;
             }
@@ -569,6 +587,7 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
     // Moves whose files go back from now on, also after an end that cuts
     // the give-back off.
     std::vector<std::string> returning;
+    std::vector<std::string> interrupted;
     // Staged moves, which changed no file, so the answer's save clears their
     // markers.
     std::vector<std::string> staged;
@@ -590,6 +609,12 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
                 {
                     if (torrent.PathWork() != PathWork::Move)
                         staged.push_back(id);
+                }
+                else if (torrent.facts.marker && move->mode == MoveMode::Download)
+                {
+                    // Abandoning the download leaves the earlier physical move alone.
+                    if (torrent.PathWork() != PathWork::Move)
+                        interrupted.push_back(id);
                 }
                 else if (torrent.facts.marker)
                 {
@@ -618,13 +643,16 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
     ids.insert(ids.end(), stopped.begin(), stopped.end());
     ids.insert(ids.end(), returning.begin(), returning.end());
     ids.insert(ids.end(), staged.begin(), staged.end());
+    ids.insert(ids.end(), interrupted.begin(), interrupted.end());
     // A check that was abandoned stays pending: the torrent checks its files
     // once the person starts it. A check with a position needs no mark,
     // because the resume file holds the position, and the mark would discard
     // it. AbandonMove saves that a give-back's torrent checks its files before
     // the give-back changes one.
-    CommitFacts(ids, [unplanned, stopped, unread, returning, staged](std::string const& id, Facts& facts)
+    CommitFacts(ids, [unplanned, stopped, unread, returning, staged, interrupted](std::string const& id, Facts& facts)
     {
+        if (Contains(interrupted, id) && facts.marker)
+            facts.marker->failed = true;
         if (Contains(staged, id))
             facts.marker.reset();
         if (Contains(unplanned, id))
@@ -634,7 +662,7 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
         if (Contains(unread, id))
             facts.verifyFiles = true;
         if (Contains(returning, id) && facts.marker)
-            facts.marker->stage = MoveStage::Returning;
+            facts.marker->BeginReturn();
     }, [this, ids, tasks, unread, abandoned, done](Outcome outcome, auto const&)
     {
         // The asked work holds its torrents until the answer is saved, so
@@ -669,7 +697,7 @@ void Engine::State::AbandonTasks(std::vector<Task> const& tasks, std::function<v
                 found->second.ApplyIntent();
         }
         done(std::move(outcome));
-    });
+    }, CommitScope::FactsAndTasks);
 }
 
 std::optional<PathWork> Engine::State::PathWorkOf(std::string const& id) const

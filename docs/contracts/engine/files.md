@@ -146,9 +146,13 @@ downloading missing data. Identity, history, intent and file choices remain.
 Before replacing storage, it probes the destination once for the batch and
 checks that it accepts files. An unavailable destination leaves each torrent's
 current folder and piece claims intact and reports the attempted destination.
-The saved move marker and unfinished task retain this mode, so continuing after
-a restart cannot turn it into a physical move or delete the originals. The
-destination still refuses files claimed by torrents outside the operation.
+The saved task retains download mode, so continuing after a restart cannot
+turn it into a physical move or delete the originals. If an interrupted move
+already placed files, its marker keeps their location until the new folder
+is saved. A refused or abandoned download leaves that recovery available.
+When a prior placement is at stake and saving fails after the handle changes,
+the engine restores the original handle parameters. The destination still refuses files claimed by torrents
+outside the operation.
 The engine moves the files itself, because libtorrent's
 [`move_storage`](https://github.com/arvidn/libtorrent/blob/v2.1.2/include/libtorrent/torrent_handle.hpp)
 reports no bytes, so the row could show no percentage. Afterwards
@@ -264,7 +268,9 @@ interrupted move keeps its marker after any failure. A failed save, or a
 libtorrent failure after the files are placed, also keeps the marker. A
 waiting member that shares a file with a failed member fails with it and
 reports the same problem, because moving it would take that file from the
-failed member's folder. When the source stops answering during a copy, the
+failed member's folder. A waiting member that also shares an earlier placement
+keeps its own marker and reports Move interrupted even when the current
+member undid all its changes. When the source stops answering during a copy, the
 waiting members in that folder fail too. The marker of each one that has no
 file at the destination clears, because its files never moved, so it continues
 when its drive is back.
@@ -367,11 +373,15 @@ problem for the person. Each command replies once its choice is saved:
   list at once, as a deleted one does.
 - A Move that cannot start yet waits its turn, and its torrents show Waiting
   to move. Busy files, busy drives and another torrent's missing metadata only
-  delay it; the last shows on the torrents. Any other refusal at its start shows on the torrents.
+  delay it. Missing metadata shows on the torrents and raises one notice per
+  waiting torrent, even if a busy drive temporarily changes the wait reason.
+  Any other refusal at its start shows on the torrents.
   A waiting move is saved as an [unfinished task](#unfinished-tasks). A later
   Move replaces a waiting one, also a move that waits for the answer about
   unfinished tasks, so a later Continue leaves it as it is; an asked check of
-  the same torrent stays asked. A waiting move
+  the same torrent stays asked. If a give-back delays the new Move, the
+  saved tasks keep both that Move and the unanswered check across restart.
+  A waiting move
   keeps the move to the final folder from starting.
 - The Add dialog does not wait for other torrents' file names. Until they are
   read, it compares only their final names, so a file renamed on disk can be
@@ -434,7 +444,8 @@ row shows why. When the earlier folder does not answer, the give-back runs
 again once the probe of its drive or share, about once a minute, opens that
 root. When the give-back fails with an error, such as a file that another
 program holds, it tries once more at once, and then the row shows the error
-and Retry. Retry or another Move tries it again. Delete
+and Retry. Retry or another Move tries it again. Once the give-back starts,
+the next start resumes it even if the replacement Move waits for an answer. Delete
 files deletes only in the save folder, never at an interrupted destination,
 because a held destination is not proof that existing files there belong to
 the torrent.
@@ -583,12 +594,12 @@ Abandon drops the work:
   trusted again, so an end that cuts the give-back off after its renames still
   leads to the check. A give-back that Exit stops, or whose destination does
   not answer, continues as [unfinished tasks](#unfinished-tasks) describes. A
-  give-back that fails with an
-  error, or whose save fails, tries once more at once; a move whose files then
-  cannot be given back keeps its marker and shows Move interrupted. From the
-  saved answer until the give-back ends, also while it waits for its drives,
-  its root or its retry, the torrent shows Moving, and nothing asks about it
-  again. An answer whose save fails leaves
+  give-back that fails with an error, or whose save fails, tries once more at
+  once. If that fails, the torrent keeps its marker and shows Move interrupted
+  with Retry. Retry and the next start both continue the give-back without
+  asking. Once the files are back, a retry in the same session repeats only
+  the marker save. While the give-back runs or waits for its drives, its root
+  or its automatic retry, the torrent shows Moving. An answer whose save fails leaves
   the question asked, and nothing is given back.
 - A move to the final folder that had not started clears the final folder, so
   it does not start again when the download finishes. The asked work holds

@@ -923,7 +923,7 @@ std::expected<Reconciled, Failure> Reconcile(Pieces const& pieces, std::vector<F
             else if (file.source != file.destination)
             {
                 std::error_code error;
-                auto size = std::filesystem::file_size(file.source, error);
+                auto size = std::filesystem::file_size(Extended(file.source), error);
                 if (!error)
                     progress.total += size;
             }

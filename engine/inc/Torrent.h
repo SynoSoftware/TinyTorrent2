@@ -47,6 +47,9 @@ struct WaitingMove
     // the give-back of the torrent's cut move, which the move waits for,
     // failed.
     std::optional<Problem> refusal;
+    // A busy drive can temporarily replace the metadata wait on the row.
+    // The same move still announces missing metadata only once.
+    bool metadataNotified = false;
     // The failure of the engine's own move to the final folder waits for the
     // minute check instead of the person.
     MoveCause cause = MoveCause::Person;

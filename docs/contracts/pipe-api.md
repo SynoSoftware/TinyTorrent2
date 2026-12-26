@@ -727,7 +727,7 @@ metadata without creating a payload handle; destination is applied at Add.
 Another instance of the storage worker reads and parses preview sources, so a
 slow share cannot hold up metadata commits; destruction cancels its blocked read.
 Snapshot contains session_id, torrents, settings, language_saved, download_rate,
-upload_rate, move_rate, move_check_rate, check_rate, paused, limits, has_incoming, proxy, proxy_check, stopping, loading, storage_failed, startup_error, and unfinished_tasks.
+upload_rate, move_rate, move_check_rate, check_rate, session_paused, limits, has_incoming, proxy, proxy_check, shutting_down, loading, storage_failed, startup_error, and unfinished_tasks.
 Protocol version 7 adds `proxy` and `proxy_check`. A proxy check's outcome is
 `connected`, `sign_in_failed`, `unreachable`, `not_found`, `wrong_type` or
 `timed_out`. `proxy` is the outcome of the engine's check of the proxy in use,
@@ -759,7 +759,8 @@ retry (true from the first stop: while the torrent waits for the person's
 Retry, also while the engine's minute check can still continue it, and false
 while Retry would be refused),
 added (Unix seconds), seed_count and peer_count (connected; peers include seeds),
-swarm_seed_count and swarm_peer_count (tracker scrape totals, else known peers),
+swarm_seed_count and swarm_leecher_count (tracker scrape totals, else known
+seeds and known non-seeds respectively),
 downloaded/uploaded (bytes), queue
 (libtorrent position), complete, completed_on (Unix seconds when libtorrent
 finished the wanted files; 0 until complete), incoming, forced, sequential, first_last,
