@@ -149,10 +149,11 @@ The line states the permanent part first and what goes to the Recycle Bin
 second: "4.4 GB permanently, 1.6 GB to the Recycle Bin". When every file goes
 permanently it reads "Deleted permanently", with the size only when other
 torrents keep some of the files, because the engine's sizes leave those out and
-the size beside the check box includes them. The permanent part takes the
-caution colour at the opacity of the grey text beside it, and its icon the full
-caution colour. Elsewhere only an icon carries a status colour; this text does
-too because it warns of a result the person did not ask for.
+the size beside the check box includes them. The permanent part and its icon
+take the full caution colour, because dimmed to the opacity of the grey text
+beside it the warning is the hardest text to read in Light. Elsewhere only an
+icon carries a status colour; this text does too because it warns of a result
+the person did not ask for.
 
 The check box always gives the size of all the downloaded files, because it
 names the files; a size of only the recyclable part would read "Delete files

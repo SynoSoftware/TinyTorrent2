@@ -133,7 +133,7 @@
           Grid.Column="1"
           Text="{x:Bind Warning}"
           Style="{StaticResource TinyTorrentSecondaryTextStyle}"
-          Foreground="{ThemeResource TinyTorrentCautionTextBrush}"
+          Foreground="{ThemeResource SystemFillColorCautionBrush}"
         />
         <TextBlock
           Grid.Column="2"

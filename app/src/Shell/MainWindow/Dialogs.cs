@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Torrents;
 
@@ -87,7 +88,7 @@ public sealed partial class MainWindow
             _ = ShowAdd();
     }
 
-    private static async Task Submit(
+    private async Task Submit(
         DialogInteraction interaction,
         ContentDialogButtonClickEventArgs args,
         Func<Task<bool>> submit
@@ -95,11 +96,22 @@ public sealed partial class MainWindow
     {
         args.Cancel = true;
         var deferral = args.GetDeferral();
+        var focused = FocusManager.GetFocusedElement(Root.XamlRoot) as Control;
         try
         {
             args.Cancel = !await submit();
             if (!args.Cancel)
+            {
                 interaction.Resolve();
+                return;
+            }
+            // A running submit disables the control that had the focus, and
+            // WinUI then moves the focus to Cancel, where the next Enter would
+            // drop the person's input.
+            if (FocusManager.GetFocusedElement(Root.XamlRoot) is Button { Name: "CloseButton" })
+            {
+                focused?.Focus(FocusState.Programmatic);
+            }
         }
         finally
         {

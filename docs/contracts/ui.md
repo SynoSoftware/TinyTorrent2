@@ -350,7 +350,9 @@ the dialog, or otherwise on its default button. GettingFocus redirects WinUI's
 initial target before focus lands, so Remove starts on Remove and no cue jumps
 from a content check box to the action after the dialog opens. The redirect
 lasts until a control in the dialog has focus, because the dialog can finish
-loading before any focus lands.
+loading before any focus lands. After a refused submit the focus is on the
+refused folder, or else where it was, and never on Cancel, because the next
+Enter would drop the person's input.
 
 Natural button widths share `ContentDialogButtonMinWidth`. Add's Paste and
 Preview actions reuse that width token and the same uniform padding token as

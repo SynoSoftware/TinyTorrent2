@@ -43,6 +43,15 @@ public sealed partial class FileDialog : UserControl
 
     internal void RefreshText() => Bindings.Update();
 
+    // The person corrects a refused folder next.
+    internal void FocusError()
+    {
+        if (Move is { DestinationError.Length: > 0 })
+        {
+            Destination.Focus(FocusState.Programmatic);
+        }
+    }
+
     private void OnDestination(object sender, RoutedEventArgs args) =>
         DestinationRequested?.Invoke(this, EventArgs.Empty);
 

@@ -101,7 +101,7 @@
   },
   "library": {
     "failure_unavailable": "{0}无法返回视频信息。请稍后重试。",
-    "failure_route": "{0}无法使用所选网络连接方式。请检查代理和网络适配器设置后重试。",
+    "failure_route": "{0}无法连接。请检查代理和网络适配器。",
     "failure_refused": "{0}拒绝了接口密钥。请在设置中检查密钥后重试。",
     "failure_refused_request": "{0}拒绝了请求。请检查代理和网络适配器设置，或稍后重试。",
     "failure_exhausted": "{0}的请求配额已用完。",
@@ -2124,7 +2124,7 @@
     "failure_database": "媒体库数据库不可用。",
     "failure_save": "无法写入下载文件夹，请检查权限。",
     "retry_at": "此服务的额度已用完，已开始的搜索将于 {0} 继续。",
-    "failure_format": "此服务返回了不支持的数据格式。请选择“查找”重试，或更换服务。",
+    "failure_format": "此服务返回了不支持的数据格式。请重试，或更换服务。",
     "failure_exists": "视频旁已有此语言的字幕文件。",
     "failure_missing": "视频不在其文件夹中，因此未为其保存字幕。",
     "failure_delete": "无法删除字幕文件，请检查下载文件夹的权限。",

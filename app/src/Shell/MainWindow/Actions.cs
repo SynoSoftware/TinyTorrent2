@@ -468,7 +468,18 @@ public sealed partial class MainWindow
                     draft.Destination = folder;
             };
             var dialog = new Dialog { Content = content };
-            await ShowFileDialog(interaction, dialog, initialize, draft.Submit);
+            await ShowFileDialog(
+                interaction,
+                dialog,
+                initialize,
+                async () =>
+                {
+                    var submitted = await draft.Submit();
+                    if (!submitted)
+                        content.FocusError();
+                    return submitted;
+                }
+            );
             return true;
         });
     }
