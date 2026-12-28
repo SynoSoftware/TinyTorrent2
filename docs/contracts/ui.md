@@ -150,19 +150,33 @@ beside the control they concern.
 separate text.** A label, value or message takes one line. A value too long for
 its space trims with an ellipsis, and its full text is available through a
 tooltip, focus, selection, copy or the accessible description, rather than
-hover alone, so trimming is always preferred to wrapping. A tooltip keeps its
-text on one line too. Spacing and grouping
+hover alone, so trimming is always preferred to wrapping. Each line of a tooltip
+stays one line too. Spacing and grouping
 separate content, not blank lines. Wrapping changes a line's height with its
 text, which shifts everything below it as the text, the language or the window
 width changes. A person scans a surface by its lines, and wrapped or empty lines
 break that scan.
 
-**Owner ruling: a tooltip never repeats the text its element shows.** A tooltip
-that carries the element's own text appears only while that text is trimmed,
-through `Trimming.ShowsToolTip` in the app, and `Trimming.ToolTipText` replaces
-that text with another form of it; a tooltip that explains something the element
-does not show stays. A tooltip that repeats readable text tells the
-person nothing and covers what is around the pointer.
+**Owner ruling: a tooltip never repeats what its element shows; it gives
+details.** The same words, the same meaning in other words, and a value that the
+element already shows are all repeats: Clear with "Clear the filters", or a
+speed whose tooltip starts with that speed. A tooltip gives what is not on
+screen, such as the scope, the result, the reason or the next step. Every button
+keeps its tooltip, so one that repeats is rewritten, never removed. A tooltip
+that repeats tells the person nothing and covers what is around the pointer. Two
+cases show an element's own words: an icon-only button, whose name is not on
+screen, and a name, path or other data that is trimmed, whose missing part is
+the detail. Trimmed data uses `Trimming.ShowsToolTip` in the app, and
+`Trimming.ToolTipText` replaces that text with another form of it. A message is
+written to fit its line instead, so it needs no tooltip.
+
+A tooltip is one short line, or facts in two columns with a grey label before
+each value, because a person reads it while the pointer waits. A bold name
+stands above the facts only when the element does not show its name. A product
+text is at most 400 DIPs wide in every language; names and paths take the width
+they need. `TipText` draws every tooltip from its text, in the
+[format the catalogues use](localisation.md), so no page lays out its own.
+`app/tests/TextChecks.ps1` fails when a tooltip's product text is too wide.
 
 Dialog bodies are the exception for prose: sentences supplied as plain strings
 wrap so consent and confirmation text remains readable. Lists of facts, labels,
@@ -416,7 +430,9 @@ Label wording and icon use follow
 - **One act, one name.** The same act has the same label, the same accelerator,
   and, where it shows one, the same Segoe icon in the toolbar, the context menu,
   and dialogs. Menus use the [torrent command names](ui/torrents.md#commands),
-  and a button uses its one word, with the full name in the tooltip. A
+  and a labelled button uses its one word. Its tooltip adds the scope and the
+  consequence that the word drops, not the name again; only an icon-only
+  button, which shows no word, has its name in the tooltip. A
   person who learns Pause once recognizes it everywhere, while two names for one
   act read as two acts.
 - **Buttons in one row have one design.** All have a word, or all are

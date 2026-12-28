@@ -529,7 +529,7 @@ public sealed partial class MainWindow
                 choices.SelectedItem = selected;
                 var tip =
                     section.Key == "subtitles"
-                        ? Model.Text.Format("library", "subtitle_filter_tip", selected.Content)
+                        ? Model.Text.Get("library", "subtitle_filter_tip")
                         : selected.Content;
                 // The box shows its choice; only the subtitles filter has more to say.
                 ToolTipService.SetToolTip(choices, section.Key == "subtitles" ? tip : null);

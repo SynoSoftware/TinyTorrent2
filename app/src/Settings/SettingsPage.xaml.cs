@@ -188,7 +188,7 @@ public sealed partial class SettingsPage : UserControl
                 .Create(
                     Model.Text,
                     option.Name,
-                    Model.Text.Format(option.ProviderId, "consent", option.Name),
+                    Model.Text.Get(option.ProviderId, "consent"),
                     option.Privacy,
                     option.Terms
                 )

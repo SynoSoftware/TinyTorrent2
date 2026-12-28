@@ -533,12 +533,12 @@ public sealed partial class InspectorPane
             return;
         var amount = text.Bytes(bytes);
         DotAmount.Text = text.Format("peer_map", "dot", amount);
-        var hint = text.Format("peer_map", "dot_hint", amount);
+        var hint = text.Get("peer_map", "dot_hint");
         // A new tooltip value replaces the ToolTip object, so an unchanged hint is not set again.
         if (!Equals(ToolTipService.GetToolTip(DotScale), hint))
         {
             ToolTipService.SetToolTip(DotScale, hint);
-            AutomationProperties.SetName(DotScale, hint);
+            AutomationProperties.SetHelpText(DotScale, hint);
         }
     }
 }

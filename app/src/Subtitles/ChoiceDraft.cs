@@ -80,7 +80,9 @@ internal sealed class ChoiceDraft : IDraft
             Subject = _name,
         };
     internal string SearchTip =>
-        _block is null ? Text.Get("subtitles", "search_hint") : Text.Protection(_block);
+        _block is null
+            ? Text.Get("subtitles", "search_hint")
+            : Headline.Lines(Text.Protection(_block));
 
     // A hold that the person cannot pass, which ends by itself or in Settings.
     private RequestBlock? Hold => _block is { CanForce: false } block ? block : null;

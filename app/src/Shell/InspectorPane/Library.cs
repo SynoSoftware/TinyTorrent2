@@ -302,7 +302,10 @@ public sealed partial class InspectorPane
                 }
             );
         tooltip.Children.Add(new TextBlock { Text = library.OpenTip });
-        ToolTipService.SetToolTip(_libraryOpen, tooltip);
+        ToolTipService.SetToolTip(
+            _libraryOpen,
+            new ToolTip { Content = tooltip, ContentTemplate = null }
+        );
     }
 
     // Hiding a menu releases its items.

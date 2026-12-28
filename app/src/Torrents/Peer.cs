@@ -104,7 +104,6 @@ public sealed class Peer : INotifyPropertyChanged
             : _text.Format(
                 "peers",
                 "connection",
-                TransportText,
                 _text.Get("peers", Incoming ? "incoming" : "outgoing"),
                 _text.Get(
                     "peers",

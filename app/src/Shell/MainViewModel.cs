@@ -119,11 +119,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string UploadSpeed => Rate(_uploadRate);
     // Empty while no move runs.
     public string MoveSpeed => _moveRate is { } rate ? Text.CopyRate(rate) : string.Empty;
-    public string MoveTip => Text.Format("window", "move_rate", MoveSpeed);
+    public string MoveTip => Text.Get("window", "move_rate");
     // Empty while libtorrent checks no files and no move has checked any for
     // 3 seconds.
     public string CheckSpeed => _checkRate is { } rate ? Text.CopyRate(rate) : string.Empty;
-    public string CheckTip => Text.Format("window", "check_rate", CheckSpeed);
+    public string CheckTip => Text.Get("window", "check_rate");
     public bool IsConnected => _connected;
 
     // The engine answers and has loaded its saved settings and transfers.

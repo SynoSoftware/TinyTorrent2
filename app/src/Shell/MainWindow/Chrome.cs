@@ -55,6 +55,8 @@ public sealed partial class MainWindow
         internal string UploadStatus { get; init; }
         internal string DownloadTip { get; init; }
         internal string UploadTip { get; init; }
+        internal string DownloadStatusTip { get; init; }
+        internal string UploadStatusTip { get; init; }
         internal string DownloadSpeed { get; init; }
         internal string UploadSpeed { get; init; }
         internal string LifetimeDownloaded { get; init; }
@@ -66,7 +68,7 @@ public sealed partial class MainWindow
         internal string EngineMemory { get; init; }
         internal string UiMemory { get; init; }
         internal string RestrictionStatus { get; init; }
-        internal string RestrictionTip { get; init; }
+        internal string? RestrictionTip { get; init; }
         internal string FreeSpaceStatus { get; init; }
         internal string? Destination { get; init; }
         internal string ExternalIp { get; init; }
@@ -101,6 +103,8 @@ public sealed partial class MainWindow
             UploadStatus = Model.UploadStatus,
             DownloadTip = Model.DownloadTip,
             UploadTip = Model.UploadTip,
+            DownloadStatusTip = Model.DownloadStatusTip,
+            UploadStatusTip = Model.UploadStatusTip,
             DownloadSpeed = Model.DownloadSpeed,
             UploadSpeed = Model.UploadSpeed,
             LifetimeDownloaded = Model.LifetimeDownloaded,
@@ -192,24 +196,24 @@ public sealed partial class MainWindow
         SetStatus(CountLabel, content.CountStatus);
         SetStatus(InformationLabel, content.InformationStatus);
         var downloadTip = about
-            ? Model.Text.Format("about", "downloaded_hint", content.LifetimeDownloaded)
+            ? Model.Text.Get("about", "downloaded_hint")
             : content.DownloadTip;
         var uploadTip = about
-            ? Model.Text.Format("about", "uploaded_hint", content.LifetimeUploaded)
+            ? Model.Text.Get("about", "uploaded_hint")
             : content.UploadTip;
         SetStatus(
             DownloadLabel,
             about
                 ? Model.Text.Format("about", "downloaded", content.LifetimeDownloaded)
                 : content.DownloadStatus,
-            downloadTip
+            about ? downloadTip : content.DownloadStatusTip
         );
         SetStatus(
             UploadLabel,
             about
                 ? Model.Text.Format("about", "uploaded", content.LifetimeUploaded)
                 : content.UploadStatus,
-            uploadTip
+            about ? uploadTip : content.UploadStatusTip
         );
         SetStatus(MoveLabel, content.MoveSpeed, content.MoveTip, MoveRate);
         SetStatus(CheckLabel, content.CheckSpeed, content.CheckTip);
@@ -223,24 +227,19 @@ public sealed partial class MainWindow
         SetStatus(
             EngineMemoryLabel,
             Model.Text.Format("about", "engine_memory", content.EngineMemory),
-            Model.Text.Format("about", "engine_memory_hint", content.EngineMemory)
+            Model.Text.Get("about", "engine_memory_hint")
         );
         SetStatus(
             UiMemoryLabel,
             Model.Text.Format("about", "ui_memory", content.UiMemory),
-            Model.Text.Format("about", "ui_memory_hint", content.UiMemory)
+            Model.Text.Get("about", "ui_memory_hint")
         );
         SetStatus(RestrictionLabel, content.RestrictionStatus, content.RestrictionTip);
         SetStatus(LimitsLabel, Model.Text.Get("window", "limits_on"));
         SetStatus(
             FreeSpaceLabel,
             content.FreeSpaceStatus,
-            Model.Text.Format(
-                "window",
-                "space_path",
-                content.Destination ?? string.Empty,
-                content.FreeSpaceStatus
-            )
+            Model.Text.Format("window", "space_path", content.Destination ?? string.Empty)
         );
         SetStatus(ExternalIpLabel, content.ExternalIp);
         SetStatus(IncomingLabel, content.IncomingStatus, content.Incoming);
@@ -371,9 +370,7 @@ public sealed partial class MainWindow
             SetStatus(
                 RestrictionLabel,
                 library ? Model.Text.Format("window", "torrent_status", compact) : compact,
-                library
-                    ? Model.Text.Format("window", "torrent_status", content.RestrictionTip)
-                    : content.RestrictionTip
+                content.RestrictionTip ?? content.RestrictionStatus
             );
         }
         if (StatusFits())
@@ -408,7 +405,7 @@ public sealed partial class MainWindow
     {
         if (label.Text != text)
             label.Text = text;
-        var name = description ?? text;
+        var name = TipText.AccessibleName(text, description);
         if (AutomationProperties.GetName(label) != name)
             AutomationProperties.SetName(label, name);
         Syno.TinyTorrent.Controls.Trimming.SetShowsToolTip(label, description is null);

@@ -277,7 +277,7 @@ internal sealed class Settings : UserControl
                     .Create(
                         Text,
                         supplier.SupplierId.ToString(),
-                        Text.Format("subtitles", "disclosure", supplier.SupplierId),
+                        Text.Get("subtitles", "disclosure"),
                         supplier.Privacy,
                         supplier.Terms
                     )

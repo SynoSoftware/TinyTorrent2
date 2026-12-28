@@ -167,7 +167,7 @@
             <TextBlock
               Text="{x:Bind Model.DownloadSpeed, Mode=OneWay}"
               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-              AutomationProperties.Name="{x:Bind Model.DownloadTip, Mode=OneWay}"
+              AutomationProperties.Name="{x:Bind controls:TipText.AccessibleName(Model.DownloadSpeed, Model.DownloadTip), Mode=OneWay}"
               Style="{StaticResource TinyTorrentStatusTextStyle}"
             />
           </StackPanel>
@@ -187,7 +187,7 @@
             <TextBlock
               Text="{x:Bind Model.UploadSpeed, Mode=OneWay}"
               Foreground="{ThemeResource TinyTorrentUploadBrush}"
-              AutomationProperties.Name="{x:Bind Model.UploadTip, Mode=OneWay}"
+              AutomationProperties.Name="{x:Bind controls:TipText.AccessibleName(Model.UploadSpeed, Model.UploadTip), Mode=OneWay}"
               Style="{StaticResource TinyTorrentStatusTextStyle}"
             />
           </StackPanel>
@@ -730,6 +730,7 @@
                       <DataTemplate x:DataType="torrents:Torrent">
                         <TextBlock
                           Text="{x:Bind AddedText, Mode=OneWay}"
+                          TextTrimming="CharacterEllipsis"
                           VerticalAlignment="Center"
                         >
                           <ToolTipService.ToolTip>
@@ -744,6 +745,7 @@
                       <DataTemplate x:DataType="torrents:Torrent">
                         <TextBlock
                           Text="{x:Bind CompletedOnText, Mode=OneWay}"
+                          TextTrimming="CharacterEllipsis"
                           VerticalAlignment="Center"
                         >
                           <ToolTipService.ToolTip>

@@ -979,9 +979,40 @@
       <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
         <Setter Property="Padding" Value="8,6,0,0" />
       </Style>
-      <!-- WinUI wraps tooltip text at 320 pixels; without that limit a
-           tooltip keeps one line, as the no-wrap ruling requires. -->
+      <Style
+        x:Key="TinyTorrentTipTextStyle"
+        TargetType="TextBlock"
+        BasedOn="{StaticResource CaptionTextBlockStyle}"
+      >
+        <Setter Property="TextWrapping" Value="Wrap" />
+      </Style>
+      <Style
+        x:Key="TinyTorrentTipLabelTextStyle"
+        TargetType="TextBlock"
+        BasedOn="{StaticResource TinyTorrentTipTextStyle}"
+      >
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Style>
+      <!-- The margin sets the name further from its facts than they are from
+           each other. -->
+      <Style
+        x:Key="TinyTorrentTipNameTextStyle"
+        TargetType="TextBlock"
+        BasedOn="{StaticResource TinyTorrentTipTextStyle}"
+      >
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+      </Style>
+      <DataTemplate x:Key="TinyTorrentTipTemplate">
+        <controls:TipText Text="{Binding}" />
+      </DataTemplate>
+      <!-- Every tooltip is text that TipText draws; one with content of its
+           own sets ContentTemplate to null. WinUI wraps tooltip text at 320
+           pixels; without that limit each line stays one line, as the no-wrap
+           ruling requires. Only a line wider than the monitor wraps, at the
+           monitor's edge, because a tooltip cannot show its cut part. -->
       <Style TargetType="ToolTip" BasedOn="{StaticResource DefaultToolTipStyle}">
+        <Setter Property="ContentTemplate" Value="{StaticResource TinyTorrentTipTemplate}" />
         <Setter Property="MaxWidth" Value="Infinity" />
       </Style>
       <Style TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">

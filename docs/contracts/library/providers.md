@@ -437,7 +437,10 @@ in both switch states; Off stops only automatic work and shows no
 disabled-feature notice.
 The provider's information button opens its disclosure, the
 inputs it receives, and links to its privacy policy and terms, in the same
-flyout as the subtitle supplier's. For a provider that takes an API key, a key
+flyout as the subtitle supplier's. The flyout shows the provider's name, then
+one fact on each line, its label before its value, such as what is sent and
+what is never sent, because a person finds one fact in a list faster than in a
+paragraph. For a provider that takes an API key, a key
 button beside it opens the [account dialog](../architecture.md#third-party-provider-access),
 where the person enters their own key or, when the release has one, keeps the
 built-in key. Saving credentials preserves automatic download intent. Turning

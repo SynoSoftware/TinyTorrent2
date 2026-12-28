@@ -44,7 +44,9 @@ tooltips, status and error messages, empty states, notifications, keyboard hints
 and accessibility names/announcements, including those inside TableView controls.
 Use stable semantic keys, not English sentences as identifiers. Keep whole
 messages together; translators control word order through the placeholders. Text is
-plain data, never executable markup. Preserve user text, torrent names, paths,
+plain data, never executable markup. In a tooltip, `\n` starts a new line and
+`\t` separates a fact's label from its value, and every translation keeps the
+same lines and facts. Preserve user text, torrent names, paths,
 URLs, hashes, and peer/tracker messages as data rather than translation keys.
 Windows-owned dialogs and shell surfaces retain platform-controlled language
 behavior; TinyTorrent cannot promise to relabel an already-open system dialog.

@@ -979,7 +979,7 @@
                       </Grid>
                       <TextBlock
                         Text="{x:Bind ConnectionText, Mode=OneWay}"
-                        AutomationProperties.Name="{x:Bind ConnectionHint, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind controls:TipText.AccessibleName(ConnectionText, ConnectionHint), Mode=OneWay}"
                         VerticalAlignment="Center"
                       />
                       <FontIcon

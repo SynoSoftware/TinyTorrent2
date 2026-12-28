@@ -541,9 +541,9 @@ internal sealed partial class Details : UserControl, IDisposable
                 else
                     apply();
             };
-            var tip = text.Format("library", "filter_tip", text.Get("library", section), value);
+            var tip = text.Format("library", "filter_tip", text.Get("library", section));
             ToolTipService.SetToolTip(link, tip);
-            AutomationProperties.SetName(link, tip);
+            AutomationProperties.SetHelpText(link, tip);
             return link;
         }
 

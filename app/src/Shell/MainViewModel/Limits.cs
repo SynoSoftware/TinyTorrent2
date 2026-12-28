@@ -84,7 +84,12 @@ public sealed partial class MainViewModel
         Restriction != Restriction.Paused
         && _limits is { } limits
         && (limits.DownloadCap > 0 || limits.UploadCap > 0);
-    public string RestrictionTip => IsSessionPaused ? PauseStatus : AlternativeTip;
+
+    // What RestrictionStatus leaves out, or null when it says everything.
+    public string? RestrictionTip =>
+        PausedBy == PauseReason.Adapter ? PauseStatus
+        : ShowsAlternativeLimits ? AlternativeTip
+        : null;
     public bool ShowsAlternativeLimits => Restriction == Restriction.Alternative;
     private string AlternativeStatus =>
         HasSchedule && Settings.Schedule.NextChange(DateTime.Now) is { } change
@@ -132,8 +137,14 @@ public sealed partial class MainViewModel
     public string UploadCap => Text.SpeedLimit(_limits?.UploadCap);
     public string DownloadStatus => RateStatus(_downloadRate, _limits?.DownloadCap);
     public string UploadStatus => RateStatus(_uploadRate, _limits?.UploadCap);
-    public string DownloadTip => RateTip("download_rate", _downloadRate, _limits?.DownloadCap);
-    public string UploadTip => RateTip("upload_rate", _uploadRate, _limits?.UploadCap);
+    public string DownloadTip => RateTip("download_rate", _limits?.DownloadCap, true);
+    public string UploadTip => RateTip("upload_rate", _limits?.UploadCap, true);
+
+    // DownloadStatus and UploadStatus show the limit, so their tooltips leave it out.
+    public string DownloadStatusTip =>
+        RateTip("download_rate", _limits?.DownloadCap, !ShowsCap(_limits?.DownloadCap));
+    public string UploadStatusTip =>
+        RateTip("upload_rate", _limits?.UploadCap, !ShowsCap(_limits?.UploadCap));
     public string PauseStatus =>
         PausedBy switch
         {
@@ -165,26 +176,28 @@ public sealed partial class MainViewModel
     }
 
     // A cap means nothing while transfers are paused, so the rate shows alone.
+    private bool ShowsCap(int? cap) => cap > 0 && !IsSessionPaused;
+
     private string RateStatus(double rate, int? cap) =>
-        cap > 0 && !IsSessionPaused
+        ShowsCap(cap)
             ? Text.Format("window", "rate_cap", Rate(rate), Text.SpeedLimit(cap))
             : Rate(rate);
 
-    private string RateTip(string key, double rate, int? cap)
+    private string RateTip(string key, int? cap, bool hasLimit)
     {
-        var current = Text.Format("window", key, Rate(rate));
+        var name = Text.Get("window", key);
         if (_limits is not { } limits)
-            return current;
+        {
+            return name;
+        }
         if (limits.Profile == LimitProfile.None)
-            return current + "\n" + Text.Get("transfer_limits", "unlimited");
-        var pair = Text.Get("window", HasAlternativeLimits ? "alternative_pair" : "speed_pair");
-        return current
-            + "\n"
-            + (
-                cap > 0
-                    ? Text.Format("window", "rate_limit", Text.SpeedLimit(cap), pair)
-                    : Text.Format("window", "no_rate_limit", pair)
-            );
+        {
+            return name + "\n" + Text.Get("transfer_limits", "unlimited");
+        }
+        var source = Text.Format("window", "rate_source", LimitsTitle(limits.Profile));
+        return hasLimit
+            ? name + "\n" + Text.Format("window", "rate_limit", Text.SpeedLimit(cap)) + "\n" + source
+            : name + "\n" + source;
     }
 
     private string LimitLabel(LimitProfile profile) =>
@@ -274,7 +287,7 @@ public sealed partial class MainViewModel
             return;
         Notifications.Announce(
             HasRestriction
-                ? RestrictionTip
+                ? RestrictionTip is { } tip ? RestrictionStatus + "\n" + tip : RestrictionStatus
                 : Text.Get(
                     "window",
                     was.Kind == Restriction.Paused ? "resumed_status" : "alternative_off"

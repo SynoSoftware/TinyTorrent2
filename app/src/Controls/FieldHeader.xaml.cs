@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Syno.TinyTorrent.Shared;
 
 namespace Syno.TinyTorrent.Controls;
 
@@ -53,7 +54,7 @@ public sealed partial class FieldHeader : UserControl
             var button = (Button)FindName(nameof(CautionButton));
             button.Visibility = Visibility.Visible;
             CautionText.Text = Caution;
-            IconButton.Name(button, Caution);
+            IconButton.Name(button, Headline.Lines(Caution));
         }
         else if (CautionButton is not null)
         {

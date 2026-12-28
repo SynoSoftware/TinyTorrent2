@@ -341,7 +341,8 @@ public sealed partial class SettingsRow : ContentControl
             " ",
             new[] { Error, caption, Caution, Unit }.Where(text => text.Length > 0)
         );
-        var tip = string.Join(" ", new[] { Error, Caution }.Where(text => text.Length > 0));
+        // The header shows the error, and only an icon for the caution.
+        var tip = Headline.Lines(Caution);
         // A disabled control shows no tooltip and passes the pointer to its
         // parent, so the presenter around it shows the tooltip instead.
         var disabled = Content is Control { IsEnabled: false };

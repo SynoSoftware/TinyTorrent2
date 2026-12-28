@@ -56,8 +56,9 @@ public sealed partial class AboutPage : UserControl
     private void RefreshText()
     {
         VersionLabel.Text = Main.Text.Get("about", "version_label");
-        TelemetryHint.Text = Main.Text.Get("about", "telemetry_hint");
-        AutomationProperties.SetHelpText(Promises, TelemetryHint.Text);
+        var telemetry = Main.Text.Get("about", "telemetry_hint");
+        ToolTipService.SetToolTip(Promises, telemetry);
+        AutomationProperties.SetHelpText(Promises, telemetry);
         _company.Header = Main.Text.Get("about", "company");
         _source.Header = Main.Text.Get("about", "source");
         _source.Description = Main.Text.Get("about", "source_detail");

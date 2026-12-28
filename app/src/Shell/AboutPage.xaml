@@ -58,11 +58,7 @@
               LineHeight="21"
               LineStackingStrategy="BlockLineHeight"
               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            >
-              <ToolTipService.ToolTip>
-                <TextBlock x:Name="TelemetryHint" MaxWidth="360" TextWrapping="Wrap" />
-              </ToolTipService.ToolTip>
-            </TextBlock>
+            />
             <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,16,0,0">
               <TextBlock
                 x:Name="VersionLabel"

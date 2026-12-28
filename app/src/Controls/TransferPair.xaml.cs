@@ -51,7 +51,8 @@ public sealed partial class TransferPair : UserControl
         set => SetValue(TotalProperty, value);
     }
 
-    // What Narrator reads and the tooltip shows for the whole value.
+    // What Narrator reads for the whole value, and the tooltip shows while the
+    // value is cut off.
     public string Description
     {
         get => (string)GetValue(DescriptionProperty);

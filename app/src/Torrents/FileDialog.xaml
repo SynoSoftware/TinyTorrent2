@@ -9,7 +9,11 @@
 >
   <UserControl.Resources>
     <DataTemplate x:Key="FileDialogTorrentTemplate" x:DataType="torrents:Torrent">
-      <Grid ColumnSpacing="16" MinHeight="32">
+      <Grid
+        ColumnSpacing="16"
+        MinHeight="32"
+        ToolTipService.ToolTip="{x:Bind SavePath, Mode=OneWay}"
+      >
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
@@ -18,14 +22,8 @@
           Text="{x:Bind Name, Mode=OneWay}"
           Style="{StaticResource TinyTorrentIdentityTextStyle}"
           IsTextSelectionEnabled="True"
-        >
-          <ToolTipService.ToolTip>
-            <StackPanel>
-              <TextBlock Text="{x:Bind Name, Mode=OneWay}" />
-              <TextBlock Text="{x:Bind SavePath, Mode=OneWay}" FlowDirection="LeftToRight" />
-            </StackPanel>
-          </ToolTipService.ToolTip>
-        </TextBlock>
+          controls:Trimming.ShowsToolTip="True"
+        />
         <TextBlock
           Grid.Column="1"
           Text="{x:Bind SizeText, Mode=OneWay}"
@@ -42,7 +40,7 @@
         AutomationProperties.HelpText="{x:Bind Names, Mode=OneWay}"
       >
         <ToolTipService.ToolTip>
-          <ToolTip Visibility="{x:Bind HasNames, Mode=OneWay}">
+          <ToolTip ContentTemplate="{x:Null}" Visibility="{x:Bind HasNames, Mode=OneWay}">
             <TextBlock
               Text="{x:Bind Names, Mode=OneWay}"
               MaxWidth="456"
@@ -62,7 +60,7 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Grid>
+        <Grid ToolTipService.ToolTip="{x:Bind Torrent.SavePath, Mode=OneWay}">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
@@ -80,14 +78,8 @@
             Text="{x:Bind Torrent.Name, Mode=OneWay}"
             Style="{StaticResource TinyTorrentIdentityTextStyle}"
             IsTextSelectionEnabled="True"
-          >
-            <ToolTipService.ToolTip>
-              <StackPanel>
-                <TextBlock Text="{x:Bind Torrent.Name, Mode=OneWay}" />
-                <TextBlock Text="{x:Bind Torrent.SavePath, Mode=OneWay}" FlowDirection="LeftToRight" />
-              </StackPanel>
-            </ToolTipService.ToolTip>
-          </TextBlock>
+            controls:Trimming.ShowsToolTip="True"
+          />
         </Grid>
         <ContentPresenter
           Grid.Column="1"

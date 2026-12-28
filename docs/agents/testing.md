@@ -232,6 +232,13 @@ the first rendered frame, and over the following 1.2 s. The first count is the
 same with the inspector open or closed when the inspector's work waits for
 later frames.
 
+`app/tests/TextChecks.ps1` measures the catalogues' texts, so it needs no build
+and takes seconds. In every language it fails when a tooltip is wider than
+[the contract](../contracts/ui.md) allows, and when a sentence of a message is
+wider than a notification. It measures a tooltip whose key ends in `_tip` or
+whose text lists facts; it does not see a tooltip under another key, or one
+whose text the code composes.
+
 `app/tests/AddSourceChecks.ps1 -BinaryDirectory <built-app-folder>` checks that
 a reconnect preserves file choices, including one whose send failed, and that a
 dialog's opt-out turns off the settings passed to it in one save. It reads the

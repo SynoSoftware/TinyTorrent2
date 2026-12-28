@@ -320,12 +320,12 @@
                 <StackPanel x:Name="TestOptions" Grid.Column="1" Orientation="Horizontal" Spacing="16">
                   <RadioButton GroupName="ConnectionTestSize" IsChecked="{x:Bind Model.QuickTest, Mode=OneWay}"
                     IsEnabled="{x:Bind Model.CanTest, Mode=OneWay}"
-                    Checked="OnQuick" ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'quick_allowance'), Mode=OneWay}">
+                    Checked="OnQuick" ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'quick_tip'), Mode=OneWay}">
                     <TextBlock Text="{x:Bind Model.Text.Get('connection_setup', 'quick'), Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                   </RadioButton>
                   <RadioButton GroupName="ConnectionTestSize" IsChecked="{x:Bind Model.LongerTest, Mode=OneWay}"
                     IsEnabled="{x:Bind Model.CanTest, Mode=OneWay}"
-                    Checked="OnLonger" ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'longer_allowance'), Mode=OneWay}">
+                    Checked="OnLonger" ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'longer_tip'), Mode=OneWay}">
                     <TextBlock Text="{x:Bind Model.Text.Get('connection_setup', 'longer'), Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                   </RadioButton>
                 </StackPanel>

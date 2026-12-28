@@ -879,8 +879,7 @@ finish.
   person must choose and neither answer is expected; the glyph names the
   subject, because the title has two acts.
 - **List:** as Remove's, grouped by folder when there are several, each
-  torrent's name trimmed with its
-  name and folder in a tooltip, and at the right the count and size of its
+  torrent's name trimmed, with its folder in a tooltip, and at the right the count and size of its
   missing files. The count's tooltip names the missing files, ten at most and
   then how many more, within the width a tooltip fits, because the person
   decides by which files are gone; the check box's accessible help text carries
@@ -901,8 +900,9 @@ finish.
   jumps over a dot, and Cancel. Their tooltips say what the
   word leaves out: Redownload downloads the missing files of the checked
   torrents again into their folders; Skip unchecks them, and the person can
-  check them in Files later; Cancel decides later, and the message bar keeps
-  the question. Skip is the default, by the
+  check them in Files later; Cancel decides later, and the files stay missing
+  until then. Its tooltip does not promise the message bar, because a closed
+  one stays closed until more files go missing. Skip is the default, by the
   [Buttons](../ui.md#buttons) exception for an act the person did not choose:
   the files were most likely deleted on purpose. There is no Don't show again: a remembered answer
   would download or skip files without asking.

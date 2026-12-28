@@ -33,7 +33,7 @@ public sealed class Tracker : INotifyPropertyChanged
     public string StatusHint =>
         _endpoints.Length == 0
             ? _text.Get("trackers", "endpoints_pending")
-            : string.Join("\n\n", _endpoints.Select(Describe));
+            : string.Join("\n", _endpoints.Select(Describe));
     public string DownloadsHint => _text.Get("trackers", "downloads_hint");
     public string NextHint => _text.Get("trackers", "next_hint");
     public string TierText => (Tier + 1).ToString(CultureInfo.CurrentCulture);
@@ -105,7 +105,8 @@ public sealed class Tracker : INotifyPropertyChanged
             _text.Get(endpoint.Status),
             endpoint.Failures
         );
-        return endpoint.Message.Length == 0 ? summary : summary + "\n" + endpoint.Message;
+        // The tab puts the message under the endpoint's status.
+        return endpoint.Message.Length == 0 ? summary : summary + "\n\t" + endpoint.Message;
     }
 
     private static TrackerStatus ReadStatus(JsonElement data) =>
