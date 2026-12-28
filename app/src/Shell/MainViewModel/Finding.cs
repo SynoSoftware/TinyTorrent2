@@ -305,7 +305,7 @@ public sealed partial class MainViewModel
             CloseWindow
         );
         yield return new(Text.Get("commands", "exit"), string.Empty, SuggestionScope.Command, Exit);
-        yield return new(RestartText, string.Empty, SuggestionScope.Command, Restart);
+        yield return new(Text.Word(Act.Restart), string.Empty, SuggestionScope.Command, Restart);
         foreach (
             var (key, command) in new (string, ICommand)[]
             {

@@ -44,7 +44,7 @@ public sealed partial class FolderBox : Grid
     );
 
     private readonly TextBox _path = new() { FlowDirection = FlowDirection.LeftToRight };
-    private readonly ActionButton _browse = new() { Glyph = Segoe.FolderSearch };
+    private readonly ActionButton _browse = new() { Glyph = Act.Browse.Glyph };
 
     public Setting? Setting
     {

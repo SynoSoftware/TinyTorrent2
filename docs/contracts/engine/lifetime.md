@@ -292,7 +292,7 @@ when they start a missing one, so a moved copy keeps working and no entry
 points to a deleted folder. Entries that start another existing copy stay
 with it, because running a test copy, a build output or a second download
 must not take them from the installed copy and leave them broken when that
-copy is deleted. Use this copy in Settings moves an entry to
+copy is deleted. Switch in Settings moves an entry to
 this copy. A copy that is not on a fixed local drive counts as existing,
 because checking a network path can stall the engine and a removable drive
 can return. Handler entries without the recorded request are the remains of a

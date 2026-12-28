@@ -3,7 +3,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Syno.TinyTorrent.Controls"
-  xmlns:icons="using:Syno"
+  xmlns:shared="using:Syno.TinyTorrent.Shared"
 >
   <UserControl.Resources>
     <ResourceDictionary>
@@ -129,9 +129,9 @@
         <StackPanel Orientation="Horizontal" Spacing="12">
           <local:ActionButton
             x:Name="AddPeriod"
-            Glyph="{x:Bind icons:Segoe.Plus}"
+            Glyph="{x:Bind shared:Act.Add.Glyph}"
             IsEnabled="{x:Bind Model.CanEdit, Mode=OneWay}"
-            Text="{x:Bind Model.Text.Get('window', 'add'), Mode=OneWay}"
+            Text="{x:Bind Model.Text.Word(shared:Act.Add), Mode=OneWay}"
             ToolTipService.ToolTip="{x:Bind Model.Text.Get('settings', 'add_period_tip'), Mode=OneWay}"
             Click="OnAdd"
             AutomationProperties.AutomationId="AddPeriod"

@@ -48,7 +48,7 @@ public sealed partial class BatchDialog : UserControl, IDraft
         new(
             _library.Text.Get("library", "fetch_metadata"),
             Segoe.Film,
-            new DialogButton(_library.Text.Get("library", "fetch"), Segoe.Download)
+            Act.Fetch.Button(_library.Text)
         )
         {
             SubjectDetail = _library.Text.Format(

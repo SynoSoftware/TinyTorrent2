@@ -415,19 +415,19 @@ public sealed partial class MainWindow
                     () =>
                         new DialogLabels(
                             Model.Text.Get("changes", question.Key + "_title"),
-                            question.Glyph,
-                            new DialogButton(
-                                question.Submit(),
-                                question.Glyph,
+                            question.Submit.Glyph,
+                            question.Submit.Button(
+                                Model.Text,
                                 Model.Text.Get("changes", question.Key + "_save_tip")
                             )
                         )
                         {
-                            Secondary = new DialogButton(
-                                Model.Text.Get("changes", "discard"),
-                                Syno.Segoe.Undo2,
+                            Secondary = Act.Discard.Button(
+                                Model.Text,
                                 Model.Text.Get("changes", question.Key + "_discard_tip")
                             ),
+                            Subject = draft.Labels.Subject,
+                            SubjectDetail = draft.Labels.SubjectDetail,
                             Default = ContentDialogButton.Close,
                         },
                     () =>

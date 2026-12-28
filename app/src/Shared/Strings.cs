@@ -184,6 +184,8 @@ public sealed class Strings
     internal string Get(LibraryConfiguration configuration) =>
         Get("library", configuration.ToString().ToLowerInvariant());
 
+    public string Word(Act act) => Get("acts", act.Key);
+
     internal string Get(FileKind kind) => Get("library", kind.ToString().ToLowerInvariant());
 
     internal string Get(InspectorSection section) =>

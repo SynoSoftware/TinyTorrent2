@@ -189,7 +189,7 @@ public sealed partial class MainWindow
 
     private void ShowLabels(Dialog dialog, DialogLabels labels)
     {
-        var close = labels.Close ?? DialogButton.Cancel(Model.Text);
+        var close = labels.Close ?? Act.Cancel.Button(Model.Text);
         dialog.Title = labels.Title;
         dialog.Subject = labels.Subject;
         dialog.SubjectDetail = labels.SubjectDetail;
@@ -350,7 +350,7 @@ public sealed partial class MainWindow
                 new DialogLabels(
                     Model.Text.Get("window", "delete_database_title"),
                     Segoe.Database,
-                    DialogButton.Delete(Model.Text, Model.Text.Get("window", "delete_database_tip"))
+                    Act.Delete.Button(Model.Text, Model.Text.Get("window", "delete_database_tip"))
                 ),
             () =>
                 Lines(
@@ -416,16 +416,11 @@ public sealed partial class MainWindow
                         new DialogLabels(
                             Model.Text.Get("unfinished", "title"),
                             Segoe.ListChecks,
-                            new DialogButton(
-                                Model.Text.Get("unfinished", "continue"),
-                                Segoe.Play,
-                                Model.Text.Get("unfinished", "continue_tip")
-                            )
+                            Act.Continue.Button(Model.Text, Model.Text.Get("unfinished", "continue_tip"))
                         )
                         {
-                            Secondary = new DialogButton(
-                                Model.Text.Get("unfinished", "abandon"),
-                                Segoe.Undo2,
+                            Secondary = Act.Discard.Button(
+                                Model.Text,
                                 Model.Text.Get("unfinished", "abandon_tip")
                             ),
                         },

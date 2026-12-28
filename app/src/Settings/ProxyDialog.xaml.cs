@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Syno.TinyTorrent.Controls;
+using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shell;
 
 namespace Syno.TinyTorrent.Settings;
@@ -49,7 +50,7 @@ public sealed partial class ProxyDialog : UserControl
 
     private void RefreshStatus()
     {
-        Status.Check.Text = Model.Text.Get("settings", "check");
+        Status.Check.Show(Act.Check, Model.Text);
         ToolTipService.SetToolTip(Status.Check, Model.Text.Get("settings", "check_tip"));
         var feedback = Proxy.IsChecking
             ? Model.Text.Get("settings", "proxy_checking")

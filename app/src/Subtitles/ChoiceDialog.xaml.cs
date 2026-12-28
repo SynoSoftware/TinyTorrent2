@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Syno.TinyTorrent.Shared;
 
 namespace Syno.TinyTorrent.Subtitles;
 
@@ -61,7 +62,7 @@ public sealed partial class ChoiceDialog : UserControl
         AutomationProperties.SetName(LanguageBox, LanguageRow.Header);
         AutomationProperties.SetName(Results.List, text.Get("subtitles", "candidates"));
         LanguageBox.IsEnabled = Draft.CanChooseLanguage;
-        Search.Text = text.Get("subtitles", "search");
+        Search.Show(Act.Search, text);
         Search.IsEnabled = Draft.CanSearch;
         ToolTipService.SetToolTip(SearchHost, Draft.SearchTip);
         AutomationProperties.SetHelpText(Search, Draft.SearchTip);

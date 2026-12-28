@@ -624,9 +624,7 @@ public sealed partial class MainWindow
                     InfoBarSeverity.Error,
                     new(
                         command,
-                        Model.RestartText,
-                        Syno.Segoe.RotateCcw,
-                        string.Empty
+                        Act.Restart.Button(text)
                     )
                 )
             ),
@@ -638,9 +636,7 @@ public sealed partial class MainWindow
                     InfoBarSeverity.Error,
                     new(
                         command,
-                        text.Get("commands", "open_folder"),
-                        Syno.Segoe.FolderOpen,
-                        string.Empty
+                        Act.OpenFolder.Button(text)
                     )
                 )
             ),
@@ -652,15 +648,11 @@ public sealed partial class MainWindow
                     InfoBarSeverity.Error,
                     new(
                         command,
-                        text.Get("inspector", "retry"),
-                        Syno.Segoe.RotateCcw,
-                        string.Empty
+                        Act.Retry.Button(text)
                     ),
                     new(
                         Model.OpenDataFolder,
-                        text.Get("commands", "open_folder"),
-                        Syno.Segoe.FolderOpen,
-                        text.Get("window", "database_folder_tip")
+                        Act.OpenFolder.Button(text, text.Get("window", "database_folder_tip"))
                     )
                 )
             ),
@@ -672,9 +664,7 @@ public sealed partial class MainWindow
                     InfoBarSeverity.Warning,
                     new(
                         command,
-                        text.Get("notifications", "settings"),
-                        Syno.Segoe.Settings,
-                        string.Empty
+                        Act.Settings.Button(text)
                     )
                 )
             ),
@@ -686,9 +676,7 @@ public sealed partial class MainWindow
                     InfoBarSeverity.Warning,
                     new(
                         command,
-                        text.Get("notifications", "settings"),
-                        Syno.Segoe.Settings,
-                        string.Empty
+                        Act.Settings.Button(text)
                     )
                 )
             ),
@@ -1871,7 +1859,7 @@ public sealed partial class MainWindow
                         || toast.Severity != InfoBarSeverity.Informational
                         || toast.Message != Model.ResumeMessage
                         || !toast.Message.Contains(target.Name, StringComparison.Ordinal)
-                        || toast.ActionText != Model.Text.Get("notifications", "resume")
+                        || toast.ActionText != Model.Text.Word(Act.Resume)
                         || target.State != TorrentState.AllPaused
                     )
                         throw new InvalidOperationException(

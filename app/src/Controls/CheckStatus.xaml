@@ -14,7 +14,6 @@
     <controls:ActionButton
       x:Name="Check"
       x:FieldModifier="internal"
-      Glyph="{x:Bind icons:Segoe.Plug}"
     />
     <ProgressRing
       x:Name="Progress"

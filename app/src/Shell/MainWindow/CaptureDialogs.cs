@@ -3,6 +3,7 @@ using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Engine;
 using Syno.TinyTorrent.Torrents;
 
@@ -124,9 +125,7 @@ public sealed partial class MainWindow
                     InfoBarSeverity.Error,
                     new(
                         Model.Restart,
-                        Model.RestartText,
-                        Syno.Segoe.RotateCcw,
-                        Model.Text.Get("connection", "restart_tip")
+                        Act.Restart.Button(Model.Text, Model.Text.Get("connection", "restart_tip"))
                     )
                 );
                 var workspace = new

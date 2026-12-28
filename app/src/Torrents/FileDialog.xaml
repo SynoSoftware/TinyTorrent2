@@ -5,6 +5,7 @@
   xmlns:controls="using:Syno.TinyTorrent.Controls"
   xmlns:torrents="using:Syno.TinyTorrent.Torrents"
   xmlns:icons="using:Syno"
+  xmlns:shared="using:Syno.TinyTorrent.Shared"
 >
   <UserControl.Resources>
     <DataTemplate x:Key="FileDialogTorrentTemplate" x:DataType="torrents:Torrent">
@@ -430,10 +431,10 @@
             FlowDirection="LeftToRight"
           />
           <controls:ActionButton
-            Glyph="{x:Bind icons:Segoe.FolderSearch}"
+            Glyph="{x:Bind shared:Act.Browse.Glyph}"
             ToolTipService.ToolTip="{x:Bind Model.Text.Get('file_action', 'browse_tip'), Mode=OneWay}"
             x:Name="Browse"
-            Text="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
+            Text="{x:Bind Model.Text.Word(shared:Act.Browse), Mode=OneWay}"
             AutomationProperties.AutomationId="MoveBrowse"
             Grid.Row="1"
             Grid.Column="2"
@@ -483,10 +484,10 @@
       >
         <InfoBar.ActionButton>
           <controls:ActionButton
-            Glyph="{x:Bind icons:Segoe.RotateCw}"
+            Glyph="{x:Bind shared:Act.Retry.Glyph}"
             ToolTipService.ToolTip="{x:Bind Model.Text.Get('file_action', 'refresh_tip'), Mode=OneWay}"
             x:Name="Refresh"
-            Text="{x:Bind Model.Text.Get('file_action', 'refresh'), Mode=OneWay}"
+            Text="{x:Bind Model.Text.Word(shared:Act.Retry), Mode=OneWay}"
             AutomationProperties.AutomationId="RefreshFileScope"
             Click="OnRefresh"
             IsEnabled="{x:Bind Draft.CanRefresh, Mode=OneWay}"
@@ -505,10 +506,10 @@
       >
         <InfoBar.ActionButton>
           <controls:ActionButton
-            Glyph="{x:Bind icons:Segoe.RotateCcw}"
+            Glyph="{x:Bind shared:Act.Restart.Glyph}"
             ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection', 'restart_tip'), Mode=OneWay}"
             AutomationProperties.AutomationId="FileRestart"
-            Text="{x:Bind Model.RestartText, Mode=OneWay}"
+            Text="{x:Bind Model.Text.Word(shared:Act.Restart), Mode=OneWay}"
             Command="{x:Bind Model.Restart}"
           />
         </InfoBar.ActionButton>

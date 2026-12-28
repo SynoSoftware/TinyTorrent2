@@ -282,7 +282,6 @@ public sealed partial class Inspector : INotifyPropertyChanged
         };
     public ICommand Restart => _owner.Restart;
     public bool CanRestart => _owner.CanRestart;
-    public string RestartText => _owner.RestartText;
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? TextChanged;
     internal event EventHandler? RecoveryRequested;

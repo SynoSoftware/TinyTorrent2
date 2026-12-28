@@ -32,7 +32,7 @@ Force fetch permits one fresh attempt for that item, not a provider-wide reset.
 A provider-imposed wait shows its deadline and has no force override; credentials
 that need correction offer Settings. Repeated submission is disabled while pending.
 
-A subtitle batch uses a scope selector and one Find button. Library's
+A subtitle batch uses a scope selector and one Search button. Library's
 batch instead groups videos by the provider's last answer, as described below.
 Both reuse the native interaction pattern, not a new generic batch framework.
 The three subtitle scopes have nested counts, for example a selection with one

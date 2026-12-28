@@ -13,13 +13,13 @@ internal sealed class Settings : UserControl
     private readonly ComboBox _extras = new() { Width = 260 };
     private readonly Batch _batch;
     private readonly ActionButton _find = new();
-    private readonly ActionButton _scan = new() { Glyph = Segoe.FolderSearch };
+    private readonly ActionButton _scan = new();
     private readonly CheckStatus _scanStatus = new();
     private readonly SettingsRow _scanRow;
     private bool _scanning;
     private ScanResult? _scanned;
-    private readonly ActionButton _check = new() { Glyph = Segoe.Plug };
-    private readonly ActionButton _edit = new() { Glyph = Segoe.Pencil };
+    private readonly ActionButton _check = new();
+    private readonly ActionButton _edit = new();
     private readonly Button _information = new()
     {
         Content = new FontIcon
@@ -114,11 +114,10 @@ internal sealed class Settings : UserControl
         _batch.PropertyChanged += (_, _) =>
         {
             _find.IsEnabled = _batch.CanAct;
-            _find.Glyph = _batch.ActionGlyph;
-            _find.Text = _batch.ActionText;
-            ToolTipService.SetToolTip(_find, _batch.ActionHint);
+            _find.Show(_batch.Act, Text);
+            ToolTipService.SetToolTip(_find, _batch.Tip);
         };
-        _find.Click += async (_, _) => await _batch.Act();
+        _find.Click += async (_, _) => await _batch.Toggle();
         _scan.Click += async (_, _) => await Scan();
         AutomationProperties.SetAutomationId(_check, "SubtitleCheck");
         AutomationProperties.SetAutomationId(_edit, "SubtitleEdit");
@@ -363,11 +362,11 @@ internal sealed class Settings : UserControl
         _languageCustom.Content = T("choose_languages");
         _scanRow.Header = T("scan_folders");
         _scanRow.Description = T("scan_short_hint");
-        _scan.Text = T("scan");
+        _scan.Show(Act.Scan, Text);
         ToolTipService.SetToolTip(_scan, T("scan_hint"));
         _batch.Refresh();
-        _check.Text = T("check");
-        _edit.Text = T("edit");
+        _check.Show(Act.Check, Text);
+        _edit.Show(Act.Edit, Text);
         ToolTipService.SetToolTip(_check, T("check_hint"));
         ToolTipService.SetToolTip(_edit, T("edit_hint"));
         AutomationProperties.SetName(_language, T("languages"));

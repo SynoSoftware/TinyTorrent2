@@ -30,17 +30,17 @@ public sealed class MissingDraft : FileDraft
         new(
             Text.Get("missing", "title"),
             Segoe.Files,
-            DialogButton.Redownload(
+            Act.Redownload.Button(
                 Text,
                 Text.FormatCount("missing", "redownload_tip", _questions.Count)
             )
         )
         {
-            Secondary = DialogButton.Skip(
+            Secondary = Act.Skip.Button(
                 Text,
                 Text.FormatCount("missing", "skip_tip", _questions.Count)
             ),
-            Close = DialogButton.Cancel(Text, Text.Get("missing", "cancel_tip")),
+            Close = Act.Cancel.Button(Text, Text.Get("missing", "cancel_tip")),
             Subject = Subject,
             SubjectDetail = ListedFolders,
             Detail = ShowsList ? Total : null,
@@ -116,7 +116,7 @@ public sealed class MissingDraft : FileDraft
             new { torrents = Listed(questions), answer = word },
             Requester.Person
         );
-        Owner.Notifications.AnnounceAccepted("missing", word);
+        Owner.Notifications.AnnounceAccepted("acts", word);
     }
 
     // The engine keeps the message bar closed for these questions, also after

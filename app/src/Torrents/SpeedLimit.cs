@@ -29,7 +29,7 @@ public sealed class SpeedLimit : IDraft
         new(
             _owner.Text.Get("speed_limit", "title"),
             Segoe.Gauge,
-            DialogButton.Save(_owner.Text, _owner.Text.Get("speed_limit", "save_tip"))
+            Act.Save.Button(_owner.Text, _owner.Text.Get("speed_limit", "save_tip"))
         )
         {
             Subject = _name,

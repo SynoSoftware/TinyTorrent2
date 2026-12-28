@@ -13,7 +13,7 @@ internal static class OriginActions
         if (browser.Origins.Count <= 1)
             return new MenuCommand(
                 text,
-                Segoe.LocateFixed,
+                Act.ShowTorrents.Glyph,
                 Command(browser, browser.Origins.FirstOrDefault())
             )
             {
@@ -21,10 +21,10 @@ internal static class OriginActions
             };
         return new MenuSubmenu(
             text,
-            Segoe.LocateFixed,
+            Act.ShowTorrents.Glyph,
             browser.Origins.Select(origin => new MenuCommand(
                 origin.Name,
-                Segoe.LocateFixed,
+                Act.ShowTorrents.Glyph,
                 Command(browser, origin)
             )).ToArray()
         )

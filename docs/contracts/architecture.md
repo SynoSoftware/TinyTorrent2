@@ -916,9 +916,9 @@ Updates use the same release installer, after the coordinated
 [Exit](engine/lifetime.md#closing-and-shutdown). When TinyTorrent was running before the
 update, the installer starts it again, so downloads do not stay stopped until
 the person remembers to open it. It starts in the tray, or with its window when
-Update now passed `/OPEN=1`, because that person was using the window. Setup's
+Update passed `/OPEN=1`, because that person was using the window. Setup's
 last page offers Open TinyTorrent, checked, after every installation and update
-except one that needs a restart, and except when Update now reopened the window.
+except one that needs a restart, and except when Update reopened the window.
 A second start brings the running window to the front. If the installed executable cannot start,
 Setup uses the bundled engine to request Exit; a running application's refused
 Exit still stops replacement to protect unfinished input. Windows Restart Manager
@@ -930,13 +930,13 @@ Without an update check, most installations keep an old libtorrent and its known
 network-facing defects. When the window opens, WinUI asks the project's release
 page for the latest version, at most once a day, unless the Check for updates
 setting is off. A newer release shows an Update available notification with an
-Update now button, through the existing notification owner, and the passive
+Update button, through the existing notification owner, and the passive
 footer notice when space permits. Automatic discovery never opens a dialog.
 Help > Check for updates is available regardless of that setting and checks
 immediately, bypassing the daily cache. A manual check reports either the same
 update notification or that TinyTorrent is up to date. A failed check reports
 the failure, and another manual check can retry immediately.
-Installing it is the person's action: Update now downloads the release's
+Installing it is the person's action: Update downloads the release's
 installer through the saved proxy and network adapter, checks it, and runs it
 without questions, as the update above describes. The check depends on the
 running program. A TinyTorrent whose signature Windows trusts runs only an
@@ -954,13 +954,13 @@ API, without credentials, with an eight-second limit. Cache the attempt before
 requesting, including an unsuccessful attempt, so reopening an offline window
 does not repeat the request within 24 hours. Every engine snapshot asks whether
 a check is due, and only a due check starts, because a check that starts
-disables Check for updates and Update now while it runs. Unavailable releases
+disables Check for updates and Update while it runs. Unavailable releases
 and network failures do not interrupt torrent work. Turning the setting off
 cancels an automatic check; a manual check remains independent of that
 preference.
 Closing WinUI or losing the confirmed route cancels either check. Requests use
 only the project's release API; downloading and running Setup requires the
-person's Update now action.
+person's Update action.
 
 Sign public release artifacts; validate installation, upgrade, and uninstall
 with the chosen prerequisites before publication. A future winget listing can

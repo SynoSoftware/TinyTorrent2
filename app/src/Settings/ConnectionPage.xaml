@@ -5,6 +5,7 @@
   xmlns:settings="using:Syno.TinyTorrent.Settings"
   xmlns:controls="using:Syno.TinyTorrent.Controls"
   xmlns:icons="using:Syno"
+  xmlns:shared="using:Syno.TinyTorrent.Shared"
 >
   <UserControl.Resources>
     <DataTemplate x:Key="ChangeRow" x:DataType="settings:ConnectionChange">
@@ -330,9 +331,9 @@
                 </StackPanel>
                 <Grid x:Name="TestActions" Grid.Column="2" VerticalAlignment="Center">
                   <controls:ActionButton
-                    Text="{x:Bind Model.TestLabel, Mode=OneWay}"
+                    Text="{x:Bind Model.Text.Word(Model.TestAct), Mode=OneWay}"
                     HorizontalAlignment="Stretch"
-                    Glyph="{x:Bind icons:Segoe.Gauge}"
+                    Glyph="{x:Bind Model.TestAct.Glyph, Mode=OneWay}"
                     ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'test_hint'), Mode=OneWay}"
                     Visibility="{x:Bind controls:Visibilities.Unless(Model.IsTesting), Mode=OneWay}"
                     IsEnabled="{x:Bind Model.CanTest, Mode=OneWay}"
@@ -340,9 +341,9 @@
                     AutomationProperties.AutomationId="ConnectionTest"
                   />
                   <controls:ActionButton
-                    Text="{x:Bind Model.Text.Get('connection_setup', 'cancel_test'), Mode=OneWay}"
+                    Text="{x:Bind Model.Text.Word(shared:Act.Cancel), Mode=OneWay}"
                     HorizontalAlignment="Stretch"
-                    Glyph="{x:Bind icons:Segoe.X}"
+                    Glyph="{x:Bind shared:Act.Cancel.Glyph}"
                     ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'cancel_test_hint'), Mode=OneWay}"
                     Visibility="{x:Bind Model.IsTesting, Mode=OneWay}"
                     IsEnabled="{x:Bind Model.CanCancelTest, Mode=OneWay}"
@@ -399,9 +400,9 @@
                       controls:Trimming.ShowsToolTip="True" />
                   </StackPanel>
                   <Grid Grid.Row="1" MinHeight="32" Margin="0,8,0,0">
-                    <controls:ActionButton HorizontalAlignment="Right" Text="{x:Bind Model.Text.Get('connection_setup', 'resume'), Mode=OneWay}"
+                    <controls:ActionButton HorizontalAlignment="Right" Text="{x:Bind Model.Text.Word(shared:Act.Resume), Mode=OneWay}"
                       Visibility="{x:Bind Model.IsHolding, Mode=OneWay}" IsEnabled="{x:Bind Model.CanLeave, Mode=OneWay}"
-                      Glyph="{x:Bind icons:Segoe.Play}" Click="OnResume"
+                      Glyph="{x:Bind shared:Act.Resume.Glyph}" Click="OnResume"
                       ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'resume_hint'), Mode=OneWay}" />
                   </Grid>
                 </Grid>
@@ -760,8 +761,8 @@
             />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <controls:ActionButton
-                Text="{x:Bind Model.Text.Get('connection_setup', 'apply'), Mode=OneWay}"
-                Glyph="{x:Bind icons:Segoe.Check}"
+                Text="{x:Bind Model.Text.Word(shared:Act.Apply), Mode=OneWay}"
+                Glyph="{x:Bind shared:Act.Apply.Glyph}"
                 Style="{StaticResource AccentButtonStyle}"
                 IsEnabled="{x:Bind Model.CanApply, Mode=OneWay}"
                 Click="OnApply"
@@ -769,8 +770,8 @@
                 ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'apply_hint'), Mode=OneWay}"
               />
               <controls:ActionButton
-                Text="{x:Bind Model.Text.Get('dialog', 'cancel'), Mode=OneWay}"
-                Glyph="{x:Bind icons:Segoe.X}"
+                Text="{x:Bind Model.Text.Word(shared:Act.Cancel), Mode=OneWay}"
+                Glyph="{x:Bind shared:Act.Cancel.Glyph}"
                 ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'cancel_hint'), Mode=OneWay}"
                 IsEnabled="{x:Bind Model.CanLeave, Mode=OneWay}"
                 Click="OnCancel"

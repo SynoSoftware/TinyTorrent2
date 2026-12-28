@@ -74,11 +74,7 @@ internal sealed class ChoiceDraft : IDraft
         new(
             Text.Get("subtitles", "choose"),
             Segoe.Captions,
-            new DialogButton(
-                Text.Get("subtitles", "download_choice"),
-                Segoe.Download,
-                Text.Get("subtitles", "choose_tip")
-            )
+            Act.Download.Button(Text, Text.Get("subtitles", "choose_tip"))
         )
         {
             Subject = _name,

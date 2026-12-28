@@ -42,19 +42,16 @@
     />
     <controls:ActionButton
       x:Name="Discover"
-      Glyph="{x:Bind icons:Segoe.FolderSearch}"
       HorizontalAlignment="Center"
       AutomationProperties.AutomationId="LibraryDiscoverMedia"
     />
     <controls:ActionButton
       x:Name="ClearSearch"
-      Glyph="{x:Bind icons:Segoe.X}"
       HorizontalAlignment="Center"
       AutomationProperties.AutomationId="LibraryClearSearch"
     />
     <controls:ActionButton
       x:Name="ClearFilters"
-      Glyph="{x:Bind icons:Segoe.FunnelX}"
       HorizontalAlignment="Center"
       AutomationProperties.AutomationId="LibraryClearFilters"
     />

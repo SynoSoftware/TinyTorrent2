@@ -94,7 +94,7 @@ public sealed partial class InspectorPane : UserControl
         _downloadSubtitles = downloadSubtitles;
         InitializeComponent();
         _libraryOpen = CreateAction(Segoe.Play, "LibraryOpen");
-        _libraryTorrents = CreateAction(Segoe.LocateFixed, "LibraryTorrents");
+        _libraryTorrents = CreateAction(Act.ShowTorrents.Glyph, "LibraryTorrents");
         _libraryMore = CreateAction(Segoe.Ellipsis, "LibraryMore");
         _peerMore = CreateAction(Segoe.Ellipsis, "PeerMore");
         SectionContent.SizeChanged += Motion.Clip;

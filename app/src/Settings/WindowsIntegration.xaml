@@ -4,6 +4,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:Syno.TinyTorrent.Controls"
   xmlns:icons="using:Syno"
+  xmlns:shared="using:Syno.TinyTorrent.Shared"
 >
   <controls:SettingsSection
     x:Name="IntegrationSection"
@@ -21,8 +22,8 @@
         <StackPanel Orientation="Horizontal" Spacing="12">
           <controls:ActionButton
             x:Name="FixHandlers"
-            Text="{x:Bind Model.Registration.DefaultsText, Mode=OneWay}"
-            Glyph="{x:Bind Model.Registration.DefaultsGlyph, Mode=OneWay}"
+            Text="{x:Bind Model.Text.Word(Model.Registration.DefaultsAct), Mode=OneWay}"
+            Glyph="{x:Bind Model.Registration.DefaultsAct.Glyph, Mode=OneWay}"
             Command="{x:Bind Model.Registration.FixHandlers}"
             Visibility="{x:Bind Model.Registration.NeedsDefaults, Mode=OneWay}"
             AutomationProperties.Name="{x:Bind Model.Registration.DefaultsAction, Mode=OneWay}"
@@ -89,8 +90,8 @@
       >
         <StackPanel Orientation="Horizontal" Spacing="12">
           <controls:ActionButton
-            Text="{x:Bind Model.Text.Get('settings', 'use'), Mode=OneWay}"
-            Glyph="{x:Bind icons:Segoe.ArrowLeftRight}"
+            Text="{x:Bind Model.Text.Word(shared:Act.Switch), Mode=OneWay}"
+            Glyph="{x:Bind shared:Act.Switch.Glyph}"
             Visibility="{x:Bind Model.Registration.StartupUsesOtherCopy, Mode=OneWay}"
             AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'startup_use_hint'), Mode=OneWay}"
             ToolTipService.ToolTip="{x:Bind Model.Text.Get('settings', 'startup_use_hint'), Mode=OneWay}"

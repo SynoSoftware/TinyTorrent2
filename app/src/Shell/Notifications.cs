@@ -465,9 +465,7 @@ public sealed class Notifications
                 if (update)
                 {
                     work.Action = _owner.Updates.Install;
-                    work.ActionText = _text.Get("about", "update");
-                    work.ActionTip = _text.Get("about", "update_tip");
-                    work.ActionGlyph = Syno.Segoe.CircleFadingArrowUp;
+                    work.Label(Act.Update.Button(_text, _text.Get("about", "update_tip")));
                 }
                 work.Title = update
                     ? _text.Get("about", "available")
@@ -501,17 +499,13 @@ public sealed class Notifications
                     "search_limit_files",
                     limit.Files
                 );
-                limit.ActionText = _text.Get("notifications", "settings");
-                limit.ActionTip = _text.Get("notifications", "search_limit_tip");
-                limit.ActionGlyph = Syno.Segoe.Settings;
+                limit.Label(Act.Settings.Button(_text, _text.Get("notifications", "search_limit_tip")));
                 break;
             case Toast.Resume resume:
                 resume.Title = _text.Get("notifications", "delayed");
                 resume.Message = _owner.ResumeMessage;
                 resume.Action = _owner.ResolvePause;
-                resume.ActionText = _owner.PauseAction;
-                resume.ActionTip = _owner.PauseActionTip;
-                resume.ActionGlyph = _owner.PauseActionGlyph;
+                resume.Label(_owner.PauseButton);
                 break;
             case Toast.CommandError error:
                 var failure = error.Failure;
@@ -565,15 +559,11 @@ public sealed class Notifications
             case Toast.Followed followed:
                 followed.Title = _text.Get("notifications", "followed");
                 followed.Message = _text.Get("notifications", "followed_message");
-                followed.ActionText = _text.Get("commands", "open_folder");
-                followed.ActionTip = _text.Get("notifications", "files_folder_tip");
-                followed.ActionGlyph = Syno.Segoe.FolderOpen;
+                followed.Label(Act.OpenFolder.Button(_text, _text.Get("notifications", "files_folder_tip")));
                 break;
             case Toast.LeftOut left:
                 left.Title = _text.Get("discovery", "left_out_toast");
-                left.ActionText = _text.Get("discovery", "undo");
-                left.ActionTip = _text.Get("discovery", "undo_tip");
-                left.ActionGlyph = Syno.Segoe.Undo2;
+                left.Label(Act.Undo.Button(_text, _text.Get("discovery", "undo_tip")));
                 break;
             case Toast.Completion completion:
                 completion.Title = _text.Get("notifications", "finished");
@@ -774,17 +764,24 @@ public abstract partial class Toast : INotifyPropertyChanged
     public string ActionText
     {
         get => _actionText;
-        internal set => Set(ref _actionText, value);
+        private set => Set(ref _actionText, value);
     }
     public string ActionTip
     {
         get => _actionTip;
-        internal set => Set(ref _actionTip, value);
+        private set => Set(ref _actionTip, value);
     }
     public string ActionGlyph
     {
         get => _actionGlyph;
-        internal set => Set(ref _actionGlyph, value);
+        private set => Set(ref _actionGlyph, value);
+    }
+
+    internal void Label(DialogButton button)
+    {
+        ActionText = button.Text;
+        ActionTip = button.ToolTip ?? string.Empty;
+        ActionGlyph = button.Glyph;
     }
     public string CloseText
     {

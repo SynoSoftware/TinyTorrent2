@@ -761,7 +761,7 @@ public sealed partial class MainWindow : Window
                     new DialogLabels(
                         Model.Text.Get("exit", "title"),
                         Syno.Segoe.Power,
-                        new DialogButton(Model.Text.Get("commands", "exit"), Syno.Segoe.Power)
+                        Act.Exit.Button(Model.Text)
                     ),
                 () => Model.Text.Get("exit", "active")
             );
@@ -786,12 +786,8 @@ public sealed partial class MainWindow : Window
             () =>
                 new DialogLabels(
                     Model.Text.Get("settings", "reset_all_title"),
-                    Syno.Segoe.RotateCcw,
-                    new DialogButton(
-                        Model.Text.Get("settings", "reset_all_confirm"),
-                        Syno.Segoe.RotateCcw,
-                        Model.Text.Get("settings", "reset_all_tip")
-                    )
+                    Act.Reset.Glyph,
+                    Act.Reset.Button(Model.Text, Model.Text.Get("settings", "reset_all_tip"))
                 ),
             () =>
                 Lines(

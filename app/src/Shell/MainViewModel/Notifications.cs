@@ -37,10 +37,11 @@ public sealed partial class MainViewModel
         internal bool HasDetails => Details is not null;
     }
 
-    internal sealed record StatusAction(ICommand Command, string Text, string Glyph, string Tip)
+    internal sealed record StatusAction(ICommand Command, DialogButton Button)
     {
-        internal StatusAction(ICommand command, DialogButton button)
-            : this(command, button.Text, button.Glyph, button.ToolTip ?? string.Empty) { }
+        internal string Text => Button.Text;
+        internal string Glyph => Button.Glyph;
+        internal string Tip => Button.ToolTip ?? string.Empty;
     }
 
     // The torrents that wait for the person's Retry, as the engine reports
@@ -94,22 +95,13 @@ public sealed partial class MainViewModel
     public bool HasResumeToast => _waiting is not null && IsSessionPaused;
     public string ResumeMessage => _waiting is null ? string.Empty : Waiting(_waiting);
     public ICommand ResolvePause { get; }
-    public string PauseAction =>
-        PausedBy == PauseReason.Adapter
-            ? Text.Get("notifications", "settings")
-            : Text.Get("notifications", "resume");
-    public string PauseActionTip =>
-        Text.Get(
-            "notifications",
-            PausedBy switch
-            {
-                PauseReason.Adapter => "settings_tip",
-                PauseReason.Schedule => "resume_schedule_tip",
-                _ => "resume_all_tip",
-            }
-        );
-    public string PauseActionGlyph =>
-        PausedBy == PauseReason.Adapter ? Syno.Segoe.Wrench : Syno.Segoe.Play;
+    internal DialogButton PauseButton =>
+        PausedBy switch
+        {
+            PauseReason.Adapter => Act.Settings.Button(Text, Text.Get("notifications", "settings_tip")),
+            PauseReason.Schedule => Act.Resume.Button(Text, Text.Get("notifications", "resume_schedule_tip")),
+            _ => Act.Resume.Button(Text, Text.Get("notifications", "resume_all_tip")),
+        };
 
     public void DismissResume()
     {
@@ -281,9 +273,7 @@ public sealed partial class MainViewModel
             InfoBarSeverity.Error,
             new(
                 RetryAll,
-                Text.Get("inspector", "retry"),
-                Syno.Segoe.RotateCcw,
-                Text.Get("notifications", tip)
+                Act.Retry.Button(Text, Text.Get("notifications", tip))
             ),
             ShowErrorsAction
         );
@@ -344,11 +334,11 @@ public sealed partial class MainViewModel
             InfoBarSeverity.Warning,
             new(
                 SkipMissing,
-                DialogButton.Skip(Text, Text.Get("missing", single ? "skip_tip_one" : "skip_all_tip"))
+                Act.Skip.Button(Text, Text.Get("missing", single ? "skip_tip_one" : "skip_all_tip"))
             ),
             new(
                 RedownloadMissing,
-                DialogButton.Redownload(
+                Act.Redownload.Button(
                     Text,
                     Text.Get("missing", single ? "redownload_tip_one" : "redownload_all_tip")
                 )
@@ -357,21 +347,16 @@ public sealed partial class MainViewModel
                 ? null
                 : new(
                     ReviewStarted,
-                    Text.Get("missing", "review"),
-                    Syno.Segoe.Files,
-                    Text.Get("missing", "review_tip")
+                    Act.Review.Button(Text, Text.Get("missing", "review_tip"))
                 ),
             CanPostpone: true
         );
     }
 
-    // Show alone would not say what the bar shows, so the label is two words.
     private StatusAction ShowErrorsAction =>
         new(
             ShowErrors,
-            Text.Get("notifications", "show_torrents"),
-            Syno.Segoe.LocateFixed,
-            Text.Get("notifications", "show_torrents_tip")
+            Act.ShowTorrents.Button(Text, Text.Get("notifications", "show_torrents_tip"))
         );
 
     private void RefreshFeedback()
@@ -406,9 +391,7 @@ public sealed partial class MainViewModel
                 InfoBarSeverity.Error,
                 new(
                     DeleteDatabase,
-                    Text.Get("file_action", "delete"),
-                    Syno.Segoe.Trash2,
-                    Text.Get("window", "delete_database_tip")
+                    Act.Delete.Button(Text, Text.Get("window", "delete_database_tip"))
                 )
             );
         if (failure.Database == DatabaseCondition.ReadOnlyFile)
@@ -418,9 +401,7 @@ public sealed partial class MainViewModel
                 InfoBarSeverity.Error,
                 new(
                     RepairDatabase,
-                    Text.Get("window", "repair_database"),
-                    Syno.Segoe.Wrench,
-                    Text.Get("window", "repair_database_tip")
+                    Act.Repair.Button(Text, Text.Get("window", "repair_database_tip"))
                 )
             );
         if (error is not SqliteException { SqliteErrorCode: var code })
@@ -441,9 +422,7 @@ public sealed partial class MainViewModel
                 Text.Format("window", cause, Database.FileName),
                 new(
                     OpenDataFolder,
-                    Text.Get("commands", "open_folder"),
-                    Syno.Segoe.FolderOpen,
-                    Text.Get("window", "database_folder_tip")
+                    Act.OpenFolder.Button(Text, Text.Get("window", "database_folder_tip"))
                 )
             );
 
@@ -454,9 +433,7 @@ public sealed partial class MainViewModel
                 InfoBarSeverity.Error,
                 new(
                     RetryFeatures,
-                    Text.Get("inspector", "retry"),
-                    Syno.Segoe.RotateCcw,
-                    Text.Get("window", "retry_features_tip")
+                    Act.Retry.Button(Text, Text.Get("window", "retry_features_tip"))
                 ),
                 dataFolder
             );

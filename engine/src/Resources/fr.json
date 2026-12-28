@@ -71,7 +71,7 @@
     "retry_torrent_tip": "Réessayer ce torrent",
     "retry_all_tip": "Réessayer tous les torrents arrêtés",
     "open_folder": "Ouvrir le dossier",
-    "download": "Télécharger ici",
+    "download": "Télécharger",
     "download_tip": "Vérifier les fichiers à destination et télécharger les données manquantes sans modifier les originaux",
     "move_failed": "Fichiers non déplacés",
     "copy_path": "Copier le chemin",

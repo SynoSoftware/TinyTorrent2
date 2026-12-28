@@ -69,15 +69,11 @@ internal sealed class GozlerSetup(MainViewModel owner, ProviderHttp http) : IDra
                     ),
                     Segoe.FolderSearch,
                     retries
-                        ? new DialogButton(
-                            text.Get("inspector", "retry"),
-                            Segoe.RotateCcw,
-                            text.Get("gozler", "install_tip")
-                        )
+                        ? Act.Retry.Button(text, text.Get("gozler", "install_tip"))
                         : null
                 )
                 {
-                    Close = retries ? null : DialogButton.Close(text),
+                    Close = retries ? null : Act.Close.Button(text),
                     IsFailure = true,
                 };
             }
@@ -90,9 +86,8 @@ internal sealed class GozlerSetup(MainViewModel owner, ProviderHttp http) : IDra
                         : asks ? "title" : "installing_title"
                 ),
                 Segoe.FolderSearch,
-                new DialogButton(
-                    text.Get("gozler", IsUpdate ? "update" : "install"),
-                    Segoe.Download,
+                (IsUpdate ? Act.Update : Act.Install).Button(
+                    text,
                     text.Get("gozler", "install_tip")
                 )
             )

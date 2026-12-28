@@ -7,6 +7,7 @@
   xmlns:torrents="using:Syno.TinyTorrent.Torrents"
   xmlns:table="using:Syno.TableView"
   xmlns:icons="using:Syno"
+  xmlns:shared="using:Syno.TinyTorrent.Shared"
 >
   <UserControl.Resources>
     <DataTemplate x:Key="TinyTorrentInspectorActionTemplate">
@@ -345,8 +346,8 @@
                     VerticalAlignment="Center"
                     Visibility="Collapsed"
                     Command="{x:Bind Model.RetryTorrent}"
-                    Glyph="{x:Bind icons:Segoe.RotateCcw}"
-                    Text="{x:Bind Model.Text.Get('inspector', 'retry')}"
+                    Glyph="{x:Bind shared:Act.Retry.Glyph}"
+                    Text="{x:Bind Model.Text.Word(shared:Act.Retry)}"
                     ToolTipService.ToolTip="{x:Bind Model.Text.Get('notifications', 'retry_torrent_tip')}"
                     AutomationProperties.HelpText="{x:Bind Model.Text.Get('notifications', 'retry_torrent_tip')}"
                   />
@@ -358,8 +359,8 @@
                     VerticalAlignment="Center"
                     Visibility="Collapsed"
                     Command="{x:Bind Model.ReviewMissing}"
-                    Glyph="{x:Bind icons:Segoe.Files}"
-                    Text="{x:Bind Model.Text.Get('missing', 'review')}"
+                    Glyph="{x:Bind shared:Act.Review.Glyph}"
+                    Text="{x:Bind Model.Text.Word(shared:Act.Review)}"
                     ToolTipService.ToolTip="{x:Bind Model.Text.Get('missing', 'review_tip')}"
                     AutomationProperties.HelpText="{x:Bind Model.Text.Get('missing', 'review_tip')}"
                   />
@@ -1060,17 +1061,17 @@
             Visibility="{x:Bind controls:Visibilities.Unless(Model.IsEditingTrackers), Mode=OneWay}"
           >
             <controls:ActionButton
-              Glyph="{x:Bind icons:Segoe.Pencil}"
+              Glyph="{x:Bind shared:Act.Edit.Glyph}"
               ToolTipService.ToolTip="{x:Bind Model.Text.Get('trackers', 'edit_tip')}"
               x:Name="EditTrackers"
-              Text="{x:Bind Model.Text.Get('trackers', 'edit')}"
+              Text="{x:Bind Model.Text.Word(shared:Act.Edit)}"
               Command="{x:Bind Model.EditTrackers}"
             />
             <controls:ActionButton
-              Glyph="{x:Bind icons:Segoe.RadioTower}"
+              Glyph="{x:Bind shared:Act.Reannounce.Glyph}"
               ToolTipService.ToolTip="{x:Bind Model.Text.Get('trackers', 'reannounce_tip')}"
               x:Name="Reannounce"
-              Text="{x:Bind Model.Text.Get('trackers', 'reannounce')}"
+              Text="{x:Bind Model.Text.Word(shared:Act.Reannounce)}"
               Command="{x:Bind Model.Reannounce}"
             />
           </StackPanel>
@@ -1259,16 +1260,16 @@
             />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <controls:ActionButton
-                Glyph="{x:Bind icons:Segoe.Save}"
+                Glyph="{x:Bind shared:Act.Save.Glyph}"
                 ToolTipService.ToolTip="{x:Bind Model.Text.Get('trackers', 'save_tip')}"
                 x:Name="SaveTrackers"
-                Text="{x:Bind Model.Text.Get('trackers', 'save')}"
+                Text="{x:Bind Model.Text.Word(shared:Act.Save)}"
                 IsEnabled="{x:Bind Model.CanEdit, Mode=OneWay}"
               />
               <controls:ActionButton
-                Glyph="{x:Bind icons:Segoe.X}"
+                Glyph="{x:Bind shared:Act.Cancel.Glyph}"
                 x:Name="CancelTrackers"
-                Text="{x:Bind Model.Text.Get('add', 'cancel')}"
+                Text="{x:Bind Model.Text.Word(shared:Act.Cancel)}"
                 Command="{x:Bind Model.CancelTrackers}"
               />
             </StackPanel>
@@ -1317,10 +1318,10 @@
       >
         <InfoBar.ActionButton>
           <controls:ActionButton
-            Glyph="{x:Bind icons:Segoe.RotateCcw}"
+            Glyph="{x:Bind shared:Act.Retry.Glyph}"
             ToolTipService.ToolTip="{x:Bind Model.RetryToolTip, Mode=OneWay}"
             x:Name="Retry"
-            Text="{x:Bind Model.Text.Get('inspector', 'retry')}"
+            Text="{x:Bind Model.Text.Word(shared:Act.Retry)}"
             Command="{x:Bind Model.Retry}"
             Visibility="{x:Bind Model.ShowsRetry, Mode=OneWay}"
           />

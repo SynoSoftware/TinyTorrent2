@@ -180,7 +180,7 @@ Routine stop, start, and applied settings need no confirmation.
 <a id="unfinished-tasks"></a>**Unfinished tasks.** Exit, its 10-second end or a
 crash can leave disk work unfinished: moves, checks and file deletions. The
 Unfinished tasks setting decides what the engine does with all of it at start:
-Ask (the default), Continue or Abandon. It is a ComboBox in General's Startup
+Ask (the default), Continue or Discard. It is a ComboBox in General's Startup
 and closing group, because it decides what happens at start, and choosing Ask
 restores the question after Don't show this dialog again. The
 [pipe contract](../pipe-api.md) owns its words and the snapshot field that reports
@@ -190,8 +190,8 @@ With Ask, the window opens one Continue unfinished tasks? dialog for all the
 waiting work, never one per torrent. Its body lists what waits, one line for
 each kind that has work, with its count, such as 3 moves, 1 check, 1 deletion.
 The title is short because a dialog title never wraps, and the list says what
-the title does not. Its buttons are Continue, the default, and Abandon. It
-is Abandon and not Cancel because in Windows Cancel means change nothing, while
+the title does not. Its buttons are Continue, the default, and Discard. It
+is Discard and not Cancel because in Windows Cancel means change nothing, while
 this button deletes the files that moves copied; the tooltips say what each
 button does to each kind of work. The dialog has no Close button, because
 nothing is not an answer here: the engine keeps the work waiting and the torrents
@@ -204,7 +204,7 @@ the window is on screen and no other dialog or file picker is open, and then it
 opens before a waiting Add draft, because the engine holds drive work until it is
 answered. A snapshot that was sent before the answer does not open it again. A
 failed answer is reported and leaves the dialog open. The Don't show this dialog
-again check box saves the pressed button as the setting, Continue or Abandon,
+again check box saves the pressed button as the setting, Continue or Discard,
 after the engine accepted the answer; a failed save is reported like any other
 setting.
 
@@ -847,13 +847,13 @@ in command search. It opens the same editor for the whole selection, with a
 Download button. Files stay here beside From says that the original files remain
 untouched, and a line under To says that files already there are checked and
 missing data downloads again. A failed batch move
-from an unavailable location offers Download here with the attempted destination
-and only its failed torrents. Download here starts that recovery directly;
+from an unavailable location offers Download with the attempted destination
+and only its failed torrents. Download starts that recovery directly;
 Set download folder opens the editor when the person needs another destination.
 When the destination belongs to a location already reported unavailable, the
-toast offers Change folder instead, for the same failed group. A newly refused
+toast offers Browse instead, for the same failed group. A newly refused
 recovery destination updates that toast with its reason and folder choice;
-it does not leave Download here offered for the refused destination.
+it does not leave Download offered for the refused destination.
 Opening the editor reads no original source files.
 
 Move files and Remove are available from selection actions, the row context

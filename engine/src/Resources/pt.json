@@ -71,7 +71,7 @@
     "retry_torrent_tip": "Tentar este torrent novamente",
     "retry_all_tip": "Tentar novamente todos os torrents parados",
     "open_folder": "Abrir pasta",
-    "download": "Baixar aqui",
+    "download": "Baixar",
     "download_tip": "Verificar os arquivos no destino e baixar os dados que faltam sem alterar os originais",
     "move_failed": "Arquivos não movidos",
     "copy_path": "Copiar caminho",

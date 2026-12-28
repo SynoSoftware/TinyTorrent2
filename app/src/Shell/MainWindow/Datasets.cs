@@ -44,20 +44,12 @@ public sealed partial class MainWindow
                         ? new DialogLabels(
                             Model.Text.Get(section, "download_title"),
                             Segoe.Database,
-                            new DialogButton(
-                                Model.Text.Get(section, "download"),
-                                Segoe.Download,
-                                Model.Text.Get(section, "download_tip")
-                            )
+                            Act.Download.Button(Model.Text, Model.Text.Get(section, "download_tip"))
                         )
                         : new DialogLabels(
                             Model.Text.Get(section, "update_title"),
                             Segoe.Database,
-                            new DialogButton(
-                                Model.Text.Get(section, "update"),
-                                Segoe.Download,
-                                Model.Text.Get(section, "update_tip")
-                            )
+                            Act.Update.Button(Model.Text, Model.Text.Get(section, "update_tip"))
                         ),
                 () =>
                 {
@@ -101,13 +93,12 @@ public sealed partial class MainWindow
                 new DialogLabels(
                     Model.Text.Get(section, "delete_title"),
                     Segoe.Database,
-                    DialogButton.Delete(Model.Text, Model.Text.Get(section, "delete_tip"))
+                    Act.Delete.Button(Model.Text, Model.Text.Get(section, "delete_kept"))
                 ),
             () =>
                 Lines(
                     (string[])[Model.Text.Format(section, "delete_body", Model.Text.Bytes(size))],
                     (string[])[
-                        Model.Text.Get(section, "delete_kept"),
                         Model.Text.Get(section, "restore_time"),
                         Model.Text.Get(section, "preparation_time"),
                     ]

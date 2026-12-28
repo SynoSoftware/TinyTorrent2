@@ -71,7 +71,7 @@
     "retry_torrent_tip": "重新尝试此种子",
     "retry_all_tip": "重新尝试所有已停止的种子",
     "open_folder": "打开文件夹",
-    "download": "下载到此处",
+    "download": "下载",
     "download_tip": "检查目标位置的文件并下载缺失的数据，保持原文件不变",
     "move_failed": "文件未移动",
     "copy_path": "复制路径",

@@ -6,6 +6,7 @@
   xmlns:controls="using:Syno.TinyTorrent.Controls"
   xmlns:torrents="using:Syno.TinyTorrent.Torrents"
   xmlns:icons="using:Syno"
+  xmlns:shared="using:Syno.TinyTorrent.Shared"
   xmlns:table="using:Syno.TableView"
 >
   <Window.SystemBackdrop>
@@ -246,7 +247,6 @@
               </Grid.RowDefinitions>
               <controls:ActionButton
                 x:Name="ClearFiltersButton"
-                Glyph="{x:Bind icons:Segoe.FunnelX}"
                 Padding="8,4"
                 Command="{x:Bind Model.ClearFilters}"
                 HorizontalAlignment="Stretch"
@@ -520,10 +520,10 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                       />
                       <controls:ActionButton
-                        Glyph="{x:Bind Model.EmptyActionGlyph, Mode=OneWay}"
+                        Glyph="{x:Bind Model.EmptyAct.Glyph, Mode=OneWay}"
                         ToolTipService.ToolTip="{x:Bind Model.EmptyActionToolTip, Mode=OneWay}"
                         x:Name="EmptyAdd"
-                        Text="{x:Bind Model.EmptyActionText, Mode=OneWay}"
+                        Text="{x:Bind Model.Text.Word(Model.EmptyAct), Mode=OneWay}"
                         HorizontalAlignment="Center"
                         Command="{x:Bind Model.EmptyAction, Mode=OneWay}"
                       />
@@ -813,7 +813,6 @@
             <controls:ActionButton
               x:Name="StatusSnooze"
               Visibility="{x:Bind Model.AppStatus.CanSnooze, Mode=OneWay}"
-              Glyph="{x:Bind icons:Segoe.BellSnooze}"
               AutomationProperties.AutomationId="StatusSnooze"
             />
             <controls:ActionButton
@@ -837,7 +836,6 @@
             <controls:ActionButton
               x:Name="StatusClose"
               Click="OnCloseStatus"
-              Glyph="{x:Bind icons:Segoe.X}"
               AutomationProperties.AutomationId="StatusClose"
             />
           </StackPanel>
@@ -1067,7 +1065,7 @@
                   HorizontalAlignment="Stretch"
                   Visibility="{x:Bind HasTorrent, Mode=OneWay}"
                   Command="{x:Bind ShowTorrent, Mode=OneWay}"
-                  Glyph="{x:Bind icons:Segoe.LocateFixed}"
+                  Glyph="{x:Bind shared:Act.ShowTorrent.Glyph}"
                   Text="{x:Bind ShowText, Mode=OneWay}"
                   ToolTipService.ToolTip="{x:Bind ShowTip, Mode=OneWay}"
                   AutomationProperties.AutomationId="ShowTorrent"

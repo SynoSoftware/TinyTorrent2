@@ -230,7 +230,6 @@ public sealed partial class Browser : INotifyPropertyChanged
         (DataProvider is { Dataset.IsInstalled: true } local ? local : Option)?.ProviderId;
     public string DownloadLabel => Text.Get("library", "download_information");
     public string FetchMetadataLabel => Text.Get("library", "fetch_metadata");
-    public string FetchMetadataGlyph => Segoe.Download;
     public IReadOnlyList<Origin> Origins =>
         _origins is { } origins && origins.EntryId == Selected?.Entry.EntryId ? origins.Rows : [];
 

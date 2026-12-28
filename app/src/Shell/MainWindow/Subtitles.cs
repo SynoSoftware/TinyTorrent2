@@ -26,10 +26,10 @@ public sealed partial class MainWindow
                 new(
                     Model.Text.Get("subtitles", "download_title"),
                     Segoe.Captions,
-                    new DialogButton(content.ActionText, content.ActionGlyph, content.ActionHint)
+                    content.Act.Button(Model.Text, content.Tip)
                 )
                 {
-                    Close = DialogButton.Close(Model.Text),
+                    Close = Act.Close.Button(Model.Text),
                 };
             content.PropertyChanged += (_, _) =>
             {
@@ -39,7 +39,7 @@ public sealed partial class MainWindow
             dialog.PrimaryButtonClick += async (_, args) =>
             {
                 args.Cancel = true;
-                await content.Act();
+                await content.Toggle();
             };
             try
             {

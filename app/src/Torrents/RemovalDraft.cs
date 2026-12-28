@@ -35,10 +35,9 @@ public sealed class RemovalDraft : FileDraft
     public override DialogLabels Labels =>
         new(
             Text.FormatCount("remove", "title", Locations.Length),
-            Segoe.Trash2,
-            new DialogButton(
-                Text.Get("commands", "remove"),
-                Segoe.Trash2,
+            Act.Remove.Glyph,
+            Act.Remove.Button(
+                Text,
                 Text.Get(
                     "remove",
                     !DeletesFiles ? "tip"

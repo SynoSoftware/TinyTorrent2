@@ -160,13 +160,7 @@ public sealed class ConnectionSetup : INotifyPropertyChanged
     public bool HasAdapterSpeed => Link is { AdapterMbps: not null };
     public string AdapterSpeed => Link is { AdapterMbps: { } adapter } ? LinkSpeed(adapter) : string.Empty;
     public string CurrentLinkSpeed => Link is { } link ? LinkSpeed(link.Mbps) : string.Empty;
-    public string TestLabel =>
-        Text.Get(
-            "connection_setup",
-            _phase == ConnectionPhase.Holding ? "retest"
-                : _phase == ConnectionPhase.Failed ? "retry"
-                : "test"
-        );
+    public Act TestAct => _phase == ConnectionPhase.Failed ? Act.Retry : Act.Test;
     public string TestStatus =>
         _testFailure.Length > 0 ? Text.Get("connection_setup", _testFailure)
         : _phase is ConnectionPhase.Holding or ConnectionPhase.Completed

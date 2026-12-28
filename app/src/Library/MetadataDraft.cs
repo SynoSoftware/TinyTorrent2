@@ -82,12 +82,8 @@ internal sealed class MetadataDraft : IDraft
             Text.Get("library", "fetch_metadata"),
             Segoe.Film,
             _detailBlock is { CanForce: true } block
-                ? new DialogButton(
-                    Text.Get("request_protection", "force_button"),
-                    Segoe.Check,
-                    Text.Protection(block)
-                )
-                : DialogButton.Save(Text, Text.Get("library", "save_metadata_tip"))
+                ? Act.Force.Button(Text, Headline.Lines(Text.Protection(block)))
+                : Act.Save.Button(Text, Text.Get("library", "save_metadata_tip"))
         )
         {
             Subject = _entry.Name,
@@ -103,14 +99,11 @@ internal sealed class MetadataDraft : IDraft
         && Source is not null
         && CanSearch
         && (_block is null || _block.CanForce);
-    internal string FetchText =>
-        _block?.CanForce == true
-            ? Text.Get("request_protection", "force_button")
-            : Text.Get("library", "fetch");
+    internal Act FetchAct => _block?.CanForce == true ? Act.Force : Act.Fetch;
     internal string FetchTip =>
         _block is null
             ? Text.Format("library", "fetch_metadata_tip", Source?.Name ?? string.Empty)
-            : Text.Protection(_block);
+            : Headline.Lines(Text.Protection(_block));
     internal string YearError =>
         IsYearInvalid ? Text.Get("library", "invalid_year") : string.Empty;
 
@@ -130,11 +123,7 @@ internal sealed class MetadataDraft : IDraft
             RequestBlockedException blocked => ChoiceView.Held(Text, blocked.Block),
             RouteException route => ChoiceView.Failed(_library.Error(route)) with
             {
-                Fix = new DialogButton(
-                    Text.Get("commands", "settings"),
-                    Segoe.Settings,
-                    Text.Get("notifications", "settings_tip")
-                ),
+                Fix = Act.Settings.Button(Text, Text.Get("notifications", "settings_tip")),
             },
             var failure => ChoiceView.Failed(_library.Error(failure)),
         };

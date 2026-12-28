@@ -132,7 +132,6 @@ public static class Segoe
     public const string ListOrdered = "\uE8FD";
     public static readonly string ListTodo = Windows11 ? "\uF7EC" : "\uE9D5";
     public const string ListX = "\uECC9";
-    public const string LocateFixed = "\uE81D";
     public const string Lock = "\uE72E";
     public const string Magnet = "\uE71B";
     public const string MapPin = "\uE707";
@@ -191,6 +190,7 @@ public static class Segoe
     public const string SquareDashedMousePointer = "\uEF20";
     public const string SquareMinus = "\uF16E";
     public const string Star = "\uE734";
+    public const string Stop = "\uE71A";
     public const string Tag = "\uE8EC";
     public const string Tags = "\uE8EC";
     public const string Ticket = "\uE8C7";

@@ -78,10 +78,7 @@ public sealed partial class MainViewModel
         Text.Get("window", Torrents.Count > 0 ? "no_matches" : "empty_title");
     public string EmptyInstruction =>
         Text.Get("window", Torrents.Count > 0 ? "no_matches_detail" : "empty");
-    public string EmptyActionText =>
-        Text.Get("window", Torrents.Count > 0 ? "clear_filters" : "add");
-    public string EmptyActionGlyph =>
-        Torrents.Count > 0 ? Syno.Segoe.FunnelX : Syno.Segoe.FilePlus;
+    public Act EmptyAct => Torrents.Count > 0 ? Act.Clear : Act.Add;
     public string EmptyActionToolTip =>
         Text.Get("window", Torrents.Count > 0 ? "clear_filters_tip" : "add_tip");
     public ICommand EmptyAction => Torrents.Count > 0 ? ClearFilters : Add;

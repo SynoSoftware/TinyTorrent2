@@ -63,7 +63,7 @@ public sealed partial class AccountDialog : UserControl, IDraft
         new(
             Text.Format("account", "title", Service),
             Segoe.KeyRound,
-            DialogButton.Save(Text, Text.Get("account", "save_tip"))
+            Act.Save.Button(Text, Text.Get("account", "save_tip"))
         );
 
     /// <summary>The check button and its progress, or null when the opener cannot check.</summary>
@@ -179,7 +179,7 @@ public sealed partial class AccountDialog : UserControl, IDraft
         SaveError.Message = _saveFailure is { } failure ? Text.Error(failure) : string.Empty;
         SaveError.IsOpen = _saveFailure is not null;
         SaveError.Visibility = _saveFailure is null ? Visibility.Collapsed : Visibility.Visible;
-        _status.Check.Text = Text.Get("settings", "check");
+        _status.Check.Show(Act.Check, Text);
         ToolTipService.SetToolTip(_status.Check, T("check_hint"));
         var checking = _checking is { IsCancellationRequested: false };
         _status.Check.IsEnabled = !IsPending && IsComplete;

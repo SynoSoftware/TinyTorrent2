@@ -117,7 +117,7 @@ public sealed partial class MetadataDialog : UserControl
             Draft.YearError.Length > 0 ? Draft.YearError : text.Get("library", "year_tip")
         );
         AutomationProperties.SetName(Results.List, text.Get("library", "matches"));
-        FetchButton.Text = Draft.FetchText;
+        FetchButton.Show(Draft.FetchAct, text);
         FetchButton.IsEnabled = Draft.CanFetch;
         ToolTipService.SetToolTip(FetchHost, Draft.FetchTip);
         AutomationProperties.SetHelpText(FetchButton, Draft.FetchTip);

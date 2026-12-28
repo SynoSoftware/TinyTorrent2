@@ -539,8 +539,8 @@
                               Click="OnGozlerInstall"
                               Visibility="{x:Bind Model.ShowsGozlerInstall, Mode=OneWay}"
                               IsEnabled="{x:Bind Model.CanDiscoverMedia, Mode=OneWay}"
-                              Glyph="{x:Bind icons:Segoe.Download}"
-                              Text="{x:Bind Model.Text.Get('gozler', 'install'), Mode=OneWay}"
+                              Glyph="{x:Bind shared:Act.Install.Glyph}"
+                              Text="{x:Bind Model.Text.Word(shared:Act.Install), Mode=OneWay}"
                               ToolTipService.ToolTip="{x:Bind Model.Text.Get('discovery', 'install_tip'), Mode=OneWay}"
                               AutomationProperties.AutomationId="GozlerInstall"
                             />
@@ -548,16 +548,16 @@
                               Click="OnGozlerUpdate"
                               Visibility="{x:Bind Model.ShowsGozlerUpdate, Mode=OneWay}"
                               IsEnabled="{x:Bind Model.CanDiscoverMedia, Mode=OneWay}"
-                              Glyph="{x:Bind icons:Segoe.Download}"
-                              Text="{x:Bind Model.Text.Get('gozler', 'update'), Mode=OneWay}"
+                              Glyph="{x:Bind shared:Act.Update.Glyph}"
+                              Text="{x:Bind Model.Text.Word(shared:Act.Update), Mode=OneWay}"
                               ToolTipService.ToolTip="{x:Bind Model.Text.Get('discovery', 'update_tip'), Mode=OneWay}"
                               AutomationProperties.AutomationId="GozlerUpdate"
                             />
                             <controls:ActionButton
                               Click="OnMediaRetry"
                               Visibility="{x:Bind Model.ShowsMediaRetry, Mode=OneWay}"
-                              Glyph="{x:Bind icons:Segoe.RotateCcw}"
-                              Text="{x:Bind Model.Text.Get('inspector', 'retry'), Mode=OneWay}"
+                              Glyph="{x:Bind shared:Act.Retry.Glyph}"
+                              Text="{x:Bind Model.Text.Word(shared:Act.Retry), Mode=OneWay}"
                               ToolTipService.ToolTip="{x:Bind Model.Text.Get('discovery', 'retry_tip'), Mode=OneWay}"
                               AutomationProperties.AutomationId="MediaRetry"
                             />
@@ -692,8 +692,8 @@
                             <controls:ActionButton
                               Click="OnProtectionReset"
                               IsEnabled="{x:Bind Main.CanResetProtection, Mode=OneWay}"
-                              Glyph="{x:Bind icons:Segoe.RotateCcw}"
-                              Text="{x:Bind Model.Text.Get('request_protection', 'reset_button'), Mode=OneWay}"
+                              Glyph="{x:Bind shared:Act.Reset.Glyph}"
+                              Text="{x:Bind Model.Text.Word(shared:Act.Reset), Mode=OneWay}"
                               ToolTipService.ToolTip="{x:Bind Model.Text.Get('request_protection', 'reset_hint'), Mode=OneWay}"
                               AutomationProperties.HelpText="{x:Bind Model.Text.Get('request_protection', 'reset_hint'), Mode=OneWay}"
                               AutomationProperties.AutomationId="ProtectionReset"
@@ -980,7 +980,7 @@
                           Setting="{x:Bind Model.Destination}"
                         >
                           <controls:FolderBox
-                            BrowseText="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
+                            BrowseText="{x:Bind Model.Text.Word(shared:Act.Browse), Mode=OneWay}"
                             BrowseTip="{x:Bind Model.Text.Get('add', 'browse_tip'), Mode=OneWay}"
                             FolderRequested="OnFolder"
                             AutomationProperties.AutomationId="Destination"
@@ -997,7 +997,7 @@
                           Description="{x:Bind Model.IncompleteFolderHint, Mode=OneWay}"
                         >
                           <controls:FolderBox
-                            BrowseText="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
+                            BrowseText="{x:Bind Model.Text.Word(shared:Act.Browse), Mode=OneWay}"
                             BrowseTip="{x:Bind Model.Text.Get('settings', 'browse_incomplete_tip'), Mode=OneWay}"
                             FolderRequested="OnFolder"
                             AutomationProperties.AutomationId="IncompleteFolder"
@@ -1230,7 +1230,7 @@
                           Setting="{x:Bind Model.WatchPath}"
                         >
                           <controls:FolderBox
-                            BrowseText="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
+                            BrowseText="{x:Bind Model.Text.Word(shared:Act.Browse), Mode=OneWay}"
                             BrowseTip="{x:Bind Model.Text.Get('settings', 'browse_watch_tip'), Mode=OneWay}"
                             FolderRequested="OnFolder"
                             AutomationProperties.AutomationId="WatchFolder"
@@ -1241,7 +1241,7 @@
                           Description="{x:Bind Model.WatchDestinationHint, Mode=OneWay}"
                         >
                           <controls:FolderBox
-                            BrowseText="{x:Bind Model.Text.Get('add', 'browse'), Mode=OneWay}"
+                            BrowseText="{x:Bind Model.Text.Word(shared:Act.Browse), Mode=OneWay}"
                             BrowseTip="{x:Bind Model.Text.Get('settings', 'browse_watch_destination_tip'), Mode=OneWay}"
                             FolderRequested="OnFolder"
                             AutomationProperties.AutomationId="WatchDestination"
@@ -1402,8 +1402,8 @@
                           />
                           <controls:ActionButton
                             x:Name="ProxyEdit"
-                            Glyph="{x:Bind icons:Segoe.Pencil}"
-                            Text="{x:Bind Model.Text.Get('settings', 'edit'), Mode=OneWay}"
+                            Glyph="{x:Bind shared:Act.Edit.Glyph}"
+                            Text="{x:Bind Model.Text.Word(shared:Act.Edit), Mode=OneWay}"
                             ToolTipService.ToolTip="{x:Bind Model.Text.Get('settings', 'proxy_edit_tip'), Mode=OneWay}"
                             Click="OnProxy"
                             IsEnabled="{x:Bind Model.CanEdit, Mode=OneWay}"
@@ -1864,8 +1864,8 @@
                         </controls:SettingsRow.Icon>
                         <controls:ActionButton
                           Click="OnResetAll"
-                          Glyph="{x:Bind icons:Segoe.RotateCcw}"
-                          Text="{x:Bind Model.Text.Get('settings', 'reset_all_button'), Mode=OneWay}"
+                          Glyph="{x:Bind shared:Act.Reset.Glyph}"
+                          Text="{x:Bind Model.Text.Word(shared:Act.Reset), Mode=OneWay}"
                           ToolTipService.ToolTip="{x:Bind Model.Text.Get('settings', 'reset_all_tip'), Mode=OneWay}"
                           AutomationProperties.AutomationId="ResetAll"
                         />

@@ -132,10 +132,10 @@ public sealed class Proxy : IDraft
         new(
             Text.Get("settings", "proxy_title"),
             Segoe.Route,
-            DialogButton.Save(Text, Text.Get("settings", "proxy_save_tip"))
+            Act.Save.Button(Text, Text.Get("settings", "proxy_save_tip"))
         )
         {
-            Close = DialogButton.Cancel(Text, Text.Get("settings", "proxy_cancel_tip")),
+            Close = Act.Cancel.Button(Text, Text.Get("settings", "proxy_cancel_tip")),
         };
 
     // Check stays enabled while it runs, so focus stays on it; Check ignores

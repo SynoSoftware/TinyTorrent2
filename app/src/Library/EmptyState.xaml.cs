@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Controls;
+using Syno.TinyTorrent.Shared;
 
 namespace Syno.TinyTorrent.Library;
 
@@ -44,14 +45,14 @@ public sealed partial class EmptyState : UserControl
         ToolTipService.SetToolTip(Torrents, _model.Text.Get("library", "show_torrents"));
         Discover.Visibility =
             _model.IsEmpty && _model.CanDiscover ? Visibility.Visible : Visibility.Collapsed;
-        Discover.Text = _model.Text.Get("discovery", "discover");
+        Discover.Show(Act.Discover, _model.Text);
         ToolTipService.SetToolTip(Discover, _model.Text.Get("discovery", "discover_tip"));
         ClearSearch.Visibility = Query.Visibility;
-        ClearSearch.Text = _model.Text.Get("library", "clear_search");
+        ClearSearch.Show(Act.ClearSearch, _model.Text);
         ToolTipService.SetToolTip(ClearSearch, _model.Text.Get("library", "clear_search_tip"));
         ClearFilters.Visibility =
             _model.Filters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ClearFilters.Text = _model.Text.Get("library", "clear_filters");
+        ClearFilters.Show(Act.ClearFilters, _model.Text);
         if (IsLoaded)
             ActionButton.Align(
                 Actions

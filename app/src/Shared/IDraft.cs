@@ -45,9 +45,8 @@ public abstract record ClosePolicy
 
     // Asks whether to submit or drop the draft, because submitting starts
     // work the person has not confirmed. Key selects the `changes` texts;
-    // Subject and Submit are read each time the prompt's text refreshes.
-    public sealed record Ask(string Key, string Glyph, Func<string> Subject, Func<string> Submit)
-        : ClosePolicy
+    // Subject is read each time the prompt's text refreshes.
+    public sealed record Ask(string Key, Act Submit, Func<string> Subject) : ClosePolicy
     {
         // Subject is the folder that the files go to.
         public bool IsFolder { get; init; }

@@ -595,9 +595,9 @@ so the diagnostic supplies its disposable destination to the existing owner.
 localhost share. Move to that same share and Set download folder to a different
 absent share must stay in their editors with an inline error and unchanged
 torrents. The journey checks that a known unavailable recovery destination
-offers the folder editor, a resolved location restores Download here, and a
+offers the folder editor, a resolved location restores Download, and a
 newly refused recovery updates one toast without changing storage. It then
-invokes Download here at a usable destination, checking that the whole batch
+invokes Download at a usable destination, checking that the whole batch
 changes folders without another editor and retires the old toast. Captures
 support review of the inline errors, wrapped explanations and folder choice;
 no transfer peer or desktop input is involved.

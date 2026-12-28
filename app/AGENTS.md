@@ -64,8 +64,8 @@ content, buttons and outcome:
   dialog opens, for example when Exit arrives from the tray.
 - `DialogLabels` is what a dialog shows around its content: the title, its
   icon, the subject under it, each button as a `DialogButton`, and the footer's fact. The default
-  button follows from it. Save, Delete, Cancel, Close, Redownload and Skip come
-  from `DialogButton`, so each has one word and one icon. A draft states its own
+  button follows from it. `Act` makes each `DialogButton`, so an act has one word
+  and one icon in every dialog. A draft states its own
   labels, so the code that opens its dialog copies none and subscribes to no
   change of one.
 - `ShowDialog` sets the window root and the theme, and shows the labels and the

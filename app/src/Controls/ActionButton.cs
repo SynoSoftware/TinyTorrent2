@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Syno.TinyTorrent.Shared;
 
 namespace Syno.TinyTorrent.Controls;
 
@@ -76,6 +77,12 @@ public sealed partial class ActionButton : Button
             (_, _) =>
                 _chevron.Visibility = Flyout is null ? Visibility.Collapsed : Visibility.Visible
         );
+    }
+
+    internal void Show(Act act, Strings text)
+    {
+        Glyph = act.Glyph;
+        Text = text.Word(act);
     }
 
     internal static void Align(IEnumerable<ActionButton> actions)

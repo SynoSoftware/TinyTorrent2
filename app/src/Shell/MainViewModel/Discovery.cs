@@ -172,21 +172,15 @@ public sealed partial class MainViewModel
             {
                 DiskRecovery.Install => new StatusAction(
                     DiscoverMedia,
-                    Text.Get("gozler", "install"),
-                    Syno.Segoe.Download,
-                    Text.Get("discovery", "install_tip")
+                    Act.Install.Button(Text, Text.Get("discovery", "install_tip"))
                 ),
                 DiskRecovery.Update => new StatusAction(
                     UpdateGozler,
-                    Text.Get("gozler", "update"),
-                    Syno.Segoe.Download,
-                    Text.Get("discovery", "update_tip")
+                    Act.Update.Button(Text, Text.Get("discovery", "update_tip"))
                 ),
                 DiskRecovery.Retry => new StatusAction(
                     RefreshDiscovery,
-                    Text.Get("inspector", "retry"),
-                    Syno.Segoe.RotateCcw,
-                    Text.Get("discovery", "retry_tip")
+                    Act.Retry.Button(Text, Text.Get("discovery", "retry_tip"))
                 ),
                 _ => null,
             }

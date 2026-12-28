@@ -22,14 +22,10 @@ public sealed partial class DatasetRow : UserControl
         IsExpanded = true,
         Visibility = Visibility.Collapsed,
     };
-    private readonly ActionButton _delete = new()
-    {
-        Glyph = Segoe.Trash2,
-        Visibility = Visibility.Collapsed,
-    };
+    private readonly ActionButton _delete = new() { Visibility = Visibility.Collapsed };
 
     // Download, or Update once the data is installed.
-    private readonly ActionButton _start = new() { Glyph = Segoe.Download };
+    private readonly ActionButton _start = new();
     private DataDownload? _download;
     private Strings? _text;
     private FileInfo? _installed;
@@ -126,7 +122,7 @@ public sealed partial class DatasetRow : UserControl
         // The installed data's details are a value, so they stay on one line.
         _row.Summary = _installed is { } installed ? Describe(section, installed, text) : string.Empty;
         _row.Description = _installed is null ? text.Get(section, "data_hint") : string.Empty;
-        _start.Text = text.Get(section, _installed is null ? "download" : "update");
+        _start.Show(_installed is null ? Act.Download : Act.Update, text);
         ToolTipService.SetToolTip(
             _start,
             text.Get(section, _installed is null ? "download_tip" : "update_tip")
@@ -134,8 +130,8 @@ public sealed partial class DatasetRow : UserControl
         AutomationProperties.SetAutomationId(_start, Name + "Download");
         _start.IsEnabled = download.CanStart;
         _start.Visibility = progress is null ? Visibility.Visible : Visibility.Collapsed;
-        _delete.Text = text.Get("file_action", "delete");
-        ToolTipService.SetToolTip(_delete, text.Get(section, "delete_tip"));
+        _delete.Show(Act.Delete, text);
+        ToolTipService.SetToolTip(_delete, text.Get(section, "delete_kept"));
         AutomationProperties.SetName(_delete, text.Get(section, "delete"));
         AutomationProperties.SetAutomationId(_delete, Name + "Delete");
         _delete.Visibility =

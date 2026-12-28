@@ -64,7 +64,7 @@ internal sealed partial class Details : UserControl, IDisposable
                 foreach (var origin in shownOrigins)
                 {
                     var show = Action(
-                        Segoe.LocateFixed,
+                        Act.ShowTorrents.Glyph,
                         text.Get("library", "show_torrents"),
                         OriginActions.Command(library, origin)
                     );
@@ -72,7 +72,7 @@ internal sealed partial class Details : UserControl, IDisposable
                         new Field
                         {
                             Label = text.Get("menus", "torrent"),
-                            Glyph = Segoe.LocateFixed,
+                            Glyph = Act.ShowTorrents.Glyph,
                             Content = Value(origin.Name),
                             Action = show,
                         }

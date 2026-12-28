@@ -24,7 +24,7 @@ public sealed class MoveDraft : FileDraft
     public override bool CanSubmit =>
         CanSend && IsLoaded && HasDestination && (IsDownload || !HasShared || IncludeShared);
     public override ClosePolicy ClosePolicy =>
-        new ClosePolicy.Ask(IsDownload ? "download" : "move", Glyph, () => Destination, () => SubmitText)
+        new ClosePolicy.Ask(IsDownload ? "download" : "move", Act, () => Destination)
         {
             IsFolder = true,
         };
@@ -32,19 +32,14 @@ public sealed class MoveDraft : FileDraft
     public override DialogLabels Labels =>
         new(
             Text.FormatCount("file_action", IsDownload ? "download_title" : "move_title", Locations.Length),
-            Glyph,
-            new DialogButton(
-                SubmitText,
-                Glyph,
-                Text.Get("file_action", IsDownload ? "download_tip" : "move_tip")
-            )
+            Act.Glyph,
+            Act.Button(Text, Text.Get("file_action", IsDownload ? "download_tip" : "move_tip"))
         )
         {
             Subject = Subject,
             SubjectDetail = Total,
         };
-    private string Glyph => IsDownload ? Segoe.Download : Segoe.FolderInput;
-    private string SubmitText => Text.Get("file_action", IsDownload ? "download" : "move");
+    private Act Act => IsDownload ? Act.Download : Act.Move;
     public bool ShowsShared => !IsDownload && HasShared;
     public bool HasDestination => !string.IsNullOrWhiteSpace(Destination);
 

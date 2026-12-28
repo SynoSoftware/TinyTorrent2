@@ -9,7 +9,7 @@ internal static class MetadataActions
 {
     /// <summary>The Fetch metadata submenu, which lists providers with per-movie downloads.</summary>
     internal static MenuSubmenu Create(Browser browser) =>
-        new(browser.FetchMetadataLabel, browser.FetchMetadataGlyph, Providers(browser).ToArray())
+        new(browser.FetchMetadataLabel, Act.Fetch.Glyph, Providers(browser).ToArray())
         {
             AccessKey = browser.Text.MenuKey("fetch_metadata"),
             IsEnabled = browser.FetchMetadata.CanExecute(null),
@@ -58,8 +58,6 @@ internal static class MetadataActions
         var row = browser.Selected;
         var button = new ActionButton
         {
-            Glyph = browser.FetchMetadataGlyph,
-            Text = browser.Text.Get("library", "fetch"),
             Flyout = MenuItems.Flyout(
                 () =>
                 {
@@ -81,6 +79,7 @@ internal static class MetadataActions
                 () => browser.Text
             ),
         };
+        button.Show(Act.Fetch, browser.Text);
         ToolTipService.SetToolTip(button, browser.FetchMetadataLabel);
         return button;
     }

@@ -476,7 +476,7 @@ Popup::Content Toasts::Message(Toast const& toast) const
             auto folder = destinationError ? toast.folder : commands_.folder(toast.torrentId);
             if (!folder.empty() && toast.code != "move_failed" && toast.code != "move_interrupted")
                 content.location = Folder(folder);
-            content.actions.push_back({.glyph = L'\uE81D', .label = strings_.Text("notification", "show_torrent"),
+            content.actions.push_back({.glyph = L'\uEA37', .label = strings_.Text("notification", "show_torrent"),
                 .tooltip = strings_.Text("notification", "show_torrent_tip"), .run = content.select,
                 .closes = false, .automationId = L"ShowTorrent"});
             // A stopped torrent offers Retry instead; the toast still names
@@ -583,10 +583,10 @@ std::function<void()> Toasts::Selection(Toast const& toast) const
     return commands_.open;
 }
 
-// Syno.Segoe.RotateCcw, as the window's Retry button shows.
+// Syno.Segoe.RotateCw, as the window's Retry button shows.
 Popup::Action Toasts::Retry(Strings const& strings, std::wstring tooltip, std::function<void()> run)
 {
-    return {.glyph = L'\uE777', .label = strings.Text("notification", "retry"), .tooltip = std::move(tooltip),
+    return {.glyph = L'\uE72C', .label = strings.Text("notification", "retry"), .tooltip = std::move(tooltip),
         .run = std::move(run), .automationId = L"Retry"};
 }
 

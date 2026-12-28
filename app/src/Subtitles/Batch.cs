@@ -44,13 +44,12 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
     // from an earlier session count as one.
     public bool Finding => _busy || _bridge.Model?.Finding == true;
 
-    // Each host draws one button for the batch: Find while none runs and Stop
+    // Each host draws one button for the batch: Search while none runs and Stop
     // while one does, so the pressed button stays enabled and keeps focus.
     public bool CanAct =>
         Finding ? _bridge.Model is not null : _bridge.Model is { CanFind: true } && Count > 0;
-    internal string ActionGlyph => Finding ? Segoe.Square : Segoe.Search;
-    internal string ActionText => T(Finding ? "stop" : "find");
-    internal string ActionHint => T(Finding ? "stop_hint" : "batch_hint");
+    internal Act Act => Finding ? Act.Stop : Act.Search;
+    internal string Tip => T(Finding ? "stop_hint" : "batch_hint");
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal Batch(
@@ -250,7 +249,7 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
             var failure => SubtitleException.Describe(_text, failure),
         };
 
-    internal Task Act() => Finding ? Stop() : Find();
+    internal Task Toggle() => Finding ? Stop() : Find();
 
     private async Task Find()
     {

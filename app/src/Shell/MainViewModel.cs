@@ -253,7 +253,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                         : Text.Format("errors", "detail", stopped, reason),
                     InfoBarSeverity.Error,
                     CanRestart
-                        ? new StatusAction(Restart, RestartText, Syno.Segoe.RotateCcw, Text.Get("connection", "restart_tip"))
+                        ? new StatusAction(Restart, Act.Restart.Button(Text, Text.Get("connection", "restart_tip")))
                         : null
                 );
             }
@@ -271,9 +271,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     InfoBarSeverity.Error,
                     new(
                         OpenDataFolder,
-                        Text.Get("commands", "open_folder"),
-                        Syno.Segoe.FolderOpen,
-                        Text.Get("notifications", "storage_tip")
+                        Act.OpenFolder.Button(Text, Text.Get("notifications", "storage_tip"))
                     )
                 );
             if (_startup == EngineStartup.Loading)
@@ -307,15 +305,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     failure == SubtitleFailure.Save
                         ? new StatusAction(
                             RetrySubtitleWork,
-                            Text.Get("inspector", "retry"),
-                            Syno.Segoe.RotateCcw,
-                            Text.Get("notifications", "subtitles_retry_tip")
+                            Act.Retry.Button(Text, Text.Get("notifications", "subtitles_retry_tip"))
                         )
                         : new StatusAction(
                             ShowSubtitleSettings,
-                            Text.Get("notifications", "settings"),
-                            Syno.Segoe.Settings,
-                            Text.Get("notifications", "subtitles_tip")
+                            Act.Settings.Button(Text, Text.Get("notifications", "subtitles_tip"))
                         )
                 );
             if (!_languageSaved)
@@ -325,9 +319,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     InfoBarSeverity.Warning,
                     new(
                         ShowSettings,
-                        Text.Get("notifications", "settings"),
-                        Syno.Segoe.Settings,
-                        Text.Get("notifications", "language_tip")
+                        Act.Settings.Button(Text, Text.Get("notifications", "language_tip"))
                     )
                 );
             return null;
@@ -347,7 +339,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ICommand Restart { get; }
     public bool CanRestart => IsDisconnected && _disconnection is { IsOtherVersion: false };
     public bool IsDisconnected => !_connected && _disconnection is not null;
-    public string RestartText => Text.Get("connection", "restart");
     private ICommand RetryFeatures { get; }
     private ICommand RetryAll { get; }
     private ICommand ReviewStarted { get; }
@@ -529,7 +520,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         // It sends retry even when no row can retry, because a removed
         // torrent's failed give-back has no row and every retry tries it again.
         RetryAll = new RelayCommand(
-            () => Act("retry", [.. Torrents.Where(torrent => torrent.CanRetry)]),
+            () => SendTo("retry", [.. Torrents.Where(torrent => torrent.CanRetry)]),
             () => CanEdit
         );
         // The bar counts only started torrents; a paused one keeps its
@@ -1037,8 +1028,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 Changed(nameof(EmptyTitle));
                 Changed(nameof(EmptyInstruction));
-                Changed(nameof(EmptyActionText));
-                Changed(nameof(EmptyActionGlyph));
+                Changed(nameof(EmptyAct));
                 Changed(nameof(EmptyActionToolTip));
                 Changed(nameof(EmptyAction));
             }
@@ -1157,14 +1147,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     internal Task SendRetry(IEnumerable<Torrent> torrents)
     {
         Torrent[] retrying = [.. torrents.Where(torrent => torrent.CanRetry)];
-        return retrying.Length > 0 ? Act("retry", retrying) : Task.CompletedTask;
+        return retrying.Length > 0 ? SendTo("retry", retrying) : Task.CompletedTask;
     }
 
     private Task ActOnSelection(string command) =>
-        _selected.Length > 0 ? Act(command, [.. _selected]) : Task.CompletedTask;
+        _selected.Length > 0 ? SendTo(command, [.. _selected]) : Task.CompletedTask;
 
     // Sends the person's command for these torrents.
-    private async Task Act(string command, Torrent[] torrents)
+    private async Task SendTo(string command, Torrent[] torrents)
     {
         if (!CanEdit)
             return;

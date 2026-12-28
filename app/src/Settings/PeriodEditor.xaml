@@ -4,7 +4,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Syno.TinyTorrent.Controls"
   xmlns:settings="using:Syno.TinyTorrent.Settings"
-  xmlns:icons="using:Syno"
+  xmlns:shared="using:Syno.TinyTorrent.Shared"
 >
   <StackPanel>
     <Grid ColumnSpacing="16" Padding="0,8">
@@ -124,8 +124,8 @@
         Grid.Column="2"
         HorizontalAlignment="Right"
         VerticalAlignment="Bottom"
-        Glyph="{x:Bind icons:Segoe.Trash2}"
-        Text="{x:Bind Model.Text.Get('settings', 'delete'), Mode=OneWay}"
+        Glyph="{x:Bind shared:Act.Delete.Glyph}"
+        Text="{x:Bind Model.Text.Word(shared:Act.Delete), Mode=OneWay}"
         IsEnabled="{x:Bind Model.CanEdit, Mode=OneWay}"
         ToolTipService.ToolTip="{x:Bind Model.OpenPeriod.DeleteName, Mode=OneWay}"
         Click="OnDelete"

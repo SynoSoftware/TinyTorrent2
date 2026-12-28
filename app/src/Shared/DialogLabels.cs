@@ -46,27 +46,8 @@ public sealed record DialogLabels(string Title, string Glyph, DialogButton? Subm
 }
 
 /// <summary>
-/// One dialog button: its word, its icon, as <see cref="ActionButton.Glyph"/>
-/// takes it, and the tooltip that says what the word does not.
+/// One <see cref="Act"/> as a button shows it: its word, its icon, as
+/// <see cref="ActionButton.Glyph"/> takes it, and the tooltip that says what
+/// the word does not.
 /// </summary>
-public sealed record DialogButton(string Text, string Glyph, string? ToolTip = null)
-{
-    internal static DialogButton Save(Strings text, string toolTip) =>
-        new(text.Get("dialog", "save"), Segoe.Check, toolTip);
-
-    internal static DialogButton Cancel(Strings text, string? toolTip = null) =>
-        new(text.Get("dialog", "cancel"), Segoe.X, toolTip);
-
-    internal static DialogButton Delete(Strings text, string toolTip) =>
-        new(text.Get("file_action", "delete"), Segoe.Trash2, toolTip);
-
-    internal static DialogButton Redownload(Strings text, string toolTip) =>
-        new(text.Get("missing", "redownload"), Segoe.RefreshCcw, toolTip);
-
-    internal static DialogButton Skip(Strings text, string toolTip) =>
-        new(text.Get("missing", "skip"), DrawnIcon.RedoDot, toolTip);
-
-    // Leaves a dialog where nothing is left to cancel.
-    internal static DialogButton Close(Strings text) =>
-        new(text.Get("commands", "close"), Segoe.X);
-}
+public sealed record DialogButton(string Text, string Glyph, string? ToolTip = null);

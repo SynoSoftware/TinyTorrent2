@@ -374,6 +374,14 @@ keeps the scope and the consequence that the word drops. The shared
 `ActionButton` draws the icon before the word; every labelled button, the
 shared Dialog's included, is one.
 
+`Act` in `Shared/Act.cs` defines the word and the icon of every such button
+once, so the same act looks the same in a dialog, a message, a toast and a
+settings row. A place adds only its tooltip. Two acts share an icon only when
+they do the same thing to the person's work, as Cancel and Close do, because a
+shared icon says that two buttons do one thing. A menu command for an act uses
+the act's icon. A button that opens a place, such as Library's Videos, takes
+that place's own name and icon.
+
 **Owner ruling: Fluent, not rainbow.** A button rests in the standard neutral
 style, and colour is rare and means something: the accent marks the default
 button, as below. A destructive button takes no alert colour; its word and its

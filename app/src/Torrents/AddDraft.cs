@@ -162,9 +162,8 @@ public sealed class AddDraft : IDraft
         new(
             string.Empty,
             string.Empty,
-            new DialogButton(
-                SubmitText,
-                Segoe.CirclePlus,
+            (IsPending ? Act.Adding : Act.Add).Button(
+                _strings,
                 _strings.Format(
                     "add",
                     (SubmitCount > 1, _paused) switch
@@ -178,7 +177,6 @@ public sealed class AddDraft : IDraft
                 )
             )
         );
-    private string SubmitText => _strings.Get("add", IsPending ? "pending" : "submit");
 
     // Magnet text not yet accepted becomes one more source when Add runs.
     private int SubmitCount => Sources.Count + (Magnet.Trim().Length > 0 ? 1 : 0);
@@ -267,7 +265,7 @@ public sealed class AddDraft : IDraft
         );
     public bool HasDraft => Sources.Count > 0 || !string.IsNullOrWhiteSpace(Magnet);
     public ClosePolicy ClosePolicy =>
-        new ClosePolicy.Ask("add", Segoe.CirclePlus, () => Heading, () => SubmitText);
+        new ClosePolicy.Ask("add", Act.Add, () => Heading);
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal AddDraft(MainViewModel owner, PipeClient client, Strings strings)
@@ -1354,7 +1352,7 @@ public sealed class AddSource : INotifyPropertyChanged
             ? string.Empty
             : _strings.Format("add", "shared", string.Join(", ", SharedWith));
     public string MergeLabel => _strings.Get("add", "merge_trackers");
-    public string AllLabel => _strings.Get("add", "all_files");
+    public string AllLabel => _strings.Word(Act.Select);
     public string AllToolTip => _strings.Get("add", "all_files_tip");
     public event PropertyChangedEventHandler? PropertyChanged;
 

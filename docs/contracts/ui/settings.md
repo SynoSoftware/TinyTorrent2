@@ -452,7 +452,7 @@ download together.
 Advanced reveals listening port and router mapping, peer protocols and discovery,
 connection attempt rate, slow-torrent thresholds, bandwidth accounting,
 allocation, exclusion patterns, and
-storage, checking, refresh, and history tuning. Use this copy is ordinary when
+storage, checking, refresh, and history tuning. Switch is ordinary when
 another TinyTorrent copy owns startup, because otherwise the visible switch
 cannot select this copy.
 Closing offers confirmation before Exit stops active transfers;
@@ -625,9 +625,9 @@ does not crowd the setting or hide its explanation. Both registration settings
 use the same caution presentation; an entry never shows as unregistered merely
 because it starts another copy.
 
-When torrent handlers start another copy, Use this copy beside the switch writes
+When torrent handlers start another copy, Switch beside the setting writes
 those entries for the running copy. Its tooltip names the scope: torrent files
-and magnet links. When another copy owns startup, Use this copy appears beside
+and magnet links. When another copy owns startup, Switch appears beside
 the sign-in switch in the same row. Both rows show the caution beside their label, as
 every setting row does, and place the action, state text and switch in that order at
 the right. The two app names sit in compact, indented rows

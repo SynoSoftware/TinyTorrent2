@@ -142,7 +142,7 @@ public sealed partial class MainWindow
             Model.Text
         );
         QueueMenus();
-        ClearFiltersButton.Text = Model.Text.Get("window", "clear_filters");
+        ClearFiltersButton.Show(Act.Clear, Model.Text);
         ToolTipService.SetToolTip(
             ClearFiltersButton,
             Model.Text.Get("window", "clear_filters_tip")
@@ -351,7 +351,7 @@ public sealed partial class MainWindow
         yield return Command("resume", Model.Resume, Syno.Segoe.Play);
         yield return Command("force", Model.Force, Syno.Segoe.Zap);
         if (Model.Retry.CanExecute(null))
-            yield return Command("retry", Model.Retry, Syno.Segoe.RotateCcw);
+            yield return Command("retry", Model.Retry, Act.Retry.Glyph);
         if (Model.ReviewMissing.CanExecute(null))
             yield return Command("review_missing", Model.ReviewMissing, Syno.Segoe.Files);
         yield return new MenuSeparator();
@@ -416,12 +416,8 @@ public sealed partial class MainWindow
                 () =>
                     new DialogLabels(
                         Model.Text.Get("add", "merge_title"),
-                        Syno.Segoe.Merge,
-                        new DialogButton(
-                            Model.Text.Get("add", "merge"),
-                            Syno.Segoe.Merge,
-                            Model.Text.Get("add", "merge_tip")
-                        )
+                        Act.Merge.Glyph,
+                        Act.Merge.Button(Model.Text, Model.Text.Get("add", "merge_tip"))
                     ),
                 () =>
                     Lines(

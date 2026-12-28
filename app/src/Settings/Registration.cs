@@ -70,10 +70,10 @@ public sealed class Registration : INotifyPropertyChanged
     public string DefaultsAction =>
         Text.Get("settings", HasBroken ? "repair_defaults_tip" : "handlers_use_hint");
 
-    // Both copies are TinyTorrent, so "Use" alone does not identify the target.
-    public string DefaultsText => Text.Get("settings", HasBroken ? "repair_defaults" : "use");
-    public string DefaultsGlyph =>
-        HasBroken ? (Elevates ? Segoe.Shield : Segoe.Wrench) : Segoe.ArrowLeftRight;
+    public Act DefaultsAct =>
+        !HasBroken ? Act.Switch
+        : Elevates ? Act.Repair with { Glyph = Segoe.Shield }
+        : Act.Repair;
 
     // The apps Windows opens each kind with, so the person sees what a click
     // on a torrent file or magnet link starts.

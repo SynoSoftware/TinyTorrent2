@@ -82,7 +82,7 @@ items forward rather than asking the owner to rediscover them.
 - [ ] Match the app's action glyphs and button treatment: Play, Show in Torrents,
   More and Close. Fetch metadata belongs in More at every width. A vertical divider
   separates these item actions from the inspector's Pin, Maximize and Close controls. Show in
-  Torrents uses LocateFixed, never the software logo or a download action glyph.
+  Torrents uses `Act.ShowTorrents`, never the software logo or a download action glyph.
   Play keeps its playback glyph rather than an external-window glyph.
 - [ ] Retain readable synopsis line spacing, heading-to-body spacing and the
   established File tab and Inspector shell behavior. Review the entire window,
@@ -358,8 +358,8 @@ Windows supplies the type name, the default app and its icon, as it does for
 Explorer. The Open button's tooltip names the same app.
 
 **Show in Torrents** is one command, from the Inspector title, its narrow More
-fallback, the File page, the Library menu and the row context menu. Its LocateFixed
-glyph means reveal the source; the app logo is not a torrent glyph. A single
+fallback, the File page, the Library menu and the row context menu. Its list
+glyph is the one of the Torrents workspace; the app logo is not a torrent glyph. A single
 origin opens directly; multiple origins offer named choices. It switches to
 Torrents, selects the torrent and reveals the exact file in its Inspector's Files
 section. Reveal clears a blocking file search, expands the file's ancestors and
