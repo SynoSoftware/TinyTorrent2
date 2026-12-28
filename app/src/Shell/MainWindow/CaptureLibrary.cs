@@ -133,7 +133,23 @@ public sealed partial class MainWindow
             ?? throw new InvalidOperationException(
                 "The named torrent result has no realized container."
             );
+        (double Top, double Height)[] Names() =>
+            CaptureElements(Torrents)
+                .OfType<TextBlock>()
+                .Where(text =>
+                    text.Text == target.Name && text.ActualWidth > 0 && text.ActualHeight > 0
+                )
+                .Select(text =>
+                    (
+                        text.TransformToVisual(Torrents)
+                            .TransformPoint(new Windows.Foundation.Point())
+                            .Y,
+                        text.ActualHeight
+                    )
+                )
+                .ToArray();
         var submitted = false;
+        bool revealed;
         void Submitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
             submitted = true;
         Search.QuerySubmitted += Submitted;
@@ -145,38 +161,38 @@ public sealed partial class MainWindow
                     "The named torrent result does not expose native Invoke."
                 );
             invoke.Invoke();
-            await CaptureLayout();
+            revealed = await CaptureShown(() =>
+                Names()
+                    .Any(name =>
+                        name.Top >= 0 && name.Top + name.Height <= Torrents.ActualHeight
+                    )
+            );
         }
         finally
         {
             Search.QuerySubmitted -= Submitted;
         }
-        var tableOrigin = Torrents
-            .TransformToVisual(Root)
-            .TransformPoint(new Windows.Foundation.Point());
-        var revealed = CaptureElements(Torrents)
-            .OfType<TextBlock>()
-            .Any(text =>
-            {
-                var origin = text.TransformToVisual(Root)
-                    .TransformPoint(new Windows.Foundation.Point());
-                return text.Text == target.Name
-                    && text.ActualWidth > 0
-                    && text.ActualHeight > 0
-                    && origin.Y >= tableOrigin.Y
-                    && origin.Y + text.ActualHeight <= tableOrigin.Y + Torrents.ActualHeight;
-            });
-        if (
-            !submitted
-            || Model.Page != WindowPage.Torrents
-            || Model.Filter != TorrentFilter.All
-            || Model.VisibleTorrents.Count != 300
-            || Torrents.Selection.Current is not Torrent selected
-            || selected.TorrentId != target.TorrentId
-            || !revealed
-        )
+        if (!submitted)
             throw new InvalidOperationException(
-                "The named torrent result did not reveal the correct selection and clear the filter."
+                "Invoking the named torrent result did not submit the search."
+            );
+        if (Model.Page != WindowPage.Torrents)
+            throw new InvalidOperationException(
+                $"The named torrent result left the {Model.Page} page open."
+            );
+        if (Model.Filter != TorrentFilter.All || Model.VisibleTorrents.Count != 300)
+            throw new InvalidOperationException(
+                $"The named torrent result left the {Model.Filter} filter with {Model.VisibleTorrents.Count} of 300 rows."
+            );
+        if (!ReferenceEquals(Torrents.Selection.Current, target))
+            throw new InvalidOperationException(
+                $"The named torrent result selected {(Torrents.Selection.Current as Torrent)?.Name ?? "no torrent"}, not {target.Name}."
+            );
+        if (!revealed)
+            throw new InvalidOperationException(
+                Names() is { Length: > 0 } names
+                    ? $"The named torrent result selected its torrent, whose name is at {string.Join(", ", names.Select(name => name.Top.ToString("0")))} in a table {Torrents.ActualHeight:0} high."
+                    : "The named torrent result selected its torrent, which has no row in the table."
             );
         outcomes.Add(
             new
@@ -261,6 +277,7 @@ public sealed partial class MainWindow
         var table = CaptureElements(InspectorContent)
             .OfType<Syno.TableView.Table>()
             .Single(control => control.Name == "Files");
+        await CaptureRows(table);
         var list = CaptureElements(table).OfType<Syno.TableView.Body.Surface>().Single();
         var folder = Model
             .Inspector.Files.Roots.SelectMany(node => node.Nodes())
@@ -303,7 +320,7 @@ public sealed partial class MainWindow
                     "Native hierarchy selection did not establish the child and outside file."
                 );
             branch.Collapse();
-            await CaptureLayout();
+            await CaptureRows(table);
             var hidden = descendants.All(file => !list.Items.Contains(file));
             var reconciled =
                 table.Selection.Items.Count == 1
@@ -322,7 +339,7 @@ public sealed partial class MainWindow
                     "Native folder collapse did not reconcile the selected child and retain the outside file."
                 );
             branch.Expand();
-            await CaptureLayout();
+            await CaptureRows(table);
             var visible = descendants.All(file => list.Items.Contains(file));
             var retained =
                 table.Selection.Items.Count == 1
@@ -347,7 +364,7 @@ public sealed partial class MainWindow
             table.Selection = new Syno.TableView.Selection([], null);
             if (folder.IsExpanded != expanded)
                 branch.Expand();
-            await CaptureLayout();
+            await CaptureRows(table);
         }
         int[] ShownPriorities() =>
             [

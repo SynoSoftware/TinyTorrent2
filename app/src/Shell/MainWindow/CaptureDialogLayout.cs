@@ -58,6 +58,8 @@ public sealed partial class MainWindow
             Model.PauseCaptureSnapshots(false);
             await CaptureEditorLayouts(prefix);
             await CaptureSearchLayouts(prefix, subtitles);
+            await CaptureNotifications(prefix, Model.Torrents[0]);
+            await CaptureTips(prefix);
             completed.Add(prefix);
         }
         await CaptureStates(
@@ -83,6 +85,42 @@ public sealed partial class MainWindow
             )
         );
         outcomes.Add(new { journey = "dialog layouts", scope = "Rendered dialogs; no command was sent" });
+    }
+
+    // Opens one tooltip of each form: a line, facts, and facts under a name.
+    private async Task CaptureTips(string prefix)
+    {
+        var text = Model.Text;
+        var rate = text.Get("window", "download_rate")
+            + "\n"
+            + text.Format("window", "rate_limit", text.SpeedLimit(10_000_000))
+            + "\n"
+            + text.Format("window", "rate_source", text.Get("settings", "speed"));
+        (string Key, string Tip)[] tips =
+        [
+            ("line", text.Get("window", "clear_filters_tip")),
+            ("rate", rate),
+            ("proxy", text.Get("settings", "proxy_type_tip")),
+            ("reset", text.Get("request_protection", "reset_hint")),
+            ("account", text.Format("account", "shared_key_hint", "TMDB")),
+            ("telemetry", text.Get("about", "telemetry_hint")),
+        ];
+        var previous = ToolTipService.GetToolTip(ThemeButton);
+        try
+        {
+            foreach (var (key, content) in tips)
+            {
+                var tip = new ToolTip { Content = content };
+                ToolTipService.SetToolTip(ThemeButton, tip);
+                tip.IsOpen = true;
+                await CapturePage(prefix + "tip-" + key);
+                tip.IsOpen = false;
+            }
+        }
+        finally
+        {
+            ToolTipService.SetToolTip(ThemeButton, previous);
+        }
     }
 
     private async Task CaptureFileLayouts(string prefix)
@@ -148,7 +186,16 @@ public sealed partial class MainWindow
         await CaptureStates(
             prefix + "move-one",
             () => ShowMove([movies[0]], destination: @"D:\Media\Movies"),
-            ("refused", _ => Refuse())
+            ("refused", _ => Refuse()),
+            (
+                "conflict",
+                _ =>
+                {
+                    CaptureSet(move, "_destinationFailure", null);
+                    CaptureSet(move, "Failure", new CommandException("destination_conflict", null, "move"));
+                    move.Refresh();
+                }
+            )
         );
         await CaptureStates(prefix + "move-shared", () => ShowMove([shared], destination: @"D:\Media\Music"));
         await CaptureStates(prefix + "move-several", () => ShowMove(separate, destination: @"D:\Media"));

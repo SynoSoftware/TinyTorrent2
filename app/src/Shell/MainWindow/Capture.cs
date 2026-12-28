@@ -567,6 +567,35 @@ public sealed partial class MainWindow
         await ready.Task.WaitAsync(TimeSpan.FromSeconds(20));
     }
 
+    // A table prepares its rows on another thread, so a layout pass alone can
+    // still read the rows it showed before the change.
+    private async Task CaptureRows(Syno.TableView.Table table)
+    {
+        await CaptureLayout();
+        await table.ViewReady.WaitAsync(TimeSpan.FromSeconds(20));
+        await CaptureLayout();
+    }
+
+    // A table scrolls to a row in the frame after it lays out a change, so the
+    // row is on screen some frames after the request. False after 20 seconds.
+    private async Task<bool> CaptureShown(Func<bool> shown)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            await CaptureLayout();
+            if (shown())
+            {
+                return true;
+            }
+            if (waited.Elapsed > TimeSpan.FromSeconds(20))
+            {
+                return false;
+            }
+            await Task.Delay(50);
+        }
+    }
+
     private static async Task CaptureReady(
         INotifyPropertyChanged owner,
         Func<bool> ready,
@@ -745,6 +774,28 @@ public sealed partial class MainWindow
             await CapturePage(prefix + "toast-add");
             Notify("delete_failed", string.Empty, "recycle_failed");
             await CapturePage(prefix + "toast-delete");
+            Model.Notifications.Receive(
+                JsonSerializer.SerializeToElement(
+                    new
+                    {
+                        type = "toast",
+                        kind = "error",
+                        torrent_id = torrent.TorrentId,
+                        name = torrent.Name,
+                        code = "move_source_unavailable",
+                        detail = string.Empty,
+                        folder = string.Empty,
+                        @switch = "problems",
+                        count = 1,
+                        recovery = new
+                        {
+                            torrent_ids = Model.Torrents.Select(listed => listed.TorrentId).ToArray(),
+                            destination = torrent.SavePath,
+                        },
+                    }
+                )
+            );
+            await CapturePage(prefix + "toast-move");
             Model.Notifications.ClearError();
             Model.Notifications.ShowSubtitleFailure(
                 new(Path.Combine(torrent.Name, "movie.en.srt"), SubtitleFailure.Save)
