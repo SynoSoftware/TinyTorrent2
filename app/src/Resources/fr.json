@@ -1631,6 +1631,7 @@
     "starts_all": "Les transferts attendent la carte réseau {0}.",
     "settings_tip": "Ouvrir les paramètres réseau pour choisir une carte réseau disponible.",
     "more": "Plus d’options",
+    "others": "{0:N0} de plus",
     "off_finished": "Ne pas avertir à la fin d’un téléchargement",
     "off_problems": "Ne pas avertir en cas de problème",
     "off_all": "Désactiver toutes les notifications",
@@ -1697,7 +1698,8 @@
     "failed_subtitle_recheck": "Échec de la nouvelle vérification",
     "open_folder_tip": "Ouvrir le dossier de {0}",
     "files_folder_tip": "Ouvrir le dossier contenant les fichiers",
-    "show_torrent_tip": "Afficher ce torrent dans la liste des torrents"
+    "show_torrent_tip": "Afficher ce torrent dans la liste des torrents",
+    "show_selected_tip": "Les sélectionne dans la liste des torrents"
   },
   "about": {
     "title": "À propos",

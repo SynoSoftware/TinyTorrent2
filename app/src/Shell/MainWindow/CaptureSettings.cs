@@ -164,16 +164,23 @@ public sealed partial class MainWindow
                 await CapturePage(name + "-completion");
                 if (language == "en" && theme == "light" && size.Width == 1040)
                 {
+                    var shown = Completions().Where(IsToastOnScreen).ToArray();
                     Search.Focus(FocusState.Programmatic);
                     await CaptureLayout();
                     if (
                         !HasEditorFocus()
                         || ToastStack.Visibility != Visibility.Collapsed
-                        || Completions().Length != 0
+                        || Completions().Intersect(shown).Any()
                     )
                         throw new InvalidOperationException(
                             "Editing search did not retire the shown completion toasts."
                         );
+                    // A toast that waited for room was not seen, so it stays.
+                    // The rest of the journey follows one toast.
+                    foreach (var unseen in Completions())
+                    {
+                        Model.Notifications.Dismiss(unseen);
+                    }
                     var waiting = finished[^1];
                     Model.Notifications.Receive(
                         JsonSerializer.SerializeToElement(

@@ -1631,6 +1631,7 @@
     "starts_all": "As transferências aguardam o adaptador de rede {0}.",
     "settings_tip": "Abrir as configurações de rede para escolher um adaptador de rede disponível.",
     "more": "Mais",
+    "others": "mais {0:N0}",
     "off_finished": "Não notificar quando um download terminar",
     "off_problems": "Não notificar sobre problemas",
     "off_all": "Desativar todas as notificações",
@@ -1697,7 +1698,8 @@
     "failed_subtitle_recheck": "Falha na nova verificação",
     "open_folder_tip": "Abrir a pasta de {0}",
     "files_folder_tip": "Abrir a pasta que contém os arquivos",
-    "show_torrent_tip": "Mostrar este torrent na lista de torrents"
+    "show_torrent_tip": "Mostrar este torrent na lista de torrents",
+    "show_selected_tip": "Seleciona-os na lista de torrents"
   },
   "about": {
     "title": "Sobre",

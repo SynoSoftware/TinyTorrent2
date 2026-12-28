@@ -317,7 +317,7 @@ message cannot be the only explanation of unfinished or failed work.
 | Disk discovery cannot ask gozler, or gozler is indexing a drive or cannot keep it current | The message bar on the Library page only, in the words Settings uses for the same [state](../library/disk.md#what-the-person-sees): a warning titled Media discovery paused with Install or Retry, information naming the drives being indexed, or a warning with Retry for a drive gozler cannot keep current. |
 | A lasting subtitle supplier problem while Automatic subtitles is On or requested manual work waits, such as refused access | The message bar as a warning, titled Subtitles paused, with Settings, or with Retry when the download folder refused a file, because that is fixed outside the app. Subtitle Settings shows state only, never the problem again. |
 | Fetch metadata left files unidentified because the search limit refused their search | One timed warning toast when the batch ends, titled Search limit reached, counting those files, with Settings, which opens the search limit. |
-| A subtitle that could not be downloaded or saved | One error toast, titled Subtitle not saved, naming the latest subtitle file and counting the others, with Settings, which opens the Subtitles card. It stays until the person closes it. |
+| A subtitle that could not be downloaded or saved | One error toast, titled Subtitle not saved, naming the latest subtitle file and counting the others, with Open folder for that file's folder, or with Settings, which opens the Subtitles card, when the supplier's data cannot be read. It stays until the person closes it. |
 | A language choice that could not be saved | The message bar as a warning, with Settings. |
 | Torrents that wait for the person: the engine stopped retrying their storage error, or their move to the final folder failed | The message bar as an error, for all of them together, with Retry, which continues them all, and Show torrents, which shows the Errors filter. One torrent is named, with its reason; several are counted, with the reason they share. The row's menu and the details pane offer Retry for one torrent, so a closed bar never leaves a torrent without it. |
 | Torrents that wait for their drive or share to answer | The message bar as a warning, naming the drive root or UNC share and counting the torrents, with Show torrents. |
@@ -433,26 +433,31 @@ the window, and a toast stands out from the page. It omits the popup's
 app name and Dismiss, because the window and Close already say both. From top
 to bottom it shows:
 
-1. The severity icon and the bold title, alone on their row, with More and Close
-   at the right.
-2. The name of what it concerns, with its folder directly under it, because the
-   two together say which one. The folder follows the
-   [path rule](../ui.md#text-icons-and-typography).
-3. The reason and the next step, each sentence on its own line, then the file or
-   folder that the reason is about, by the same path rule.
-4. The actions, which share the whole width equally.
+1. What happened and why: the severity icon, as large as the two lines beside
+   it, then the bold title with More and Close at the right, and under the
+   title the reason and the next step, each sentence on its own line, then the
+   file or folder that the reason is about, by the
+   [path rule](../ui.md#text-icons-and-typography). A finished download shows
+   its size there.
+2. What it concerns, starting where the title does: the name in bold, with its
+   folder directly under it in smaller grey text, by the same path rule,
+   because the two together say which one. A message about several torrents
+   lists the first three names and then counts the rest, because Show torrents
+   lists them all.
+3. The actions, which share the whole width equally.
 
-The gaps are the dialog's, scaled from its 20-pixel title to the toast's
-14-pixel one: 12 pixels inside the edge, and 16 after the title and before the
-actions. A toast has no darker footer, which in a dialog marks a decision that a
-toast does not ask for.
+The parts are 12 pixels apart and 12 pixels inside the edge. A toast has no
+darker footer, which in a dialog marks a decision that a toast does not ask
+for.
 
 Background problems have at most four visible error toasts, separate from the
 persistent failed-user-command toast. Torrent problems show their download
 folder and offer Show torrent and Open folder. Show torrent reveals that torrent through the existing navigation owner;
 Open folder resolves its current folder when invoked. These actions leave the
 problem available until dismissed, so inspecting the torrent does not remove
-its explanation. A removed torrent disables its actions. The inspector shows
+its explanation. A toast about the engine's own data opens that folder instead,
+and one about a subtitle file opens the folder of that file, because the action
+leads to what the reason names. A removed torrent disables its actions. The inspector shows
 one error line combining outcome and cause, such as `Torrent stopped: The
 download path is invalid.`, without a separate generic Error heading. Other
 torrent problems combine their explanation and relevant detail on one line,
@@ -482,6 +487,12 @@ off.
   The stack uses up to 480 DIPs of the available window width.
 - The action is a specific verb, such as Open folder.
 - A new toast arrives at the bottom and moves older ones up, 16 pixels apart.
+  The stack ends under the title bar. A toast that does not fit above the newer
+  ones waits and shows again when one closes, instead of being cut by the
+  window's edge. The newest toast always shows, and so does the toast that
+  holds the focus, because hiding it would move the focus to a button of
+  another toast. When these two do not fit together, the bottom of the newest
+  is cut. A toast that waits keeps the time it has left.
 - A finished download closes after seven seconds on screen. At most four
   toasts that close by themselves show; a fifth removes the oldest, because
   the event stays visible where it happened, such as a finished row. Its

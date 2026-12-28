@@ -27,13 +27,19 @@ function Show-Outcome($Notifications, [string] $Subject) {
         $Notifications, [object[]]@('subtitles', 'connected', $Subject)) | Out-Null
 }
 
+# Every toast is on screen: none waits for room.
+$onScreen = [Management.Automation.LanguagePrimitives]::ConvertTo(
+    { $true },
+    [Func`2].MakeGenericType($assembly.GetType('Syno.TinyTorrent.Shell.Toast', $true), [bool]))
+
 function Step($Notifications, [double] $Seconds) {
     $type.GetMethod('Elapse', $flags).Invoke(
-        $Notifications, [object[]]@([TimeSpan]::FromSeconds($Seconds))) | Out-Null
+        $Notifications, [object[]]@([TimeSpan]::FromSeconds($Seconds), $onScreen)) | Out-Null
 }
 
-function Set-Visible($Notifications, [bool] $Visible) {
-    $type.GetMethod('SetVisible', $flags).Invoke($Notifications, [object[]]@($Visible)) | Out-Null
+# The stack hides, as it does when an editor takes the focus.
+function Hide($Notifications) {
+    $type.GetMethod('Retire', $flags).Invoke($Notifications, [object[]]@($onScreen)) | Out-Null
 }
 
 function Get-Kinds($Notifications) {
@@ -43,7 +49,6 @@ function Get-Kinds($Notifications) {
 # A timed toast closes after seven seconds on screen.
 $notifications = New-Notifications
 Show-Outcome $notifications 'first'
-Set-Visible $notifications $true
 Step $notifications 6.75
 Require ($notifications.Toasts.Count -eq 1) 'A timed toast closed before its lifetime.'
 Step $notifications 0.25
@@ -61,12 +66,9 @@ Require (($subjects -join ',') -eq 'two,three,four,five') "Five timed toasts lef
 $notifications = New-Notifications
 $type.GetMethod('Report', $flags, $null, [Type[]]@([Exception]), $null).Invoke(
     $notifications, [object[]]@([IO.IOException]::new('Stop failed'))) | Out-Null
-Set-Visible $notifications $true
 Step $notifications 60
 Show-Outcome $notifications 'seen'
-Set-Visible $notifications $true
-Set-Visible $notifications $false
-Set-Visible $notifications $true
+Hide $notifications
 Require (((Get-Kinds $notifications) -join ',') -eq 'CommandError') "After a hide the stack held $((Get-Kinds $notifications) -join ',')."
 
 # A failed background result stays, and the same work failing again replaces
@@ -89,10 +91,8 @@ foreach ($state in 'Failed', 'Failed', 'Completed') {
         $observation, [Enum]::Parse($outcome, $state), [IO.IOException]::new('Import failed'), $null, [object[]]@()))
     $type.GetMethod('ShowWorkResult', $flags).Invoke($notifications, [object[]]@($result)) | Out-Null
 }
-Set-Visible $notifications $true
 Step $notifications 60
-Set-Visible $notifications $false
-Set-Visible $notifications $true
+Hide $notifications
 Require ($notifications.Toasts.Count -eq 1 -and $notifications.Toasts[0].IsError) 'A failed work result did not stay, a repeated failure piled up, or a completed one did not close.'
 
 'Notification checks passed.'

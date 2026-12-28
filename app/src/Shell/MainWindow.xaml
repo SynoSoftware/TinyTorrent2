@@ -874,18 +874,17 @@
         </ItemsControl.ItemContainerTransitions>
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
-            <StackPanel Spacing="16" />
+            <controls:ToastPanel />
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="local:Toast">
             <!-- Drawn as the engine's popup: its surface, edge, shadow, flat
-                 buttons and one text colour. The spacing is a dialog's, scaled
-                 from its 20-pixel title to this 14-pixel one. -->
+                 buttons and one text colour. -->
             <StackPanel
               x:Name="ToastContainer"
               Padding="12"
-              Spacing="16"
+              Spacing="12"
               PointerEntered="OnToastPointerEntered"
               PointerExited="OnToastPointerExited"
               GotFocus="OnToastGotFocus"
@@ -900,11 +899,11 @@
               <StackPanel.Shadow>
                 <ThemeShadow />
               </StackPanel.Shadow>
+              <!-- The icon is the badge of the title and the reason under it. -->
               <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <!-- The InfoBar's own icons. One per severity, because a theme
                      brush cannot be chosen from code without losing the
@@ -967,79 +966,63 @@
                     />
                   </Grid>
                 </Grid>
-                <TextBlock
-                  Grid.Column="1"
-                  VerticalAlignment="Center"
-                  Text="{x:Bind Title, Mode=OneWay}"
-                  Style="{StaticResource BodyStrongTextBlockStyle}"
-                  TextWrapping="NoWrap"
-                  TextTrimming="CharacterEllipsis"
-                  controls:Trimming.ShowsToolTip="True"
-                />
-                <!-- The negative margin keeps the title row as tall as the
-                     text while More and Close keep their full target size. -->
-                <StackPanel
-                  Grid.Column="2"
-                  Margin="0,-4,-4,-4"
-                  VerticalAlignment="Center"
-                  Orientation="Horizontal"
-                  Spacing="4"
-                >
-                  <Button
-                    x:Name="ToastMore"
-                    Opacity="0"
-                    Visibility="{x:Bind HasSwitch, Mode=OneWay}"
-                    Style="{StaticResource TinyTorrentSubtleButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind MoreText, Mode=OneWay}"
-                    AutomationProperties.Name="{x:Bind MoreText, Mode=OneWay}"
-                    Click="OnToastMore"
-                  >
-                    <FontIcon
-                      FontFamily="{x:Bind icons:Segoe.Font}"
-                      Glyph="{x:Bind icons:Segoe.Ellipsis}"
-                      FontSize="{StaticResource TinyTorrentToastButtonIconSize}"
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                      VerticalAlignment="Center"
+                      Text="{x:Bind Title, Mode=OneWay}"
+                      Style="{StaticResource BodyStrongTextBlockStyle}"
+                      TextWrapping="NoWrap"
+                      TextTrimming="CharacterEllipsis"
+                      controls:Trimming.ShowsToolTip="True"
                     />
-                  </Button>
-                  <Button
-                    Style="{StaticResource TinyTorrentSubtleButtonStyle}"
-                    ToolTipService.ToolTip="{x:Bind CloseText, Mode=OneWay}"
-                    AutomationProperties.Name="{x:Bind CloseText, Mode=OneWay}"
-                    Click="OnCloseToast"
-                  >
-                    <!-- ChromeClose, the X of Windows' notifications: Segoe.X
-                         is drawn for larger sizes. -->
-                    <FontIcon
-                      FontFamily="{x:Bind icons:Segoe.Font}"
-                      Glyph="&#xE8BB;"
-                      FontSize="{StaticResource TinyTorrentToastButtonIconSize}"
-                    />
-                  </Button>
-                </StackPanel>
-              </Grid>
-              <!-- The content starts under the title, past the icon. -->
-              <StackPanel
-                Margin="28,0,0,0"
-                Spacing="8"
-                Visibility="{x:Bind HasContent, Mode=OneWay}"
-              >
-                <StackPanel Visibility="{x:Bind HasOrigin, Mode=OneWay}">
-                  <TextBlock
-                    Text="{x:Bind Subject, Mode=OneWay}"
-                    Visibility="{x:Bind HasSubject, Mode=OneWay}"
-                    TextWrapping="NoWrap"
-                    TextTrimming="CharacterEllipsis"
-                    controls:Trimming.ShowsToolTip="True"
-                  />
-                  <controls:PathLine
-                    Folder="{x:Bind Folder, Mode=OneWay}"
-                    Visibility="{x:Bind HasFolder, Mode=OneWay}"
-                    TextStyle="{StaticResource CaptionTextBlockStyle}"
-                    FlowDirection="LeftToRight"
-                  />
-                </StackPanel>
-                <StackPanel Visibility="{x:Bind HasMessage, Mode=OneWay}">
+                    <!-- The negative margin keeps the title row as tall as the
+                         text while More and Close keep their full target size. -->
+                    <StackPanel
+                      Grid.Column="1"
+                      Margin="0,-4,-4,-4"
+                      VerticalAlignment="Center"
+                      Orientation="Horizontal"
+                      Spacing="4"
+                    >
+                      <Button
+                        x:Name="ToastMore"
+                        Opacity="0"
+                        Visibility="{x:Bind HasSwitch, Mode=OneWay}"
+                        Style="{StaticResource TinyTorrentSubtleButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind MoreText, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind MoreText, Mode=OneWay}"
+                        Click="OnToastMore"
+                      >
+                        <FontIcon
+                          FontFamily="{x:Bind icons:Segoe.Font}"
+                          Glyph="{x:Bind icons:Segoe.Ellipsis}"
+                          FontSize="{StaticResource TinyTorrentToastButtonIconSize}"
+                        />
+                      </Button>
+                      <Button
+                        Style="{StaticResource TinyTorrentSubtleButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind CloseText, Mode=OneWay}"
+                        AutomationProperties.Name="{x:Bind CloseText, Mode=OneWay}"
+                        Click="OnCloseToast"
+                      >
+                        <!-- ChromeClose, the X of Windows' notifications: Segoe.X
+                             is drawn for larger sizes. -->
+                        <FontIcon
+                          FontFamily="{x:Bind icons:Segoe.Font}"
+                          Glyph="&#xE8BB;"
+                          FontSize="{StaticResource TinyTorrentToastButtonIconSize}"
+                        />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
                   <TextBlock
                     Text="{x:Bind Lines, Mode=OneWay}"
+                    Visibility="{x:Bind HasMessage, Mode=OneWay}"
                     TextWrapping="NoWrap"
                     TextTrimming="CharacterEllipsis"
                     controls:Trimming.ShowsToolTip="True"
@@ -1057,6 +1040,45 @@
                     </controls:PathLine.TextStyle>
                   </controls:PathLine>
                 </StackPanel>
+              </Grid>
+              <!-- What the toast is about starts where the title does. -->
+              <StackPanel Margin="40,0,0,0" Visibility="{x:Bind HasOrigin, Mode=OneWay}">
+                <ItemsControl ItemsSource="{x:Bind Names, Mode=OneWay}" IsTabStop="False">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="4" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock
+                        Text="{x:Bind}"
+                        Style="{StaticResource TinyTorrentIdentityTextStyle}"
+                        controls:Trimming.ShowsToolTip="True"
+                      />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock
+                  Margin="0,4,0,0"
+                  Text="{x:Bind Others, Mode=OneWay}"
+                  Visibility="{x:Bind HasOthers, Mode=OneWay}"
+                  Style="{StaticResource TinyTorrentSecondaryTextStyle}"
+                />
+                <controls:PathLine
+                  Folder="{x:Bind Folder, Mode=OneWay}"
+                  Visibility="{x:Bind HasFolder, Mode=OneWay}"
+                  FlowDirection="LeftToRight"
+                >
+                  <controls:PathLine.TextStyle>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                      <Setter
+                        Property="Foreground"
+                        Value="{ThemeResource TextFillColorSecondaryBrush}"
+                      />
+                    </Style>
+                  </controls:PathLine.TextStyle>
+                </controls:PathLine>
               </StackPanel>
               <controls:EvenRow Spacing="8" Visibility="{x:Bind HasButtons, Mode=OneWay}">
                 <!-- Tab reaches what the toast offers before More and Close. -->

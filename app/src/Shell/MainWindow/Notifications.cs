@@ -114,9 +114,15 @@ public sealed partial class MainWindow
                 || HasToastKeyboardFocus()
             )
                 return;
-            Model.Notifications.Elapse(_toastTimer.Interval);
+            Model.Notifications.Elapse(_toastTimer.Interval, IsToastOnScreen);
         };
     }
+
+    // ToastPanel collapses a toast that waits for room, and a hidden stack
+    // shows none.
+    private bool IsToastOnScreen(Toast toast) =>
+        ToastStack.Visibility == Visibility.Visible
+        && ToastStack.ContainerFromItem(toast) is UIElement { Visibility: Visibility.Visible };
 
     private ActionButton[] StatusActions =>
         [StatusSecondary, StatusSnooze, StatusMain, StatusDetails, StatusClose];
@@ -134,10 +140,12 @@ public sealed partial class MainWindow
 
     // The popup's corner is the stack's bottom-right, so it follows the
     // stack's size as toasts come and go. The stack sits above the message
-    // bar while the bar shows, so neither covers the other.
+    // bar while the bar shows, so neither covers the other, and it ends under
+    // the title bar: ToastPanel holds back the toasts that do not fit.
     private void PlaceToasts()
     {
         var bar = Model.ShowsStatus ? AppStatusLayer.ActualHeight + 8 : 0;
+        ToastStack.MaxHeight = Math.Max(0, Root.RowDefinitions[1].ActualHeight - bar - 16);
         ToastLayer.HorizontalOffset = -ToastStack.Width;
         ToastLayer.VerticalOffset = -ToastStack.ActualHeight - bar;
     }
@@ -200,7 +208,11 @@ public sealed partial class MainWindow
             && !HasEditorFocus()
             && !Model.IsClosing
             && !Model.IsPicking;
-        Model.Notifications.SetVisible(visible);
+        if (!visible)
+        {
+            // Before the stack collapses, while it still says which toasts showed.
+            Model.Notifications.Retire(IsToastOnScreen);
+        }
         ToastStack.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         PlaceToasts();
         ToastLayer.IsOpen = visible;

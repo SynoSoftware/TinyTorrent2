@@ -21,9 +21,6 @@ public sealed class Notifications
     private readonly MainViewModel _owner;
     private readonly Strings _text;
 
-    // The toasts on screen while the stack shows.
-    private readonly HashSet<Toast> _shown = [];
-
     internal Notifications(MainViewModel owner, Strings text)
     {
         _owner = owner;
@@ -43,7 +40,7 @@ public sealed class Notifications
         Announce(
             string.Join(
                 Environment.NewLine,
-                new[] { toast.Title, toast.Subject, toast.Message, toast.File }.Where(value =>
+                new[] { toast.Title, toast.Subject, toast.Others, toast.Message, toast.File }.Where(value =>
                     value.Length > 0
                 )
             )
@@ -374,7 +371,18 @@ public sealed class Notifications
         var toast = Toasts.OfType<Toast.SubtitleError>().FirstOrDefault();
         if (toast is null)
         {
-            toast = new Toast.SubtitleError(failure);
+            var added = toast = new Toast.SubtitleError(failure);
+            // The folder is where the person sees what stopped the file.
+            toast.OpenFolder = new RelayCommand(
+                () =>
+                {
+                    if (Path.GetDirectoryName(added.Latest.Path) is { Length: > 0 } folder)
+                    {
+                        _owner.RequestOpen(folder);
+                    }
+                },
+                () => true
+            );
             Toasts.Add(toast);
         }
         else
@@ -405,13 +413,16 @@ public sealed class Notifications
     }
 
     // Counts time on screen down. MainWindow calls it only while the person
-    // can see the stack and is not reading or using it.
-    internal void Elapse(TimeSpan interval)
+    // can see the stack and is not reading or using it, and says which toasts
+    // show: one that waits for room keeps its time.
+    internal void Elapse(TimeSpan interval, Func<Toast, bool> isOnScreen)
     {
         foreach (var toast in Toasts.ToArray())
         {
-            if (toast.Remaining is not { } remaining)
+            if (toast.Remaining is not { } remaining || !isOnScreen(toast))
+            {
                 continue;
+            }
             toast.Remaining = remaining - interval;
             if (toast.Remaining <= TimeSpan.Zero)
                 Dismiss(toast);
@@ -420,20 +431,13 @@ public sealed class Notifications
 
     // Timed toasts the person saw retire when the stack hides, so showing it
     // again does not replay them. Lasting toasts show again, and toasts that
-    // arrived while it was hidden wait to be shown.
-    internal void SetVisible(bool visible)
+    // arrived while it was hidden, or that wait for room, wait to be shown.
+    internal void Retire(Func<Toast, bool> isOnScreen)
     {
-        if (visible)
+        foreach (var toast in Toasts.Where(toast => toast.Remaining is not null && isOnScreen(toast)).ToArray())
         {
-            _shown.Clear();
-            _shown.UnionWith(Toasts);
-            return;
+            Dismiss(toast);
         }
-        var shown = _shown.ToArray();
-        _shown.Clear();
-        foreach (var toast in shown)
-            if (toast.Remaining is not null && Toasts.Contains(toast))
-                Dismiss(toast);
     }
 
     // Closing a condition's toast ends what it reports, so the condition
@@ -509,10 +513,27 @@ public sealed class Notifications
                 break;
             case Toast.CommandError error:
                 var failure = error.Failure;
+                var isStorage = failure.Error is CommandException { Reason: EngineFailure.Storage };
                 error.Title = _text.Get("notifications", failure.Title);
-                error.Subject = failure.Recovery is { } recovery
-                    ? _text.FormatCount("window", "torrents", recovery.TorrentIds.Length)
-                    : failure.Subject?.Invoke() ?? string.Empty;
+                if (failure.Recovery is { } recovery)
+                {
+                    // A torrent removed since the failure is left out.
+                    var names = recovery.TorrentIds
+                        .Select(id => _owner.Find(id)?.Name)
+                        .OfType<string>()
+                        .ToArray();
+                    error.Subject = names.Length > 0
+                        ? string.Join('\n', names.Take(Toast.NameLimit))
+                        : _text.FormatCount("window", "torrents", recovery.TorrentIds.Length);
+                    error.Others = names.Length > Toast.NameLimit
+                        ? _text.Format("notifications", "others", names.Length - Toast.NameLimit)
+                        : string.Empty;
+                }
+                else
+                {
+                    error.Subject = failure.Subject?.Invoke() ?? string.Empty;
+                    error.Others = string.Empty;
+                }
                 error.Message = error.NeedsFolder && !error.IsDestinationError
                     ? _text.Get("errors", "move_locations_unavailable")
                     : failure.Reason?.Invoke() ?? _text.Error(failure.Error);
@@ -520,20 +541,22 @@ public sealed class Notifications
                 error.Folder = failure.Error switch
                 {
                     CommandException { Reason: EngineFailure.Destination } when failure.Place is FailurePlace.OfTorrent destination => destination.Path ?? string.Empty,
-                    CommandException { Reason: EngineFailure.Move } => string.Empty,
+                    // The reason and the button are about the engine's own data, not the torrent's folder.
+                    CommandException { Reason: EngineFailure.Move or EngineFailure.Storage } => string.Empty,
                     _ => failure.Recovery?.Destination ?? error.OpenPath ?? string.Empty,
                 };
                 error.ShowTorrent = failure.Recovery is not null || failure.Place is FailurePlace.OfTorrent ? error.Reveal : null;
-                error.ShowText = _text.Get("notifications", failure.Recovery is null ? "show_torrent" : "show_torrents");
-                error.ShowTip = _text.Get("notifications", failure.Recovery is null ? "show_torrent_tip" : "show_torrents_tip");
+                error.ShowText = _text.Word(failure.Recovery is null ? Act.ShowTorrent : Act.ShowTorrents);
+                error.ShowTip = _text.Get("notifications", failure.Recovery is null ? "show_torrent_tip" : "show_selected_tip");
                 error.Action = error.NeedsFolder ? error.Choose : error.IsDestinationError ? null
-                    : failure.Recovery is not null ? error.Download : failure.Place is null ? null : error.Open;
-                error.ActionText = error.NeedsFolder ? _text.Get("file_action", "change_folder")
-                    : failure.Recovery is not null ? _text.Get("file_action", "download_here") : _text.Get("commands", "open_folder");
-                error.ActionTip = error.NeedsFolder ? _text.Get("commands", "set_folder")
-                    : failure.Recovery is not null ? _text.Get("file_action", "download_tip") : _text.Get("notifications", "files_folder_tip");
-                error.ActionGlyph = error.NeedsFolder ? Syno.Segoe.FolderInput
-                    : failure.Recovery is not null ? Syno.Segoe.Download : Syno.Segoe.FolderOpen;
+                    : failure.Recovery is not null ? error.Download
+                    : isStorage ? _owner.OpenDataFolder
+                    : failure.Place is null ? null : error.Open;
+                error.Label(
+                    error.NeedsFolder ? Act.Browse.Button(_text, _text.Get("commands", "set_folder"))
+                    : failure.Recovery is not null ? Act.Download.Button(_text, _text.Get("file_action", "download_tip"))
+                    : Act.OpenFolder.Button(_text, _text.Get("notifications", isStorage ? "storage_tip" : "files_folder_tip"))
+                );
                 error.Switch = failure.Switch;
                 error.Open.Refresh();
                 error.Reveal.Refresh();
@@ -551,10 +574,14 @@ public sealed class Notifications
                 );
                 subtitle.Subject = Path.GetFileName(latest.Path);
                 subtitle.Message = _text.Problems(reason, subtitle.Count);
-                subtitle.Action = _owner.ShowSubtitleSettings;
-                subtitle.ActionText = _text.Get("notifications", "settings");
-                subtitle.ActionTip = _text.Get("notifications", "subtitles_tip");
-                subtitle.ActionGlyph = Syno.Segoe.Settings;
+                // Data that cannot be read is the supplier's, which Settings changes.
+                var isSupplier = latest.Reason == SubtitleFailure.Format;
+                subtitle.Action = isSupplier ? _owner.ShowSubtitleSettings : subtitle.OpenFolder;
+                subtitle.Label(
+                    isSupplier
+                        ? Act.Settings.Button(_text, _text.Get("notifications", "subtitles_tip"))
+                        : Act.OpenFolder.Button(_text, _text.Get("notifications", "files_folder_tip"))
+                );
                 break;
             case Toast.Followed followed:
                 followed.Title = _text.Get("notifications", "followed");
@@ -566,14 +593,16 @@ public sealed class Notifications
                 left.Label(Act.Undo.Button(_text, _text.Get("discovery", "undo_tip")));
                 break;
             case Toast.Completion completion:
+                var finished = _owner.Find(completion.TorrentId);
                 completion.Title = _text.Get("notifications", "finished");
-                completion.ActionText = _text.Get("commands", "open_folder");
-                completion.ActionTip = _text.Format(
-                    "notifications",
-                    "open_folder_tip",
-                    completion.Subject
+                completion.Message = finished?.SizeText ?? string.Empty;
+                completion.Folder = finished?.SavePath ?? string.Empty;
+                completion.Label(
+                    Act.OpenFolder.Button(
+                        _text,
+                        _text.Format("notifications", "open_folder_tip", completion.Subject)
+                    )
                 );
-                completion.ActionGlyph = Syno.Segoe.FolderOpen;
                 break;
         }
         toast.CloseText = _text.Get("commands", "close");
@@ -623,6 +652,7 @@ public abstract partial class Toast : INotifyPropertyChanged
 
     private string _title = string.Empty;
     private string _subject = string.Empty;
+    private string _others = string.Empty;
     private string _message = string.Empty;
     private string _file = string.Empty;
     private ICommand? _action;
@@ -655,9 +685,9 @@ public abstract partial class Toast : INotifyPropertyChanged
     public bool IsWarning => Severity == InfoBarSeverity.Warning;
     public bool IsError => Severity == InfoBarSeverity.Error;
 
-    // Fluent 2 toast text: Title says what happened in one line, Subject
-    // names what it happened to, such as a torrent, and Message
-    // gives the reason or the next step.
+    // Fluent 2 toast text: Title says what happened in one line, Message
+    // gives the reason or the next step, and Subject names what it happened
+    // to, such as a torrent, with a line for each name.
     public string Title
     {
         get => _title;
@@ -670,13 +700,33 @@ public abstract partial class Toast : INotifyPropertyChanged
         {
             if (Set(ref _subject, value))
             {
-                Changed(nameof(HasSubject));
+                Changed(nameof(Names));
                 Changed(nameof(HasOrigin));
-                Changed(nameof(HasContent));
             }
         }
     }
-    public bool HasSubject => Subject.Length > 0;
+
+    // A toast lists this many names and counts the rest in Others, because
+    // Show torrents lists them all.
+    internal const int NameLimit = 3;
+
+    // The subject's names, one for each line of Subject.
+    public IReadOnlyList<string> Names => Subject.Length == 0 ? [] : Subject.Split('\n');
+
+    // How many more the subject stands for, such as "and 9 more"; empty when
+    // Names holds them all.
+    public string Others
+    {
+        get => _others;
+        internal set
+        {
+            if (Set(ref _others, value))
+            {
+                Changed(nameof(HasOthers));
+            }
+        }
+    }
+    public bool HasOthers => Others.Length > 0;
     public string Message
     {
         get => _message;
@@ -686,7 +736,6 @@ public abstract partial class Toast : INotifyPropertyChanged
             {
                 Changed(nameof(Lines));
                 Changed(nameof(HasMessage));
-                Changed(nameof(HasContent));
             }
         }
     }
@@ -731,13 +780,11 @@ public abstract partial class Toast : INotifyPropertyChanged
             {
                 Changed(nameof(HasFolder));
                 Changed(nameof(HasOrigin));
-                Changed(nameof(HasContent));
             }
         }
     }
     public bool HasFolder => Folder.Length > 0;
-    public bool HasOrigin => HasSubject || HasFolder;
-    public bool HasContent => HasOrigin || HasMessage;
+    public bool HasOrigin => Subject.Length > 0 || HasFolder;
     public ICommand? ShowTorrent
     {
         get => _showTorrent;
@@ -902,6 +949,7 @@ public abstract partial class Toast : INotifyPropertyChanged
     {
         internal Subtitles.FileFailure Latest { get; set; } = latest;
         internal int Count { get; set; } = 1;
+        internal ICommand? OpenFolder { get; set; }
     }
 
     internal sealed class Completion : Toast

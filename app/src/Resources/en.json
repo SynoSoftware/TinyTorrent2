@@ -1628,6 +1628,7 @@
     "starts_all": "Transfers wait for the network adapter {0}.",
     "settings_tip": "Open network settings to choose an available network adapter.",
     "more": "More",
+    "others": "{0:N0} more",
     "off_finished": "Don't notify when a download finishes",
     "off_problems": "Don't notify about problems",
     "off_all": "Turn off all notifications",
@@ -1694,7 +1695,8 @@
     "failed_subtitle_recheck": "Recheck failed",
     "open_folder_tip": "Open the folder for {0}",
     "files_folder_tip": "Open the folder that holds the files",
-    "show_torrent_tip": "Show this torrent in the torrent list"
+    "show_torrent_tip": "Show this torrent in the torrent list",
+    "show_selected_tip": "Selects them in the torrent list"
   },
   "about": {
     "title": "About",

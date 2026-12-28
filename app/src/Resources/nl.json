@@ -1628,6 +1628,7 @@
     "starts_all": "Overdrachten wachten op netwerkadapter {0}.",
     "settings_tip": "Open de netwerkinstellingen om een beschikbare netwerkadapter te kiezen.",
     "more": "Meer",
+    "others": "nog {0:N0}",
     "off_finished": "Niet melden wanneer een download klaar is",
     "off_problems": "Niet melden bij problemen",
     "off_all": "Alle meldingen uitschakelen",
@@ -1694,7 +1695,8 @@
     "failed_subtitle_recheck": "Opnieuw controleren mislukt",
     "open_folder_tip": "De map voor {0} openen",
     "files_folder_tip": "De map met de bestanden openen",
-    "show_torrent_tip": "Deze torrent in de torrentlijst tonen"
+    "show_torrent_tip": "Deze torrent in de torrentlijst tonen",
+    "show_selected_tip": "Selecteert ze in de torrentlijst"
   },
   "about": {
     "title": "Over",

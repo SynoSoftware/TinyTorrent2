@@ -1631,6 +1631,7 @@
     "starts_all": "传输正在等待网络适配器 {0}。",
     "settings_tip": "打开网络设置，选择可用的网络适配器。",
     "more": "更多",
+    "others": "另外 {0:N0} 个",
     "off_finished": "下载完成时不通知",
     "off_problems": "出现问题时不通知",
     "off_all": "关闭所有通知",
@@ -1697,7 +1698,8 @@
     "failed_subtitle_recheck": "重新检查失败",
     "open_folder_tip": "打开 {0} 的文件夹",
     "files_folder_tip": "打开文件所在的文件夹",
-    "show_torrent_tip": "在种子列表中显示此种子"
+    "show_torrent_tip": "在种子列表中显示此种子",
+    "show_selected_tip": "在种子列表中选中它们"
   },
   "about": {
     "title": "关于",
