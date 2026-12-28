@@ -212,6 +212,9 @@
       <x:Double x:Key="TinyTorrentInlineIconSize">16</x:Double>
       <x:Double x:Key="TinyTorrentButtonIconSize">20</x:Double>
       <x:Double x:Key="TinyTorrentHeaderIconSize">20</x:Double>
+      <!-- As tall as the two lines of a message bar or a toast, whose badge the
+           icon is. -->
+      <x:Double x:Key="TinyTorrentMessageIconSize">32</x:Double>
       <x:Double x:Key="TinyTorrentStatisticIconSize">24</x:Double>
       <x:Double x:Key="TinyTorrentSurfaceIconSize">24</x:Double>
       <x:Double x:Key="TinyTorrentToolbarIconSize">24</x:Double>
@@ -389,8 +392,7 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
       </Style>
       <!-- WinUI's InfoBar template keeps its native states and resources;
-                 MessageBarPanel places the actions at the right of the text, or
-                 at the bottom right when the text is too narrow. Content is a second
+                 MessageBarPanel lays out its parts. Content is a second
                  action before ActionButton, as a Fluent 2 message bar allows,
                  instead of WinUI's row below the message. The severity colours
                  only the icon, and no bar has WinUI's X: a bar that the person
@@ -513,44 +515,33 @@
                   CornerRadius="{TemplateBinding CornerRadius}"
                   Padding="{StaticResource InfoBarContentRootPadding}"
                 >
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <Grid x:Name="StandardIconArea" Visibility="Collapsed">
-                    <TextBlock
-                      x:Name="IconBackground"
-                      Grid.Column="0"
-                      VerticalAlignment="Top"
-                      Margin="{StaticResource InfoBarIconMargin}"
-                      FontSize="{StaticResource InfoBarIconFontSize}"
-                      Text="{StaticResource InfoBarIconBackgroundGlyph}"
-                      Foreground="{ThemeResource InfoBarInformationalSeverityIconBackground}"
-                      FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                      AutomationProperties.AccessibilityView="Raw"
-                    />
-                    <TextBlock
-                      x:Name="StandardIcon"
-                      Grid.Column="0"
-                      VerticalAlignment="Top"
-                      Margin="{StaticResource InfoBarIconMargin}"
-                      FontSize="{StaticResource InfoBarIconFontSize}"
-                      Text="{StaticResource InfoBarInformationalIconGlyph}"
-                      Foreground="{ThemeResource InfoBarInformationalSeverityIconForeground}"
-                      FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                    />
-                  </Grid>
-                  <Viewbox
-                    x:Name="UserIconBox"
-                    Grid.Column="0"
-                    Visibility="Collapsed"
-                    VerticalAlignment="Top"
-                    MaxWidth="{ThemeResource InfoBarIconFontSize}"
-                    MaxHeight="{ThemeResource InfoBarIconFontSize}"
-                    Margin="{ThemeResource InfoBarIconMargin}"
-                    Child="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.IconElement}"
-                  />
-                  <controls:MessageBarPanel Grid.Column="1">
+                  <controls:MessageBarPanel>
+                    <Grid>
+                      <Grid x:Name="StandardIconArea" Visibility="Collapsed">
+                        <TextBlock
+                          x:Name="IconBackground"
+                          FontSize="{StaticResource TinyTorrentMessageIconSize}"
+                          Text="{StaticResource InfoBarIconBackgroundGlyph}"
+                          Foreground="{ThemeResource InfoBarInformationalSeverityIconBackground}"
+                          FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                          AutomationProperties.AccessibilityView="Raw"
+                        />
+                        <TextBlock
+                          x:Name="StandardIcon"
+                          FontSize="{StaticResource TinyTorrentMessageIconSize}"
+                          Text="{StaticResource InfoBarInformationalIconGlyph}"
+                          Foreground="{ThemeResource InfoBarInformationalSeverityIconForeground}"
+                          FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                        />
+                      </Grid>
+                      <Viewbox
+                        x:Name="UserIconBox"
+                        Visibility="Collapsed"
+                        MaxWidth="{StaticResource TinyTorrentMessageIconSize}"
+                        MaxHeight="{StaticResource TinyTorrentMessageIconSize}"
+                        Child="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.IconElement}"
+                      />
+                    </Grid>
                     <TextBlock
                       x:Name="Title"
                       Text="{TemplateBinding Title}"
@@ -570,8 +561,7 @@
                       MaxLines="1"
                       IsTextSelectionEnabled="True"
                       controls:Trimming.ShowsToolTip="True"
-                      FontWeight="{StaticResource InfoBarMessageFontWeight}"
-                      FontSize="{StaticResource InfoBarMessageFontSize}"
+                      Style="{StaticResource CaptionTextBlockStyle}"
                     />
                     <StackPanel Orientation="Horizontal">
                       <StackPanel.Resources>
@@ -736,7 +726,7 @@
         TargetType="FontIcon"
         BasedOn="{StaticResource TinyTorrentStatusIconStyle}"
       >
-        <Setter Property="FontSize" Value="{StaticResource TinyTorrentHeaderIconSize}" />
+        <Setter Property="FontSize" Value="{StaticResource TinyTorrentMessageIconSize}" />
       </Style>
       <Style
         x:Key="TinyTorrentTitleDetailTextStyle"

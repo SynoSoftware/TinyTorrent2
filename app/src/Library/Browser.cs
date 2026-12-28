@@ -154,7 +154,7 @@ public sealed partial class Browser : INotifyPropertyChanged
     {
         var message = Text.Error(error);
         return error is ProviderException { IsWaiting: true, RetryAt: { } retry }
-            ? Text.Format("library", "provider_retry_at", message, Text.Time(retry))
+            ? Text.Format("library", "provider_retry_at", message, Text.Resumption(retry))
             : message;
     }
 

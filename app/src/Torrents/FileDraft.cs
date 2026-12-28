@@ -47,6 +47,13 @@ public abstract class FileDraft : IDraft
     // Whether the bar shows a failed scope read, which Refresh retries. A
     // submit error shows without Refresh, because reading again cannot clear it.
     public virtual bool ShowsScopeError => false;
+
+    // The title over Message.
+    public string FailureTitle =>
+        ShowsScopeError
+            ? Text.Get("file_action", "unread")
+            : Text.Get("notifications", FailedKey);
+    private protected virtual string FailedKey => "failed";
     public string Message =>
         (ShowsScopeError ? ScopeFailure : Failure) is { } failure
             ? Text.Error(failure)

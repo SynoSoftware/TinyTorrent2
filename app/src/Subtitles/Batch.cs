@@ -245,7 +245,7 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
             SubtitleFailure.Quota when model.RetryAt is { } reset => _text.Format(
                 "subtitles",
                 "retry_at",
-                _text.Time(reset)
+                _text.Resumption(reset)
             ),
             var failure => SubtitleException.Describe(_text, failure),
         };

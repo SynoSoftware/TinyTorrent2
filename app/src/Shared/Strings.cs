@@ -259,14 +259,14 @@ public sealed class Strings
     {
         var reason = Protection(block.Kind);
         return block.RetryAt is { } retry
-            ? Format("request_protection", "retry_at", reason, Time(retry))
+            ? Format("request_protection", "retry_at", reason, Resumption(retry))
             : reason;
     }
 
     // When a held request may run again; empty when the hold has no end time.
     internal string Retry(RequestBlock block) =>
         block.RetryAt is { } retry
-            ? Format("request_protection", "retry_after", Time(retry))
+            ? Format("request_protection", "retry_after", Resumption(retry))
             : string.Empty;
 
     public string RateUnit(RateScale scale) =>
@@ -406,6 +406,12 @@ public sealed class Strings
 
     public string Time(DateTimeOffset moment) =>
         moment.LocalDateTime.ToString("g", CultureInfo.CurrentCulture);
+
+    // When work goes on again. The date shows only when it is not today's.
+    internal string Resumption(DateTimeOffset moment) =>
+        moment.LocalDateTime.Date == DateTime.Today
+            ? moment.LocalDateTime.ToString("t", CultureInfo.CurrentCulture)
+            : Time(moment);
 
     /// <summary>A key combination as menus and tooltips show it, such as Ctrl+Shift+N.</summary>
     internal string Shortcut(VirtualKeyModifiers modifiers, VirtualKey key)

@@ -74,7 +74,8 @@ public sealed partial class ChoiceList : UserControl
 
     private void ShowRefusal(ChoiceView.Note? refusal)
     {
-        Refusal.Message = refusal?.Message ?? string.Empty;
+        Refusal.Title = refusal?.Text ?? string.Empty;
+        Refusal.Message = refusal?.Detail ?? string.Empty;
         Refusal.Severity =
             refusal is { IsFailure: false } ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
         Refusal.ActionButton = refusal?.Fix is { } fix ? Label(_refusalFix, fix) : null;
@@ -107,7 +108,15 @@ public sealed partial class ChoiceList : UserControl
         {
             Label(NoteFix, fix);
         }
-        Announce(note.Text.Length > 0 ? NoteText : NoteDetail);
+        // A failure's reason and its next step stand in the detail.
+        if (note.Text.Length > 0)
+        {
+            Announce(NoteText);
+        }
+        if (note.Detail.Length > 0)
+        {
+            Announce(NoteDetail);
+        }
     }
 
     private static ActionButton Label(ActionButton button, DialogButton label)

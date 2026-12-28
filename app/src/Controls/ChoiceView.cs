@@ -30,22 +30,27 @@ internal abstract record ChoiceView
         public string Glyph { get; init; } = string.Empty;
         public bool IsFailure { get; init; }
 
-        // The text and the detail as one message, for a bar of one line.
-        public string Message { get; init; } = Text;
-
         // The button that leads to the cause, which raises FixRequested.
         public DialogButton? Fix { get; init; }
     }
 
     internal static Note Failed(string message) =>
-        new(message) { Glyph = Segoe.CircleX, IsFailure = true };
+        Describe(message) with
+        {
+            Glyph = Segoe.CircleX,
+            IsFailure = true,
+        };
 
     /// <summary>Request protection holds the search or the download back.</summary>
     internal static Note Held(Strings text, RequestBlock block) =>
-        new(text.Protection(block.Kind))
+        Describe(text.Protection(block)) with
         {
-            Detail = text.Retry(block),
             Glyph = Segoe.Clock,
-            Message = text.Protection(block),
         };
+
+    private static Note Describe(string message)
+    {
+        var headline = Headline.Of(message);
+        return new(headline.Title) { Detail = headline.Detail };
+    }
 }

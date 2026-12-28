@@ -261,7 +261,7 @@ public sealed partial class MainViewModel
         {
             StoppedCondition.One one => (
                 Text.Get("notifications", Notifications.ProblemTitle(one.Code)),
-                Text.Format("errors", "line", one.Name, Text.Error(one.Code, one.Detail)),
+                Reason(Text.Error(one.Code, one.Detail), one.Name),
                 "retry_torrent_tip"
             ),
             StoppedCondition.Several several => (
@@ -289,18 +289,33 @@ public sealed partial class MainViewModel
         );
     }
 
+    // The reason comes first, so a long name trims and the reason stays in view.
+    private string Reason(string reason, string subject) =>
+        Text.Format(
+            "errors",
+            "line",
+            reason.ReplaceLineEndings(" ").TrimEnd('.', '。'),
+            subject
+        );
+
     // The bar names the first location that stopped answering and counts
     // the others, which Show torrents lists with it.
     private Status LocationStatus()
     {
         var location = _locations[0].Location;
-        var affected = Text.FormatCount("notifications", "location_torrents", location.Count);
         var reason = location.CauseKey is { } cause
-            ? Text.Format("errors", "detail", Text.Get("errors", cause), affected)
-            : affected;
+            ? Reason(
+                Text.Get("errors", cause),
+                Text.FormatCount("window", "torrents", location.Count)
+            )
+            : Text.FormatCount("notifications", "location_torrents", location.Count);
+        if (_locations.Count > 1)
+        {
+            reason = Reason(reason, Text.Problems(string.Empty, _locations.Count));
+        }
         return new(
             Text.Get("notifications", "location_unavailable"),
-            Text.Problems(Text.Format("errors", "line", location.Root, reason), _locations.Count),
+            Reason(reason, location.Root),
             InfoBarSeverity.Warning,
             ShowErrorsAction,
             CanSnooze: true

@@ -238,17 +238,16 @@ public sealed class AddDraft : IDraft
         _destinationFailure is { } failure ? _strings.Error(failure)
         : _space is DiskSpace.Unavailable ? _strings.Get("errors", "download_path_unavailable")
         : string.Empty;
-    public string Message =>
+    private Headline? Problem =>
         !_owner.IsConnected && _owner.CurrentStatus is { } status
-            ? status.Body.Length == 0
-                ? status.Title
-                : _strings.Format("errors", "detail", status.Title, status.Body)
-            : (_failure ?? StoppedFailure) is { } failure
-                ? _strings.Error(failure)
-                : HasFiles && !Files.HasWanted
-                    ? _strings.Get("add", "no_files")
-                    : string.Empty;
-    public bool HasError => Message.Length > 0;
+            ? new(status.Title, status.Body)
+        : (_failure ?? StoppedFailure) is { } failure
+            ? new(_strings.Get("notifications", "failed_add"), _strings.Error(failure))
+        : HasFiles && !Files.HasWanted ? Headline.Of(_strings.Get("add", "no_files"))
+        : null;
+    public string FailureTitle => Problem?.Title ?? string.Empty;
+    public string Message => Problem?.Detail ?? string.Empty;
+    public bool HasError => Problem is not null;
     public InfoBarSeverity Severity => InfoBarSeverity.Error;
     private bool CanSave => _owner.CanSave && _phase == AdditionPhase.Idle;
     public bool CanEdit => CanSave && !_owner.IsClosing;

@@ -478,6 +478,7 @@
         Severity="Error"
         IsOpen="{x:Bind Draft.HasError, Mode=OneWay}"
         Visibility="{x:Bind Draft.HasError, Mode=OneWay}"
+        Title="{x:Bind Draft.FailureTitle, Mode=OneWay}"
         Message="{x:Bind Draft.Message, Mode=OneWay}"
       >
         <InfoBar.ActionButton>

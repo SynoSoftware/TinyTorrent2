@@ -52,6 +52,7 @@
       Severity="Error"
       IsOpen="{x:Bind Model.SpeedLimit.HasError, Mode=OneWay}"
       Visibility="{x:Bind Model.SpeedLimit.HasError, Mode=OneWay}"
+      Title="{x:Bind Model.Text.Get('notifications', 'failed_speed_limit'), Mode=OneWay}"
       Message="{x:Bind Model.SpeedLimit.Message, Mode=OneWay}"
     />
   </StackPanel>

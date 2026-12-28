@@ -72,6 +72,8 @@ public sealed class MoveDraft : FileDraft
             ? Text.Get("file_action", "download_note")
             : string.Empty;
 
+    private protected override string FailedKey => IsDownload ? "failed_redownload" : "failed_move";
+
     // Move cannot submit without the scope, so a failed read shows. Remove
     // does not need the scope and hides it.
     public override bool ShowsScopeError => ScopeFailure is not null;

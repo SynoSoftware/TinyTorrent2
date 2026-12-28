@@ -220,7 +220,8 @@ role has one size. That dictionary owns their numeric values.
 | Toast button | More and Close on a toast, as small as on the engine's popup |
 | Inline | Body-text lines, status, fields, cells, labelled and title-bar buttons |
 | Button | Icon-only buttons |
-| Header | Group, section or card identity, a toast's severity, a dialog's result line |
+| Header | Group, section or card identity, a dialog's result line |
+| Message | The badge of the two lines of a message bar or a toast |
 | Statistic | A statistic's caption and value, including Settings header facts |
 | Surface | Dialogs, Inspector heading, workspace switch and Settings navigation |
 | Toolbar | Toolbar buttons |

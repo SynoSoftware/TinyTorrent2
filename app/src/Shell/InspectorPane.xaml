@@ -1312,6 +1312,7 @@
         IsClosable="False"
         Severity="Error"
         IsOpen="{x:Bind Model.HasError, Mode=OneWay}"
+        Title="{x:Bind Model.FailureTitle, Mode=OneWay}"
         Message="{x:Bind Model.Message, Mode=OneWay}"
       >
         <InfoBar.ActionButton>

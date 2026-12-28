@@ -118,6 +118,15 @@ public sealed partial class Inspector : INotifyPropertyChanged
     private bool IsRemoved =>
         !IsGlobal && _owner.IsConnected && _target is not null && !_owner.Contains(_target);
     public bool HasError => IsRemoved || _failure is not null && !IsStarting;
+    public string FailureTitle =>
+        IsRemoved ? Text.Get("inspector", "removed_title")
+        : _failure switch
+        {
+            Failure.Files => Text.Get("inspector", "failed_files"),
+            Failure.Trackers => Text.Get("inspector", "failed_trackers"),
+            Failure.Reannounce => Text.Get("inspector", "failed_reannounce"),
+            _ => Text.Get("notifications", "failed_torrent"),
+        };
     public string Message =>
         IsRemoved ? Text.Get("inspector", "removed")
         : _failure is { } failure && !IsStarting ? Text.Error(failure.Error)
@@ -1591,6 +1600,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsReplacing)));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasError)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FailureTitle)));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Message)));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanEdit)));
             }

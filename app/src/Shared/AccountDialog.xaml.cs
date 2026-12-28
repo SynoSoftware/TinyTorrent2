@@ -175,6 +175,7 @@ public sealed partial class AccountDialog : UserControl, IDraft
         );
         Describe(Username, UsernameRow);
         Describe(SecretBox, SecretRow);
+        SaveError.Title = T("not_saved");
         SaveError.Message = _saveFailure is { } failure ? Text.Error(failure) : string.Empty;
         SaveError.IsOpen = _saveFailure is not null;
         SaveError.Visibility = _saveFailure is null ? Visibility.Collapsed : Visibility.Visible;

@@ -418,7 +418,7 @@ internal sealed class Settings : UserControl
         _status.Text =
             _checking ? Text.Get("settings", "proxy_checking")
             : _bridge.Model?.RetryAt is { } reset && reset > DateTimeOffset.UtcNow
-                ? F("retry_at", Text.Time(reset))
+                ? F("retry_at", Text.Resumption(reset))
             : _bridge.Model?.Checked == true ? T("connected")
             : T("not_checked");
         AutomationProperties.SetHelpText(_status, _status.Text);

@@ -375,11 +375,12 @@ does not go at the top of the page.
   toast has the same filled icons as the InfoBar. A warning icon without a
   filled shape behind it, as in the status bar, keeps WinUI's caution colour, because plain yellow disappears on a light
   background.
-- Title, message and actions share one line while they fit. Otherwise the
-  message goes under the title and the actions stay beside both, so the bar
-  covers no extra row of the page. Only when that leaves the text too narrow do
-  the actions take a row of their own, at the bottom right. No text wraps: a
-  message that is too long is cut at its end, and its tooltip shows all of it.
+- The message stands under the title, one icon as tall as both stands before
+  them, and the actions stand at the right, so every bar in the window, a pane
+  or a dialog reads the same way. Only when that leaves the text too narrow do
+  the actions take a row of their own, at the bottom right. No text wraps. The
+  reason comes before a torrent or folder name, so a long name is what is cut,
+  and the tooltip then shows all of it.
 - The person may close it. It returns when the problem changes and at the
   next start while the problem lasts, as Fluent 2 asks, so a closed bar never
   hides an unresolved problem for good. Files missing is the exception: it

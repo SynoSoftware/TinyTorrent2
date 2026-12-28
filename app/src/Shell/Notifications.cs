@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Windows.Input;
 using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Shared;
@@ -705,7 +704,7 @@ public abstract partial class Toast : INotifyPropertyChanged
 
     // The message with each sentence on a line of its own, because the toast
     // trims a line that is too long instead of wrapping it.
-    public string Lines => SentenceEnd().Replace(Message, "\n");
+    public string Lines => Headline.Lines(Message);
 
     // The path of the file or folder that Message is about, apart from it so
     // that a long path keeps its last name.
@@ -811,12 +810,6 @@ public abstract partial class Toast : INotifyPropertyChanged
         }
     }
     public bool HasSwitch => Switch is not null;
-
-    // Spaces after a sentence, before a capital or an opening Spanish mark.
-    // Chinese puts none after its full stop. Text after a backslash on the same
-    // line is a path, whose names can hold a full stop.
-    [GeneratedRegex(@"(?<!\\.*)(?:(?<=[.!?])\s+(?=[\p{Lu}¿¡])|(?<=[。！？])(?=.))")]
-    private static partial Regex SentenceEnd();
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string property = "")
     {

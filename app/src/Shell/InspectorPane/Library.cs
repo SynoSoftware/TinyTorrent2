@@ -268,7 +268,9 @@ public sealed partial class InspectorPane
         if (_library is not { } library)
             return;
         FailureBar.IsOpen = library.Message.Length > 0;
-        FailureBar.Message = library.Message;
+        var headline = Headline.Of(library.Message);
+        FailureBar.Title = headline.Title;
+        FailureBar.Message = headline.Detail;
         Retry.Visibility = Visibility.Visible;
         ToolTipService.SetToolTip(Retry, library.RetryTip);
         HeadingGlyph.Glyph = library.Selected?.Glyph ?? Syno.Segoe.File;

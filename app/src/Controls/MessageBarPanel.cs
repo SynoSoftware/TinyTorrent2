@@ -4,35 +4,25 @@ using Windows.Foundation;
 
 namespace Syno.TinyTorrent.Controls;
 
-// Lays out a message bar's title, message and actions, in that order: on one
-// line while they fit, otherwise the message under the title with the actions
-// beside both, so the bar needs no row for its actions. Only when that leaves
-// the text too little width do the actions take their own row. The spacing is
-// WinUI's InfoBar spacing.
+// Lays out a message bar's icon, title, message and actions, in that order. The
+// message stands under the title, and the icon and the actions are centred on
+// both lines, so every bar reads the same way. Only when that leaves the text
+// too little width do the actions take their own row.
 public sealed partial class MessageBarPanel : Panel
 {
-    private const double TextTop = 14;
-    private const double MessageGap = 12;
+    private const double Edge = 12;
+    private const double IconGap = 8;
     private const double ActionGap = 16;
-    private const double ActionTop = 8;
-    private const double ActionRowTop = 12;
 
     // The narrowest text beside the actions; a shorter text needs only its own
     // width.
     private const double TextWidth = 320;
 
-    private enum Arrangement
-    {
-        Line,
-        Beside,
-        Below,
-    }
-
-    private Arrangement _arrangement;
+    private bool _isStacked;
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (Children is not [var title, var message, var action])
+        if (Children is not [var icon, var title, var message, var action])
         {
             return default;
         }
@@ -41,63 +31,59 @@ public sealed partial class MessageBarPanel : Panel
         {
             child.Measure(unlimited);
         }
+        var start = icon.DesiredSize.Width + IconGap;
         var actions = action.DesiredSize.Width > 0 ? ActionGap + action.DesiredSize.Width : 0;
-        var line =
-            title.DesiredSize.Width + MessageGap + message.DesiredSize.Width + actions + ActionGap;
-        if (line <= availableSize.Width)
-        {
-            _arrangement = Arrangement.Line;
-            var height = Math.Max(
-                TextTop + Math.Max(title.DesiredSize.Height, message.DesiredSize.Height),
-                actions > 0 ? ActionTop + action.DesiredSize.Height : 0
-            );
-            return new Size(line, height);
-        }
-        var needed = Math.Min(TextWidth, Math.Max(title.DesiredSize.Width, message.DesiredSize.Width));
-        var beside = availableSize.Width - ActionGap - actions;
-        _arrangement = beside >= needed ? Arrangement.Beside : Arrangement.Below;
+        var natural = Math.Max(title.DesiredSize.Width, message.DesiredSize.Width);
+        var beside = availableSize.Width - start - actions - ActionGap;
+        _isStacked = actions > 0 && beside < Math.Min(TextWidth, natural);
         var text = new Size(
-            _arrangement == Arrangement.Beside ? beside : Math.Max(0, availableSize.Width - ActionGap),
+            Math.Max(0, _isStacked ? beside + actions : beside),
             double.PositiveInfinity
         );
         title.Measure(text);
         message.Measure(text);
-        var stacked = TextTop + TitleHeight(title) + message.DesiredSize.Height + TextTop;
-        if (_arrangement == Arrangement.Below && actions > 0)
-        {
-            stacked += ActionRowTop + action.DesiredSize.Height;
-        }
-        return new Size(availableSize.Width, stacked);
+        var height = Edge + LinesHeight(icon, title, message) + Edge;
+        return new Size(
+            Math.Min(availableSize.Width, start + natural + actions + ActionGap),
+            _isStacked
+                ? height + action.DesiredSize.Height + Edge
+                : Math.Max(height, action.DesiredSize.Height + Edge)
+        );
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        if (Children is not [var title, var message, var action])
+        if (Children is not [var icon, var title, var message, var action])
         {
             return finalSize;
         }
-        title.Arrange(new Rect(new Point(0, TextTop), title.DesiredSize));
-        message.Arrange(
+        var lines = _isStacked
+            ? Edge + LinesHeight(icon, title, message) + Edge
+            : finalSize.Height;
+        icon.Arrange(new Rect(new Point(0, Middle(icon.DesiredSize.Height)), icon.DesiredSize));
+        var start = icon.DesiredSize.Width + IconGap;
+        var top = Middle(LineHeight(title) + LineHeight(message));
+        title.Arrange(new Rect(new Point(start, top), title.DesiredSize));
+        message.Arrange(new Rect(new Point(start, top + LineHeight(title)), message.DesiredSize));
+        action.Arrange(
             new Rect(
-                _arrangement == Arrangement.Line
-                    ? new Point(title.DesiredSize.Width + MessageGap, TextTop)
-                    : new Point(0, TextTop + TitleHeight(title)),
-                message.DesiredSize
+                new Point(
+                    finalSize.Width - ActionGap - action.DesiredSize.Width,
+                    _isStacked ? lines : Middle(action.DesiredSize.Height)
+                ),
+                action.DesiredSize
             )
         );
-        var top = _arrangement switch
-        {
-            Arrangement.Line => ActionTop,
-            Arrangement.Beside => (finalSize.Height - action.DesiredSize.Height) / 2,
-            _ => finalSize.Height - TextTop - action.DesiredSize.Height,
-        };
-        var left = finalSize.Width - ActionGap - action.DesiredSize.Width;
-        action.Arrange(new Rect(new Point(left, top), action.DesiredSize));
         return finalSize;
+
+        double Middle(double height) => (lines - height) / 2;
     }
 
+    private static double LinesHeight(UIElement icon, UIElement title, UIElement message) =>
+        Math.Max(icon.DesiredSize.Height, LineHeight(title) + LineHeight(message));
+
     // An empty text block still measures one line high, which would leave a gap
-    // above the message of a bar without a title.
-    private static double TitleHeight(UIElement title) =>
-        title.DesiredSize.Width > 0 ? title.DesiredSize.Height : 0;
+    // beside the only line of a bar without a title or a message.
+    private static double LineHeight(UIElement line) =>
+        line.DesiredSize.Width > 0 ? line.DesiredSize.Height : 0;
 }
