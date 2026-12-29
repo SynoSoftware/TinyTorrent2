@@ -73,6 +73,8 @@ permanent design, code, and review cost that the user never sees.
   committed here.
 - Before writing, changing, deleting, choosing, or running tests, read
   [testing](docs/agents/testing.md). It decides whether a test is worth writing.
+- Before writing or changing `installer/WhatsNew.md`, read how to
+  [write the release notes](installer/README.md#write-the-release-notes).
 - Before planning work that other agents will do, briefing them, or checking
   their results, read [coordination](docs/agents/coordination.md).
 - Before designing or changing a type, an enum, an interface, or where a seam

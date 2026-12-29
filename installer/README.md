@@ -54,10 +54,9 @@ That starts at `0.2.0.1`; subsequent runs continue incrementing its build number
 Pass all four parts, such as `-Version 0.9.9.2`, to build that exact version
 without incrementing it.
 
-Before each release, replace `installer/WhatsNew.md` with the release's notes;
-the same text is the GitHub release description. The command converts it to
-rich text for Setup's own **What's new** window, preserving headings, emphasis,
-lists and code. During an upgrade, a button at the bottom left of the feature
+Before each release, [write its notes](#write-the-release-notes). The command
+converts them to rich text for Setup's own **What's new** window, preserving
+headings, emphasis, lists and code. During an upgrade, a button at the bottom left of the feature
 selection and final pages opens the notes. The window starts at 720 by 500,
 centered on Setup, and can be resized or maximized. First installations and
 silent installations show no notes button. The final page also offers **Open
@@ -71,6 +70,42 @@ checks that both executables have the requested version, includes licence
 notices, and writes the installer and its SHA-256 checksum to
 `artifacts/release/`. Logs and staging files remain under `artifacts/installer/`
 if something needs investigating.
+
+## Write the release notes
+
+`installer/WhatsNew.md` tells a person why to install the release. It holds the
+notes of the next release only, and the same text is the GitHub release
+description. Write it from the person's side, in plain words and the Fluent 2
+tone, because the person reads it in Setup while they decide.
+
+1. **Read first.** Read every commit since the last release's tag, and the
+   earlier notes on GitHub (`gh release view <tag>`), so nothing is missed and
+   nothing is told twice.
+2. **Open with the biggest gain,** as something the person can now do, such as
+   "Exit whenever you like, and carry on where you stopped." It is the biggest
+   feature, or where most of the work went. Say what was wrong before, because
+   the gain is not clear without it. Then name up to three things to try first,
+   each with its key or command.
+3. **Start each point with what the person gains,** in bold. Then say what to
+   select, or what was wrong before. Leave out how it works inside. Each point
+   has one gain: split a point that has two. List every gain, because any number
+   of points is fine while each is short and easy to read.
+4. **Put the most important first,** both the sections and the points in them.
+   Importance is how many people gain, and how much. Changed habits come under
+   **Changed**, just before the fixes: say what is different and what to do now.
+   Fixes come last, each one sentence that says what went wrong.
+5. **Claim only what is new to a person who has the last release.** Compare with
+   its code (`git show <tag>:<file>`), not only with the commit messages. When a
+   part already existed, claim only the rest. Leave out the fix of a defect that
+   came after the tag, because no release had it.
+6. **Cut what changes nothing for the reader:** internal work, sentences that
+   repeat an earlier release, and how to upgrade. Keep a change that breaks a
+   habit.
+7. **Give a number only when it was measured,** and use the names the window
+   shows, so the person finds the command.
+8. **Use only headings, paragraphs, one-level lists, bold, italics, code and
+   links.** Setup's window shows any other Markdown, such as a table, as raw
+   text.
 
 ## Generate it on GitHub
 
