@@ -279,8 +279,6 @@
                     Text="{x:Bind Model.Summary, Mode=OneWay}"
                     Style="{StaticResource InspectorValueStyle}"
                     TextLineBounds="Full"
-                    TextTrimming="CharacterEllipsis"
-                    TextWrapping="NoWrap"
                     VerticalAlignment="Top"
                     controls:Trimming.ShowsToolTip="True"
                   />

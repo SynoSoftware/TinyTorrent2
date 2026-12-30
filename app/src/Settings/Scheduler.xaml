@@ -31,8 +31,6 @@
           <TextBlock
             Text="{x:Bind Model.Text.Get('settings', 'weekly_schedule'), Mode=OneWay}"
             Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-            VerticalAlignment="Center"
-            TextTrimming="CharacterEllipsis"
             local:Trimming.ShowsToolTip="True"
           />
           <ContentControl x:Name="Mode" Grid.Column="1" IsTabStop="False" />
@@ -61,7 +59,6 @@
             />
             <TextBlock
               Grid.Column="1"
-              TextTrimming="CharacterEllipsis"
               local:Trimming.ShowsToolTip="True"
               Text="{x:Bind Model.Text.Get('settings', 'speed'), Mode=OneWay}"
               Style="{StaticResource TinyTorrentStatusTextStyle}"
@@ -79,7 +76,6 @@
             />
             <TextBlock
               Grid.Column="1"
-              TextTrimming="CharacterEllipsis"
               local:Trimming.ShowsToolTip="True"
               Text="{x:Bind Model.Text.Get('settings', 'alternative'), Mode=OneWay}"
               Style="{StaticResource TinyTorrentStatusTextStyle}"
@@ -97,7 +93,6 @@
             />
             <TextBlock
               Grid.Column="1"
-              TextTrimming="CharacterEllipsis"
               local:Trimming.ShowsToolTip="True"
               Text="{x:Bind Model.Text.Get('settings', 'paused'), Mode=OneWay}"
               Style="{StaticResource TinyTorrentStatusTextStyle}"
@@ -110,7 +105,6 @@
           x:Name="Now"
           Visibility="{x:Bind Model.FollowsSchedule, Mode=OneWay}"
           Style="{StaticResource TinyTorrentStatusTextStyle}"
-          TextTrimming="CharacterEllipsis"
           local:Trimming.ShowsToolTip="True"
         />
         <TextBlock

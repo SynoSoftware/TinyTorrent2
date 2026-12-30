@@ -33,7 +33,6 @@
           <TextBlock
             Text="{x:Bind controls:SettingsRow.State(Model.Registration.Handlers, Model.OnText, Model.OffText), Mode=OneWay}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
-            VerticalAlignment="Center"
             AutomationProperties.AccessibilityView="Raw"
           />
           <ToggleSwitch
@@ -101,7 +100,6 @@
           <TextBlock
             Text="{x:Bind controls:SettingsRow.State(Model.Registration.Startup, Model.OnText, Model.OffText), Mode=OneWay}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
-            VerticalAlignment="Center"
             AutomationProperties.AccessibilityView="Raw"
           />
           <ToggleSwitch

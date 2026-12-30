@@ -192,7 +192,6 @@
                   <TextBlock
                     Text="{x:Bind Model.Text.Get('connection_setup', 'speed_test'), Mode=OneWay}"
                     Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-                    TextTrimming="CharacterEllipsis"
                   />
                   <Button
                     Grid.Column="1"

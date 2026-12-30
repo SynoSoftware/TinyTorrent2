@@ -21,7 +21,6 @@
       <TextBlock
         Text="{x:Bind Model.Summary, Mode=OneWay}"
         Style="{StaticResource TinyTorrentBodyTextStyle}"
-        VerticalAlignment="Center"
       />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
         <Button
@@ -110,8 +109,6 @@
                   Grid.Column="2"
                   Text="{x:Bind Name}"
                   Style="{StaticResource TinyTorrentIdentityTextStyle}"
-                  VerticalAlignment="Center"
-                  TextTrimming="CharacterEllipsis"
                   local:Trimming.ShowsToolTip="{x:Bind IsTopLevel}"
                 />
                 <ProgressRing

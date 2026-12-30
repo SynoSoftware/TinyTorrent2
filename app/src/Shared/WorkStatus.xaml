@@ -23,12 +23,7 @@
       FontFamily="{x:Bind icons:Segoe.Font}"
       AutomationProperties.AccessibilityView="Raw"
     />
-    <TextBlock
-      x:Name="Label"
-      Grid.Column="1"
-      Style="{StaticResource TinyTorrentStatusTextStyle}"
-      TextTrimming="CharacterEllipsis"
-    />
+    <TextBlock x:Name="Label" Grid.Column="1" Style="{StaticResource TinyTorrentStatusTextStyle}" />
     <TextBlock x:Name="Count" Grid.Column="2" Style="{StaticResource TinyTorrentStatusTextStyle}" />
     <ProgressBar
       x:Name="Progress"

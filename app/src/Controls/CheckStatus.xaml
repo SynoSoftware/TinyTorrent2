@@ -47,8 +47,6 @@
       x:Name="Message"
       Grid.Column="2"
       Style="{StaticResource TinyTorrentBodyTextStyle}"
-      VerticalAlignment="Center"
-      TextTrimming="CharacterEllipsis"
       controls:Trimming.ShowsToolTip="True"
       AutomationProperties.LiveSetting="Polite"
     />

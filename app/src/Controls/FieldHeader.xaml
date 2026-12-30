@@ -12,9 +12,7 @@
     <TextBlock
       x:Name="Text"
       Style="{StaticResource TinyTorrentBodyTextStyle}"
-      VerticalAlignment="Center"
       IsTextSelectionEnabled="True"
-      TextTrimming="CharacterEllipsis"
       AutomationProperties.LiveSetting="Assertive"
     >
       <!-- One line, because XAML turns a line break between runs into a space. -->

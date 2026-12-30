@@ -93,8 +93,6 @@
                       Grid.Column="2"
                       Text="{x:Bind Name}"
                       Style="{StaticResource TinyTorrentIdentityTextStyle}"
-                      VerticalAlignment="Center"
-                      TextTrimming="CharacterEllipsis"
                     />
                     <ProgressRing
                       Grid.Column="3"

@@ -548,9 +548,7 @@
                         <TextBlock
                           Text="{x:Bind Name, Mode=OneWay}"
                           Style="{StaticResource TinyTorrentIdentityTextStyle}"
-                          VerticalAlignment="Center"
                           AutomationProperties.HelpText="{x:Bind ErrorText, Mode=OneWay}"
-                          TextTrimming="CharacterEllipsis"
                         />
                       </DataTemplate>
                     </table:Column.CellTemplate>
@@ -1139,11 +1137,7 @@
           Glyph="{x:Bind icons:Segoe.List}"
           AutomationProperties.AccessibilityView="Raw"
         />
-        <TextBlock
-          x:Name="CountLabel"
-          Style="{StaticResource TinyTorrentStatusTextStyle}"
-          TextTrimming="CharacterEllipsis"
-        />
+        <TextBlock x:Name="CountLabel" Style="{StaticResource TinyTorrentStatusTextStyle}" />
       </StackPanel>
       <StackPanel
         x:Name="ActivityStatus"
@@ -1208,7 +1202,6 @@
           <TextBlock
             x:Name="InformationLabel"
             Style="{StaticResource TinyTorrentStatusTextStyle}"
-            TextTrimming="CharacterEllipsis"
           />
         </StackPanel>
       </StackPanel>
@@ -1259,7 +1252,6 @@
         <TextBlock
           x:Name="TransferLabel"
           Style="{StaticResource TinyTorrentSecondaryStatusStyle}"
-          TextTrimming="CharacterEllipsis"
         />
         <StackPanel
           x:Name="DownloadRate"
@@ -1277,7 +1269,6 @@
           <TextBlock
             x:Name="DownloadLabel"
             Style="{StaticResource TinyTorrentStatusTextStyle}"
-            TextTrimming="CharacterEllipsis"
             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
           />
         </StackPanel>
@@ -1297,7 +1288,6 @@
           <TextBlock
             x:Name="UploadLabel"
             Style="{StaticResource TinyTorrentStatusTextStyle}"
-            TextTrimming="CharacterEllipsis"
             Foreground="{ThemeResource TinyTorrentUploadBrush}"
           />
         </StackPanel>
@@ -1314,11 +1304,7 @@
             Glyph="{x:Bind icons:Segoe.FolderInput}"
             AutomationProperties.AccessibilityView="Raw"
           />
-          <TextBlock
-            x:Name="MoveLabel"
-            Style="{StaticResource TinyTorrentStatusTextStyle}"
-            TextTrimming="CharacterEllipsis"
-          />
+          <TextBlock x:Name="MoveLabel" Style="{StaticResource TinyTorrentStatusTextStyle}" />
         </StackPanel>
         <StackPanel
           x:Name="CheckRate"
@@ -1332,11 +1318,7 @@
             Glyph="{x:Bind icons:Segoe.RefreshCw}"
             AutomationProperties.AccessibilityView="Raw"
           />
-          <TextBlock
-            x:Name="CheckLabel"
-            Style="{StaticResource TinyTorrentStatusTextStyle}"
-            TextTrimming="CharacterEllipsis"
-          />
+          <TextBlock x:Name="CheckLabel" Style="{StaticResource TinyTorrentStatusTextStyle}" />
         </StackPanel>
         <StackPanel
           x:Name="RestrictionStatus"
@@ -1364,14 +1346,9 @@
           <TextBlock
             x:Name="RestrictionLabel"
             Style="{StaticResource TinyTorrentStatusTextStyle}"
-            TextTrimming="CharacterEllipsis"
           />
         </StackPanel>
-        <TextBlock
-          x:Name="LimitsLabel"
-          Style="{StaticResource TinyTorrentSecondaryStatusStyle}"
-          TextTrimming="CharacterEllipsis"
-        />
+        <TextBlock x:Name="LimitsLabel" Style="{StaticResource TinyTorrentSecondaryStatusStyle}" />
         <StackPanel
           x:Name="FreeSpaceStatus"
           Orientation="Horizontal"
@@ -1387,7 +1364,6 @@
           <TextBlock
             x:Name="FreeSpaceLabel"
             Style="{StaticResource TinyTorrentSecondaryStatusStyle}"
-            TextTrimming="CharacterEllipsis"
           />
         </StackPanel>
         <StackPanel
@@ -1405,7 +1381,6 @@
           <TextBlock
             x:Name="ExternalIpLabel"
             Style="{StaticResource TinyTorrentSecondaryStatusStyle}"
-            TextTrimming="CharacterEllipsis"
           />
         </StackPanel>
         <StackPanel
@@ -1439,11 +1414,7 @@
               AutomationProperties.AccessibilityView="Raw"
             />
           </Grid>
-          <TextBlock
-            x:Name="IncomingLabel"
-            Style="{StaticResource TinyTorrentStatusTextStyle}"
-            TextTrimming="CharacterEllipsis"
-          />
+          <TextBlock x:Name="IncomingLabel" Style="{StaticResource TinyTorrentStatusTextStyle}" />
         </StackPanel>
         <StackPanel
           x:Name="UpdateAvailable"
@@ -1460,7 +1431,6 @@
           <TextBlock
             x:Name="UpdateLabel"
             Style="{StaticResource TinyTorrentSecondaryStatusStyle}"
-            TextTrimming="CharacterEllipsis"
           />
         </StackPanel>
       </StackPanel>

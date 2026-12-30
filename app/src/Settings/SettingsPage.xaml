@@ -266,7 +266,6 @@
             <TextBlock
               Text="TinyTorrent"
               Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-              VerticalAlignment="Center"
               Visibility="{x:Bind Categories.IsPaneOpen, Mode=OneWay}"
             />
           </StackPanel>
@@ -533,7 +532,6 @@
                               Text="{x:Bind Model.Text.Get('discovery', 'installed'), Mode=OneWay}"
                               Visibility="{x:Bind Model.ShowsGozlerInstalled, Mode=OneWay}"
                               Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-                              VerticalAlignment="Center"
                             />
                             <controls:ActionButton
                               Click="OnGozlerInstall"
@@ -1398,7 +1396,6 @@
                           <TextBlock
                             Text="{x:Bind Model.Proxy.Summary, Mode=OneWay}"
                             Style="{StaticResource TinyTorrentBodyTextStyle}"
-                            VerticalAlignment="Center"
                           />
                           <controls:ActionButton
                             x:Name="ProxyEdit"

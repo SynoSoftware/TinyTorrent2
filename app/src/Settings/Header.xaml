@@ -100,7 +100,6 @@
           <TextBlock
             Text="{x:Bind Subtitle, Mode=OneWay}"
             Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-            TextTrimming="CharacterEllipsis"
             Visibility="{x:Bind controls:Visibilities.HasText(Subtitle), Mode=OneWay}"
             controls:Trimming.ShowsToolTip="True"
           />

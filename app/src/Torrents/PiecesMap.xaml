@@ -152,11 +152,7 @@
             Style="{StaticResource PiecesMapSwatchStyle}"
             Background="{ThemeResource AccentFillColorDefaultBrush}"
           />
-          <TextBlock
-            Grid.Column="1"
-            TextTrimming="CharacterEllipsis"
-            Style="{StaticResource TinyTorrentBodyTextStyle}"
-          >
+          <TextBlock Grid.Column="1" Style="{StaticResource TinyTorrentBodyTextStyle}">
             <Run x:Name="VerifiedLabel" />
           </TextBlock>
           <TextBlock
@@ -181,11 +177,7 @@
               Background="{ThemeResource PiecesMapReceivedBrush}"
             />
           </Border>
-          <TextBlock
-            Grid.Column="1"
-            TextTrimming="CharacterEllipsis"
-            Style="{StaticResource TinyTorrentBodyTextStyle}"
-          >
+          <TextBlock Grid.Column="1" Style="{StaticResource TinyTorrentBodyTextStyle}">
             <Run x:Name="DownloadingLabel" />
           </TextBlock>
           <TextBlock
@@ -202,11 +194,7 @@
             Style="{StaticResource PiecesMapSwatchStyle}"
             Background="{ThemeResource PiecesMapMissingBrush}"
           />
-          <TextBlock
-            Grid.Column="1"
-            TextTrimming="CharacterEllipsis"
-            Style="{StaticResource TinyTorrentBodyTextStyle}"
-          >
+          <TextBlock Grid.Column="1" Style="{StaticResource TinyTorrentBodyTextStyle}">
             <Run x:Name="MissingLabel" />
           </TextBlock>
           <TextBlock
@@ -223,11 +211,7 @@
             Style="{StaticResource PiecesMapSwatchStyle}"
             Background="{ThemeResource PiecesMapCommonBrush}"
           />
-          <TextBlock
-            Grid.Column="1"
-            TextTrimming="CharacterEllipsis"
-            Style="{StaticResource TinyTorrentBodyTextStyle}"
-          >
+          <TextBlock Grid.Column="1" Style="{StaticResource TinyTorrentBodyTextStyle}">
             <Run x:Name="CommonLabel" />
           </TextBlock>
           <TextBlock
@@ -252,11 +236,7 @@
               StrokeThickness="1.5"
             />
           </Grid>
-          <TextBlock
-            Grid.Column="1"
-            TextTrimming="CharacterEllipsis"
-            Style="{StaticResource TinyTorrentBodyTextStyle}"
-          >
+          <TextBlock Grid.Column="1" Style="{StaticResource TinyTorrentBodyTextStyle}">
             <Run x:Name="RareLabel" />
           </TextBlock>
           <TextBlock
@@ -283,11 +263,7 @@
               StrokeEndLineCap="Round"
             />
           </Grid>
-          <TextBlock
-            Grid.Column="1"
-            TextTrimming="CharacterEllipsis"
-            Style="{StaticResource TinyTorrentBodyTextStyle}"
-          >
+          <TextBlock Grid.Column="1" Style="{StaticResource TinyTorrentBodyTextStyle}">
             <Run x:Name="UnavailableLabel" />
           </TextBlock>
           <TextBlock
