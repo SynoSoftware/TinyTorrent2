@@ -306,13 +306,10 @@ public sealed class Strings
         )
         && number >= 0;
 
+    // Refuses digit grouping, because where a dot groups digits, 2.5 typed for
+    // two and a half would read as 25.
     internal static bool TryNumber(string input, out double number) =>
-        double.TryParse(
-            input,
-            NumberStyles.Float | NumberStyles.AllowThousands,
-            CultureInfo.CurrentCulture,
-            out number
-        )
+        double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out number)
         && double.IsFinite(number)
         && number >= 0;
 

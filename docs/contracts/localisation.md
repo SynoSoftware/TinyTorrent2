@@ -161,7 +161,10 @@ exception that the app throws, such as an `IOException`, carries its text from
 sizes, rates, lengths of time, count limits, key combinations, the labels of
 the settings categories, torrent filters, Library configurations, inspector
 sections and tracker states, and the em dash of a value that is not known. A
-count limit shows digit grouping, as 1,000.
+count limit shows digit grouping, as 1,000. A whole-number field accepts that
+grouping. A field that takes decimals, such as a speed limit or a ratio, refuses
+it, because where the region groups digits with a dot, 2.5 typed for two and a
+half would be saved as 25.
 
 Use locale-correct plural forms for counted messages, not an English singular/
 plural rule for every language. Select forms using the message's resolved language,

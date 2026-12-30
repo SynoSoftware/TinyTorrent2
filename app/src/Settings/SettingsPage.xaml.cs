@@ -27,6 +27,8 @@ public sealed partial class SettingsPage : UserControl
     // while it is selected.
     private readonly List<TextBlock> _languageNames = [];
     private bool _showAdvanced;
+    private bool _visible;
+    private bool _canEdit;
     private ThemePicker? _themes;
     private WindowsIntegration? _integration;
     private Scheduler? _scheduler;
@@ -80,6 +82,7 @@ public sealed partial class SettingsPage : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
+        _canEdit = Model.CanEdit;
         Model.TextChanged += OnText;
         Model.PropertyChanged += OnModel;
         Model.Overview.PropertyChanged += OnOverview;
@@ -92,14 +95,13 @@ public sealed partial class SettingsPage : UserControl
         _themeSettings.Changed += OnThemeChanged;
         RefreshIcons();
         RefreshText();
-        _ = Model.RefreshAdapters();
-        _ = Model.Registration.Observe();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args) => Release();
 
     private void Release()
     {
+        _visible = false;
         _automatic?.SetVisible(false);
         (SubtitlesContent?.Content as SubtitleSettings)?.SetVisible(false);
         Model.HidePlugins();
@@ -233,6 +235,18 @@ public sealed partial class SettingsPage : UserControl
         {
             RefreshSubtitleCoverage();
         }
+        ObserveRegistration();
+    }
+
+    // Showing Settings reads nothing while the engine is not ready, so the
+    // first read follows once it is. It follows the change and not each notice,
+    // because a read that keeps failing would report itself every second.
+    private void ObserveRegistration()
+    {
+        var ready = Model.CanEdit && !_canEdit;
+        _canEdit = Model.CanEdit;
+        if (ready && _visible && !Model.Registration.IsKnown)
+            _ = Model.Registration.Observe();
     }
 
     // Built in code, because a template cannot give each item's container its
@@ -548,7 +562,7 @@ public sealed partial class SettingsPage : UserControl
             return;
         _showAdvanced = show;
         if (!show)
-            _ = Model.PrepareLeave();
+            _ = Model.DepartFields();
         RefreshAdvancedMode();
         UpdateDisclosure();
         RefreshSubtitles();

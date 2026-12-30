@@ -115,9 +115,7 @@
     </Border>
     <StackPanel Spacing="8" Visibility="{x:Bind Model.FollowsSchedule, Mode=OneWay}">
       <local:SettingsRow
-        x:Name="PeriodsRow"
         Header="{x:Bind Model.Text.Get('settings', 'periods'), Mode=OneWay}"
-        Error="{x:Bind Model.PeriodsMessage, Mode=OneWay}"
         BorderThickness="0"
       >
         <StackPanel Orientation="Horizontal" Spacing="12">

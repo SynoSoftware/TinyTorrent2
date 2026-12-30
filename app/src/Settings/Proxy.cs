@@ -217,8 +217,11 @@ public sealed class Proxy : IDraft
         try
         {
             await _owner.Save(Values(server));
+            // A snapshot during the save can already hold this proxy with its
+            // check result, which then stays.
+            if (server != _saved)
+                _status = null;
             _saved = server;
-            _status = null;
             _owner.RefreshSaved();
             return true;
         }

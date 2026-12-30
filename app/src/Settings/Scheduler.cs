@@ -184,8 +184,7 @@ public sealed partial class Scheduler : UserControl
         if (!Model.HasError)
             return;
         UpdateLayout();
-        FrameworkElement feedback = Model.IsOpen ? _editor.Feedback : PeriodsRow;
-        feedback.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        _editor.Feedback.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     private sealed class PeriodHeader : Grid

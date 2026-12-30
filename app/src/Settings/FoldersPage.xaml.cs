@@ -77,8 +77,7 @@ public sealed partial class FoldersPage : UserControl
             _main.TextChanged -= OnText;
             _main.TextChanged += OnText;
             RefreshText();
-            await Model.Open();
-            ShowPlaces();
+            await Open();
         };
         Unloaded += (_, _) =>
         {
@@ -88,6 +87,22 @@ public sealed partial class FoldersPage : UserControl
             _main.TextChanged -= OnText;
             Model.Close();
         };
+    }
+
+    private async Task Open()
+    {
+        await Model.Open();
+        ShowPlaces();
+    }
+
+    /// <summary>
+    /// Reads an incomplete tree again at each visit, because hiding the page
+    /// does not unload it. A complete tree keeps its open folders and position.
+    /// </summary>
+    internal async void RefreshFolders()
+    {
+        if (Model.IsIncomplete)
+            await Open();
     }
 
     internal void FocusHeading() => Hierarchy.Focus(FocusState.Programmatic);

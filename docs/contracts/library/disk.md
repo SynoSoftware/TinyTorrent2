@@ -322,7 +322,10 @@ still indexes these folders, for every program, by its own Include settings.
   page's header names the drive gozler is still indexing. When gozler cannot
   answer, the tree shows no drives and the header shows gozler's state in the
   words Settings and Library use, such as "Gozler is not installed." No
-  file-system listing takes its place.
+  file-system listing takes its place. The next visit to the page reads the
+  tree again after either, because the person may have started gozler or the
+  drive may be ready. A complete tree is not read again, so its open folders
+  and position stay.
 - **Leave folder out of Library** is a Library command on a file that no
   torrent lists, in the Library menu and in the row menu. It offers the file's
   folder and each folder above it, nearest first, and leaves the chosen folder

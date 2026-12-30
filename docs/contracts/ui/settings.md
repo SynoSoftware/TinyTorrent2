@@ -198,7 +198,8 @@ Transfers contains Download locations, Adding torrents, Queue, Seeding limits,
 Watched folder, and Skip files. Skip files
 hides its pattern editor while off, retaining the saved patterns. Network begins with adapter
 and proxy cards, then peer connections; advanced groups contain encryption,
-discovery and incoming connections. The running torrents share the peer
+discovery and incoming connections. Each visit to Settings reads the adapters
+again, because a VPN's adapter can exist only while it is connected. The running torrents share the peer
 connections, so Queue's collapsed summary ends with the connection limit and
 its last row is a link to Peer connections that shows their summary. Library settings use collapsed Media
 discovery, Video information, Subtitles and Search protection expanders to keep
@@ -271,9 +272,9 @@ engine snapshot. The picker shows a pending choice at once,
 keeps that choice focusable and temporarily disables the other choices. The
 rest of the page shows the engine's confirmed choice, so it changes once, when
 the choice applies.
-Failure restores the confirmed selection and appears beside it; recovery clears
-an obsolete connection error. Native keyboard and accessibility behavior is
-retained. Colour is not the indication of applied limits.
+Failure restores the confirmed selection and is a notification, as every
+unsaved setting is; recovery clears an obsolete connection error. Native
+keyboard and accessibility behavior is retained. Colour is not the indication of applied limits.
 
 Speed limits puts Limits to use before equally sized Standard and Alternative
 profiles, then Connection setup. Both profiles remain editable in every mode,
@@ -531,8 +532,8 @@ at a time: opening a period closes the one open before, as one expander at a
 time stays open, so the page never holds two unfinished periods. Each period's
 header describes its days, times and mode. The native expander owns its arrow
 and content visibility; opening a period does not replace the control. Its
-content holds the mode ComboBox, days, start and end times, duration and Delete,
-so editing controls do not compete with the header's expand gesture.
+content holds the mode's two radio buttons, days, start and end times, duration
+and Delete, so editing controls do not compete with the header's expand gesture.
 Every change applies at once, like every other setting, so the
 editor has no Save or Cancel. Input the schedule cannot take, such as a period
 with no day or a duplicate of another period, stays on screen beside its error.
@@ -540,8 +541,10 @@ Closing the period or leaving Settings drops that invalid input. Settings
 navigation continues immediately while valid input saves in the background.
 Closing or switching periods, Add and Delete apply valid input made during an
 earlier save before replacing the editor, so save timing cannot discard a change.
-Period changes
-run in the order they are asked for, so a click made during one is never lost.
+Period changes run in the order they are asked for, so the week takes clicks,
+drags, keys and the context menu while a period saves. An Add or Delete that finishes first ends a
+change still waiting for a saved period, because that change could then reach
+another period.
 Add saves Monday to Friday, 09:00 to 17:00, with alternative limits, and opens
 it; when the schedule already holds that period, Add opens it instead.
 The scheduler is one control embedded in Settings, sharing its period and
@@ -587,7 +590,8 @@ without a navigation delay.
 Full-day descriptions say All day rather than midnight to midnight, and a
 period's length reads as every length of time does, so a full day is one day.
 Each period has days, start/end times, and a choice of alternative limits
-or pause, edited with native checkboxes, TimePicker controls, and a ComboBox.
+or pause, edited with native checkboxes, TimePicker controls, and radio buttons,
+which show both modes at once.
 Standard limits apply outside periods; pause takes precedence on overlap. Overnight
 periods end on the following day. Weekly schedule is not chosen by default; the
 schedule repeats in local time. Its engine owner preserves torrents paused individually and manual
@@ -599,8 +603,11 @@ Settings offers a Start when I sign in switch and an Open torrents with
 TinyTorrent switch covering `.torrent` files and magnet links. Both call the
 engine's [registration owner](../engine/lifetime.md#windows-registration) and show its
 observed state, which Editor's `Registration` keeps for General, Home and the
-Settings header, so the three never disagree. Each switch works at once and
-never opens Windows Settings
+Settings header, so the three never disagree. Each visit to Settings reads it
+again, because Windows Settings and other apps change it. Until the engine first
+answers, the switches are disabled and their state and the app names show an em
+dash, because Off or No default app set could be false. Each switch works at
+once and never opens Windows Settings
 ([owner ruling](../engine/lifetime.md#windows-registration)). The handler switch is on only
 while Windows opens both kinds with TinyTorrent; turning it on registers the
 current copy and makes it the default for both. Two read-only rows under the

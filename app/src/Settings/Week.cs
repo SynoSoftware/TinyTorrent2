@@ -103,17 +103,37 @@ public sealed partial class Week : UserControl
 
     private void OnWeek(object? sender, PropertyChangedEventArgs args)
     {
-        if (
-            _drag is { } drag
-            && (
-                !_model.CanSchedule
-                || drag.Action != PeriodAction.Create && !_model.Periods.Contains(drag.Period)
-            )
-        )
-            CancelDrag();
-        if (_drag is null)
-            Invalidate();
+        if (_drag is { } drag)
+        {
+            if (!_model.CanSchedule)
+                CancelDrag();
+            else if (drag.Action != PeriodAction.Create)
+                Follow(drag);
+        }
+        Invalidate();
     }
+
+    // The period under a drag can be saved while the drag runs. The drag then
+    // continues from the saved times.
+    private void Follow(Drag drag)
+    {
+        if (Find(drag.Index, drag.Count) is not { } period)
+        {
+            CancelDrag();
+        }
+        else if (period != drag.Period)
+        {
+            drag.Period = period;
+            UpdateDrag(drag.Current);
+        }
+    }
+
+    // A save replaces every period object and keeps their positions, so a
+    // period pressed earlier is found by its position. Returns null once an Add
+    // or Delete has changed the number of periods, because the position can
+    // then hold another period.
+    private SchedulePeriod? Find(int index, int count) =>
+        index >= 0 && count == _model.Periods.Count ? _model.Periods[index] : null;
 
     private void OnText(object? sender, EventArgs args)
     {
@@ -595,7 +615,11 @@ public sealed partial class Week : UserControl
         HoverTip.IsOpen = false;
         ToolTipService.SetToolTip(this, null);
         var period = hit.Period ?? _model.NewPeriod((int[])[_day], new(_minute, PeriodSpan.Step));
-        _drag = new(hit.Action, period, point, args.Pointer.PointerId);
+        _drag = new(hit.Action, period, point, args.Pointer.PointerId)
+        {
+            Index = _model.Periods.IndexOf(period),
+            Count = _model.Periods.Count,
+        };
         args.Handled = true;
         Invalidate();
     }
@@ -775,13 +799,21 @@ public sealed partial class Week : UserControl
         }
         if (period is null)
             return;
+        var index = _model.Periods.IndexOf(period);
+        var count = _model.Periods.Count;
         var menu = MenuItems.Flyout(
             () =>
                 (MenuEntry[])[
                     new MenuCommand(
                         _model.Text.Get("settings", "delete"),
                         Segoe.Trash2,
-                        new RelayCommand(() => _model.Delete(period), () => true)
+                        new RelayCommand(
+                            () =>
+                                Find(index, count) is { } current
+                                    ? _model.Delete(current)
+                                    : Task.CompletedTask,
+                            () => true
+                        )
                     )
                     {
                         Name = period.DeleteName,
@@ -856,7 +888,12 @@ public sealed partial class Week : UserControl
     )
     {
         internal PeriodAction Action { get; } = action;
-        internal SchedulePeriod Period { get; } = period;
+        internal SchedulePeriod Period { get; set; } = period;
+
+        // Where the pressed period stood among the saved ones, and how many
+        // there were. A new period has no position.
+        internal int Index { get; init; }
+        internal int Count { get; init; }
         internal Point Origin { get; } = origin;
         internal uint Pointer { get; } = pointer;
         internal Point Current { get; set; } = origin;

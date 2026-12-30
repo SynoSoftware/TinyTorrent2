@@ -897,6 +897,15 @@ public sealed partial class Editor : INotifyPropertyChanged
                     .Select(adapter => new AdapterChoice(adapter.Id, adapter.Name))
                     .ToArray()
             );
+            // Each visit to Settings reads the adapters, and the same ones keep
+            // the list as it is, so it does not close under the person.
+            if (
+                Adapters
+                    .Where(choice => choice.AdapterId.Length > 0 && choice != _unavailableAdapter)
+                    .Select(choice => (choice.AdapterId, choice.Text))
+                    .SequenceEqual(choices.Select(choice => (choice.AdapterId, choice.Text)))
+            )
+                return;
             Adapters = (AdapterChoice[])[new(string.Empty, Text.Get("settings", "any_adapter")), .. choices];
             _unavailableAdapter = null;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Adapters)));
@@ -988,11 +997,17 @@ public sealed partial class Editor : INotifyPropertyChanged
 
     public async Task PrepareLeave()
     {
-        var saves = All.Select(setting => setting.Depart()).ToArray();
+        var fields = DepartFields();
         var schedule = Schedule.Depart();
-        await Task.WhenAll(saves);
+        await fields;
         await schedule;
     }
+
+    /// <summary>
+    /// Finishes the input of every setting's own field, and leaves the open
+    /// period of the schedule as it is.
+    /// </summary>
+    internal Task DepartFields() => Task.WhenAll(All.Select(setting => setting.Depart()));
 
     public Task CancelDraft() => Schedule.Close();
 

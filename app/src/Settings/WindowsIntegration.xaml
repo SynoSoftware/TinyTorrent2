@@ -31,7 +31,7 @@
             AutomationProperties.AutomationId="FixHandlers"
           />
           <TextBlock
-            Text="{x:Bind controls:SettingsRow.State(Model.Registration.Handlers, Model.OnText, Model.OffText), Mode=OneWay}"
+            Text="{x:Bind Model.Registration.HandlersState, Mode=OneWay}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
             AutomationProperties.AccessibilityView="Raw"
           />
@@ -98,7 +98,7 @@
             AutomationProperties.AutomationId="UseStartup"
           />
           <TextBlock
-            Text="{x:Bind controls:SettingsRow.State(Model.Registration.Startup, Model.OnText, Model.OffText), Mode=OneWay}"
+            Text="{x:Bind Model.Registration.StartupState, Mode=OneWay}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
             AutomationProperties.AccessibilityView="Raw"
           />

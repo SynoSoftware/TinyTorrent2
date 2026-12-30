@@ -27,12 +27,13 @@ public sealed class Registration : INotifyPropertyChanged
 
     public bool IsKnown => _observed is not null;
     public bool IsPending { get; private set; }
-    public bool CanChange => _owner.CanEdit && !IsPending;
+    public bool CanChange => _owner.CanEdit && IsKnown && !IsPending;
 
     // Another TinyTorrent copy's entry is still TinyTorrent's registration, so
     // it counts as on and the caution flyout names that copy. An entry Windows
     // has disabled does not start anything, so it counts as off.
     public bool Startup => _observed is { Startup: not null, IsStartupDisabled: false };
+    public string StartupState => State(Startup);
     public bool StartupUsesOtherCopy => _observed?.Startup is { OtherCopy: not null };
     public string StartupCaution => Other(_observed?.Startup, "startup_other");
 
@@ -40,6 +41,7 @@ public sealed class Registration : INotifyPropertyChanged
     // on is the one step that makes TinyTorrent open them.
     public bool Handlers =>
         _observed is { Handlers: not null, OpensTorrents: true, OpensMagnets: true };
+    public string HandlersState => State(Handlers);
     private bool HandlersUseOtherCopy => _observed?.Handlers is { OtherCopy: not null };
 
     // A default that starts a missing program needs action before another
@@ -77,8 +79,10 @@ public sealed class Registration : INotifyPropertyChanged
 
     // The apps Windows opens each kind with, so the person sees what a click
     // on a torrent file or magnet link starts.
-    public string TorrentApp => App(_observed?.TorrentApp);
-    public string MagnetApp => App(_observed?.MagnetApp);
+    public string TorrentApp =>
+        _observed is { } observed ? App(observed.TorrentApp) : Strings.NoValue;
+    public string MagnetApp =>
+        _observed is { } observed ? App(observed.MagnetApp) : Strings.NoValue;
 
     public ICommand FixHandlers { get; }
     public ICommand UseStartup { get; }
@@ -136,7 +140,8 @@ public sealed class Registration : INotifyPropertyChanged
 
     private async Task<bool> Register(string action)
     {
-        if (!CanChange)
+        // CanChange also needs a known state, which only this read can give.
+        if (!_owner.CanEdit || IsPending)
             return false;
         Begin();
         try
@@ -194,6 +199,11 @@ public sealed class Registration : INotifyPropertyChanged
         foreach (RelayCommand command in new[] { FixHandlers, UseStartup })
             command.Refresh();
     }
+
+    private string State(bool isOn) =>
+        !IsKnown ? Strings.NoValue
+        : isOn ? _owner.OnText
+        : _owner.OffText;
 
     private string App(string? name) =>
         string.IsNullOrEmpty(name) ? Text.Get("settings", "no_app") : name;

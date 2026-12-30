@@ -205,7 +205,7 @@
       </VisualStateGroup>
     </VisualStateManager.VisualStateGroups>
     <!-- Owner ruling: the page shows the window's acrylic and keeps the two
-             gear marks. See Settings in docs/contracts/ui.md. -->
+             gear marks. See docs/contracts/ui/settings.md. -->
     <FontIcon
       Style="{StaticResource SettingsMarkStyle}"
       FontFamily="{x:Bind icons:Segoe.Font}"

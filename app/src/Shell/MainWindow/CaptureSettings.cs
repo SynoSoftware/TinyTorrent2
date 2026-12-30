@@ -651,7 +651,7 @@ public sealed partial class MainWindow
                                 .Select(setting => setting.Name + ": " + setting.Message)
                         )
                         + " Schedule: "
-                        + Model.Settings.Schedule.Message
+                        + Model.Settings.Schedule.PeriodMessage
                 );
             var connection = Model.Settings.Connection;
             await CapturePage(prefix + "-connection-empty", _connectionPage);
