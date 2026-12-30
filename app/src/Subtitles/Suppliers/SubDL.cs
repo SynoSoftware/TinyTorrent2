@@ -89,6 +89,7 @@ internal sealed partial class SubDL : ISupplier
         )
             throw new SubtitleException(SubtitleFailure.Format);
         var candidates = new List<SubtitleCandidate>();
+        var unusable = false;
         foreach (var subtitle in subtitles.EnumerateArray())
         {
             if (
@@ -117,7 +118,10 @@ internal sealed partial class SubDL : ISupplier
                     || !download.Host.Equals(Origin.Host, StringComparison.OrdinalIgnoreCase)
                     || !download.AbsolutePath.StartsWith("/subtitle/", StringComparison.Ordinal)
                 )
-                    throw new SubtitleException(SubtitleFailure.Format);
+                {
+                    unusable = true;
+                    continue;
+                }
                 // Download links carry an API key; authentication stays in the request header.
                 download = new UriBuilder(download)
                 {
@@ -134,6 +138,10 @@ internal sealed partial class SubDL : ISupplier
                 );
             }
         }
+        // Without this, SubDL moving its files to another address would be saved
+        // as an answer without subtitles, which blocks later searches.
+        if (unusable && candidates.Count == 0)
+            throw new SubtitleException(SubtitleFailure.Format);
         return new(candidates, pages)
         {
             Empty = subtitles.GetArrayLength() == 0,

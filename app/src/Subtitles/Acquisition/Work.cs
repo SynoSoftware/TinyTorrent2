@@ -20,6 +20,7 @@ internal sealed partial class Acquisition
     {
         var pending = new List<PendingJob>();
         var blocked = 0;
+        var unavailable = false;
         var found = new HashSet<long>();
         await Run(
                 connection =>
@@ -57,6 +58,7 @@ internal sealed partial class Acquisition
                         }
                         var job = new Job(path, reader.GetString(1), reader.GetBoolean(2));
                         pending.Add(new(job, reader.GetInt64(3)));
+                        unavailable |= outcome == SubtitleOutcome.Unavailable;
                         if (outcome == SubtitleOutcome.Blocked && job.Manual)
                         {
                             blocked++;
@@ -78,6 +80,10 @@ internal sealed partial class Acquisition
                         _failedSaves.Remove(path);
             }
         }
+        // SaveFailed leaves its job Unavailable, so without such a job no
+        // subtitle waits for its folder.
+        if (!unavailable)
+            _saveFailed = false;
         Finding = pending.Any(job => job.Job.Manual);
         Blocked = blocked;
         if (_batch.Count > 0)

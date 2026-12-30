@@ -496,16 +496,12 @@ internal sealed class Settings : UserControl
 
     private void FilterLanguages()
     {
+        var text = _language.Text.Trim();
+        var words = FileName.SearchWords(text);
         foreach (var choice in _languages.Items.Cast<ListViewItem>())
             choice.Visibility =
-                ((TextBlock)choice.Content).Text.Contains(
-                    _language.Text.Trim(),
-                    StringComparison.CurrentCultureIgnoreCase
-                )
-                || ((string)choice.Tag).StartsWith(
-                    _language.Text.Trim(),
-                    StringComparison.OrdinalIgnoreCase
-                )
+                FileName.Matches(FileName.Normalize(((TextBlock)choice.Content).Text), words)
+                || ((string)choice.Tag).StartsWith(text, StringComparison.OrdinalIgnoreCase)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
         _language.ItemsSource = _languages

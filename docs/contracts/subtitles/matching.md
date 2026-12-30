@@ -36,7 +36,9 @@ so existing subtitles and accepted jobs govern whether a lookup is needed.
    reads the required ranges and computes the hash locally. For OpenSubtitles
    these are the first and last 64 KiB plus file size. A preallocated file's length
    is not proof of completion. Missing, inaccessible or changed files yield no
-   hash; neither torrent info hashes nor partial bytes substitute for it.
+   hash; neither torrent info hashes nor partial bytes substitute for it. The
+   search then uses the release name and the best guess, so a file that stays
+   unreadable does not hold the movie's search.
 5. Download and save a suitable result for each missing language immediately.
    Once that language is satisfied, stop searching for upgrades so background
    work cannot replace a subtitle the person is already using.

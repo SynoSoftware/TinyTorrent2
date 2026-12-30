@@ -37,10 +37,10 @@ internal interface ISupplier
     IReadOnlyList<RateWindow> RateWindows => [];
 
     /// <summary>
-    /// What a search for the lookup asks the supplier. Lookups that ask the
-    /// same share one saved answer.
+    /// What a search for the file asks the supplier. Files that ask the same
+    /// share one saved answer.
     /// </summary>
-    string Question(SubtitleLookup lookup) => lookup.FileName;
+    string Question(Release release, string fileName) => fileName;
 
     /// <summary>Adds the API key to a request to the supplier's API.</summary>
     void Authenticate(HttpRequestMessage request, string key);

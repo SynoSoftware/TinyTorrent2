@@ -6,9 +6,10 @@ namespace Syno.TinyTorrent.Subtitles;
 
 internal sealed partial class Acquisition
 {
-    // Movies whose scan the person stopped or whose folder could not be read,
-    // by scan marker key. They are not scanned automatically again this
-    // session until their path or stamp changes.
+    // Movies whose scan the person stopped, or whose folder or one of whose
+    // subtitle files could not be read, by scan marker key. They are not
+    // scanned automatically again this session until their path or stamp
+    // changes.
     private readonly HashSet<(string Origin, int Index, string Path, string Stamp)> _skippedScans = [];
     private IReadOnlySet<long> _displayed = new HashSet<long>();
     private Rerun? _inspection;
@@ -442,6 +443,8 @@ internal sealed partial class Acquisition
                 // Samples and unselected files are not movies, so a Sample folder
                 // leaves Subs/English.srt to the one movie beside it.
                 var sole = (folder.Key.Recursive ? nested : direct)[folder.Key.Folder].Count == 1;
+                // The movies with a subtitle file that could not be read.
+                var unreadable = new HashSet<Discovery>();
                 List<(Discovery Movie, string Path, string Language)> records;
                 try
                 {
@@ -481,15 +484,26 @@ internal sealed partial class Acquisition
                                         continue;
                                     if (!matches.Any(accepted.Contains))
                                         continue;
-                                    var language = await SubtitleFile
-                                        .Identify(
-                                            file,
-                                            matches[0].Video.FinalPath,
-                                            folder.Key.Folder,
-                                            tags,
-                                            cancellation
-                                        )
-                                        .ConfigureAwait(false);
+                                    string? language;
+                                    try
+                                    {
+                                        language = await SubtitleFile
+                                            .Identify(
+                                                file,
+                                                matches[0].Video.FinalPath,
+                                                folder.Key.Folder,
+                                                tags,
+                                                cancellation
+                                            )
+                                            .ConfigureAwait(false);
+                                    }
+                                    catch (Exception error)
+                                        when (error is IOException or UnauthorizedAccessException)
+                                    {
+                                        failures++;
+                                        unreadable.UnionWith(matches.Where(accepted.Contains));
+                                        continue;
+                                    }
                                     if (language is not null)
                                         foreach (var movie in matches.Where(accepted.Contains))
                                             result.Add((movie, file, language));
@@ -536,16 +550,20 @@ internal sealed partial class Acquisition
                                     outdated.Add(movie);
                                     continue;
                                 }
-                                Execute(
-                                    connection,
-                                    """
-                                    DELETE FROM subtitle_output_sources WHERE origin=$origin AND file_index=$index AND EXISTS (
-                                        SELECT 1 FROM subtitle_outputs o WHERE o.path=subtitle_output_sources.path COLLATE PATH
-                                            AND o.language=subtitle_output_sources.language AND o.created=0);
-                                    """,
-                                    ("$origin", video.Origin),
-                                    ("$index", video.Index)
-                                );
+                                // The record of a file that could not be read
+                                // now can come from an earlier scan, so it stays.
+                                var complete = !unreadable.Contains(movie);
+                                if (complete)
+                                    Execute(
+                                        connection,
+                                        """
+                                        DELETE FROM subtitle_output_sources WHERE origin=$origin AND file_index=$index AND EXISTS (
+                                            SELECT 1 FROM subtitle_outputs o WHERE o.path=subtitle_output_sources.path COLLATE PATH
+                                                AND o.language=subtitle_output_sources.language AND o.created=0);
+                                        """,
+                                        ("$origin", video.Origin),
+                                        ("$index", video.Index)
+                                    );
                                 foreach (var record in byMovie[movie])
                                 {
                                     Execute(
@@ -557,14 +575,15 @@ internal sealed partial class Acquisition
                                     Associate(connection, record.Path, record.Language, video);
                                     found.Add(record.Path);
                                 }
-                                Execute(
-                                    connection,
-                                    "INSERT OR REPLACE INTO subtitle_scans(origin,file_index,path,stamp) VALUES($origin,$index,$path,$stamp);",
-                                    ("$origin", video.Origin),
-                                    ("$index", video.Index),
-                                    ("$path", video.FinalPath),
-                                    ("$stamp", movie.Stamp)
-                                );
+                                if (complete)
+                                    Execute(
+                                        connection,
+                                        "INSERT OR REPLACE INTO subtitle_scans(origin,file_index,path,stamp) VALUES($origin,$index,$path,$stamp);",
+                                        ("$origin", video.Origin),
+                                        ("$index", video.Index),
+                                        ("$path", video.FinalPath),
+                                        ("$stamp", movie.Stamp)
+                                    );
                                 recorded = true;
                             }
                             if (recorded)
@@ -582,10 +601,13 @@ internal sealed partial class Acquisition
                     if (run is null)
                         _operation.Release();
                 }
-                // A movie that is not current at its path and stamp gets no
-                // marker, so it is skipped instead of staying due.
+                // A movie that is not current at its path and stamp, or has an
+                // unreadable file, gets no marker, so it is skipped instead of
+                // staying due.
                 lock (_requestSync)
-                    _skippedScans.UnionWith(outdated.Select(movie => movie.Key));
+                    _skippedScans.UnionWith(
+                        outdated.Concat(unreadable).Select(movie => movie.Key)
+                    );
             }
             return new(found.Count, failures);
         }

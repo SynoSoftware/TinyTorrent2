@@ -139,7 +139,7 @@ internal sealed partial class Acquisition
             return candidates;
         if (exact is not null)
             return (SubtitleCandidate[])[exact with { Exact = true }];
-        if (supplier.SupportsHash && lookup.Hash is null)
+        if (supplier.SupportsHash && lookup.Stage == SubtitleStage.Release)
             return [];
         return candidates
             .OrderByDescending(candidate => SupplierType.Likeness(release, candidate.Release))

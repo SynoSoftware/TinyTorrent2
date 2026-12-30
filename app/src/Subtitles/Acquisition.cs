@@ -719,8 +719,8 @@ internal sealed partial class Acquisition(
 
     private void Notify() => Changed?.Invoke(this, EventArgs.Empty);
 
-    // Every database call passes here, so a SQLite failure is recorded once
-    // and stays until Initialize or Reconcile completes.
+    // Every statement of Acquisition itself passes here, so its SQLite failure
+    // is recorded once and stays until Initialize or Reconcile completes.
     private async Task<T> Run<T>(Func<SqliteConnection, T> action, CancellationToken cancellation)
     {
         try

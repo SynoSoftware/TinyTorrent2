@@ -110,7 +110,9 @@ plain `English.srt` in a season folder covers no episode.
 Samples and unselected files never count as the folder's one movie. The
 language comes from every token of the subtitle's name after the video's name
 and from the names of the folders between them; it is accepted when exactly one
-language appears. A label that says "forced", or "foreign" with "parts" or
+language appears. A name that starts only with the movie's title counts from the
+end of the title, because a title can hold a language's name or code, as *It
+Follows* does. A label that says "forced", or "foreign" with "parts" or
 "only", marks a forced-only file, which gets no record and does not stop a full
 subtitle from being downloaded. `SubtitleFile.IsForced` owns the rule, and
 SubDL's labels are read with it.
@@ -135,12 +137,13 @@ the video is confirmed current. Created records never become found. A scan
 marker records each video's path and file-list stamp, so a completion scan that
 a settings change interrupted continues at the next reconciliation without
 repeating the folders it finished, and a displayed movie is inspected again
-only after its path or stamp changes. A folder that cannot be read keeps its
-existing records and gets no marker. Its movies, like those of a scan the person
-stopped, are not inspected automatically again in that session until their path
-or stamp changes, so a displayed movie in an unreadable folder fails once, not
-at every scroll. A late result for a torrent removed during the scan is
-dropped.
+only after its path or stamp changes. A movie whose folder or one of whose
+subtitle files cannot be read keeps its existing records and gets no marker; the
+subtitles that can be read are still recorded. Such a movie, like those of a
+scan the person stopped, is not inspected automatically again in that session
+until its path or stamp changes, so a displayed movie in an unreadable folder
+fails once, not at every scroll. A late result for a torrent removed during the
+scan is dropped.
 
 Subtitle searches follow the owner's
 [shared search limit](../architecture.md#third-party-provider-access), 5 by
@@ -174,12 +177,15 @@ Save UTF-8 when the supplier offers that conversion; otherwise save the
 supplier's text unchanged, because guessing an encoding can corrupt a correct
 file. Validate the downloaded subtitle and publish it from a
 temporary file only after the download succeeds, so a player never opens a
-partially written subtitle. Derive the destination name locally, rather than
-accepting a supplier-supplied path. Before a lookup searches, check two names
-once: the movie file, and the subtitle's intended name. A missing movie skips
-the lookup, so no subtitle is saved beside nothing; when its torrent is
-complete, the job fails with the subtitle error toast. A file already at the
-intended name gains a found record and is never replaced. Automatic acquisition
+partially written subtitle. Before a download, a trial file in the destination
+folder proves that the folder and the disk accept the subtitle, because a
+failed save would spend the supplier's allowance for nothing. Derive the
+destination name locally, rather than accepting a supplier-supplied path. Before
+a lookup searches, check two names once: the movie file, and the subtitle's
+intended name. A job that already holds its subtitle checks the same before it
+downloads. A missing movie skips the lookup or the download, so no subtitle is
+saved beside nothing; when its torrent is complete, the job fails with the
+subtitle error toast. A file already at the intended name gains a found record and is never replaced. Automatic acquisition
 then skips the lookup; an explicit batch may add different candidates beside
 the existing file, up to the requested total. Subtitle discovery records other
 sidecar languages for Library without changing those files. The first version does not
