@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Windows.Input;
 using Microsoft.Data.Sqlite;
 using Microsoft.UI.Xaml.Controls;
@@ -5,6 +6,7 @@ using SQLitePCL;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Storage;
 using Syno.TinyTorrent.Torrents;
+using SubtitleException = Syno.TinyTorrent.Subtitles.SubtitleException;
 
 namespace Syno.TinyTorrent.Shell;
 
@@ -17,24 +19,22 @@ public sealed partial class MainViewModel
     // A lasting problem and the action that resolves it, which Fluent 2
     // requires on an error or warning message bar. Fluent 2 allows a second
     // action, shown before it, such as Open folder for a file in the data
-    // folder that the person fixes outside the app. The engine saves that the
-    // person closed a CanPostpone status, so it stays closed after a restart.
-    // Details, shown last, opens the list behind a status that covers several
-    // torrents.
+    // folder that the person fixes outside the app. Details, shown last, opens
+    // the list behind a status that covers several torrents.
     internal sealed record Status(
+        StatusKind Kind,
         string Title,
         string Body,
         InfoBarSeverity Severity,
         StatusAction? Action,
         StatusAction? Secondary = null,
-        StatusAction? Details = null,
-        bool CanSnooze = false,
-        bool CanPostpone = false
+        StatusAction? Details = null
     )
     {
         internal bool HasAction => Action is not null;
         internal bool HasSecondary => Secondary is not null;
         internal bool HasDetails => Details is not null;
+        internal bool CanSnooze => Kind == StatusKind.Location;
     }
 
     internal sealed record StatusAction(ICommand Command, DialogButton Button)
@@ -68,10 +68,12 @@ public sealed partial class MainViewModel
         IReadOnlyDictionary<string, Question> Questions
     );
 
-    // The status the person closed. Fluent 2 brings a closed message bar
-    // back while its problem lasts, so it returns when the problem changes
-    // and at the next start.
-    private Status? _dismissedStatus;
+    private static readonly StatusKind[] StatusKinds = Enum.GetValues<StatusKind>();
+
+    // The statuses the person closed. Fluent 2 brings a closed message bar
+    // back while its problem lasts, so each returns when its problem changes
+    // or happens again, and at the next start.
+    private readonly Dictionary<StatusKind, Status> _closedStatuses = [];
     private bool _showsStatus;
 
     private StoppedCondition? _stopped;
@@ -88,8 +90,8 @@ public sealed partial class MainViewModel
     // The events the window reports as toasts.
     public Notifications Notifications { get; }
 
-    // The message bar's content, the latest status; ShowsStatus says whether
-    // it shows.
+    // The message bar's content, which stays while the bar hides; ShowsStatus
+    // says whether it shows.
     internal Status? AppStatus { get; private set; }
     public bool ShowsStatus => _showsStatus;
     public bool HasResumeToast => _waiting is not null && IsSessionPaused;
@@ -138,24 +140,98 @@ public sealed partial class MainViewModel
     // nothing new.
     private void SyncStatus()
     {
-        var status = CurrentStatus;
+        foreach (var (kind, closed) in _closedStatuses)
+        {
+            if (StatusOf(kind) is { } current ? current != closed : HasEnded(kind))
+                _closedStatuses.Remove(kind);
+        }
+        var status = Problems()
+            .FirstOrDefault(problem => !_closedStatuses.ContainsKey(problem.Kind));
         if (status is not null && status != AppStatus)
         {
             AppStatus = status;
             Changed(nameof(AppStatus));
         }
-        var shows = status is not null && status != _dismissedStatus;
+        var shows = status is not null;
         if (shows == _showsStatus)
             return;
         _showsStatus = shows;
         Changed(nameof(ShowsStatus));
     }
 
+    // The lasting problems the bar may show now, most important first.
+    private IEnumerable<Status> Problems()
+    {
+        foreach (var kind in StatusKinds)
+        {
+            var shows = kind switch
+            {
+                StatusKind.Engine => true,
+                StatusKind.Storage => _connected,
+                StatusKind.Discovery => IsRunning && Page == WindowPage.Library,
+                _ => IsRunning,
+            };
+            if (shows && StatusOf(kind) is { } status)
+                yield return status;
+        }
+    }
+
+    // The status of this kind, also while the bar may not show it; null when
+    // the window knows of no such problem or the person snoozed it.
+    private Status? StatusOf(StatusKind kind)
+    {
+#if CAPTURE
+        if (_presentedStatus is { } presented)
+            return presented.Kind == kind ? presented : null;
+#endif
+        return kind switch
+        {
+            StatusKind.Engine => EngineStatus(),
+            StatusKind.Storage => StorageStatus(),
+            StatusKind.Stopped => _stopped is { } stopped ? StoppedStatus(stopped) : null,
+            StatusKind.Location => _locations.Count > 0 && !LocationsSnoozed
+                ? LocationStatus()
+                : null,
+            StatusKind.Missing => _missing is { } missing ? MissingStatus(missing) : null,
+            StatusKind.Features => Features.Failure is { } failure ? FeatureStatus(failure) : null,
+            StatusKind.Discovery => DiscoveryStatus(),
+            StatusKind.Subtitles => SubtitleStatus(),
+            StatusKind.Language => LanguageStatus(),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+    }
+
+    // Whether a problem of this kind is over once it has no status. Without a
+    // running engine the window forgets the torrents' problems, although they
+    // may last. An automatic retry of a failed subtitle save clears the
+    // failure until the save fails again.
+    private bool HasEnded(StatusKind kind) =>
+        kind switch
+        {
+            StatusKind.Engine => true,
+            StatusKind.Storage => _connected,
+            StatusKind.Subtitles => IsRunning && Subtitles is not { HasFailedSaves: true },
+            _ => IsRunning,
+        };
+
+    // A closed status compares by its text, so a new language would bring it back.
+    private void TranslateClosed()
+    {
+        foreach (var kind in _closedStatuses.Keys.ToArray())
+        {
+            if (StatusOf(kind) is { } status)
+                _closedStatuses[kind] = status;
+        }
+    }
+
     public void DismissStatus()
     {
-        _dismissedStatus = CurrentStatus;
+        if (!_showsStatus || AppStatus is not { } status)
+            return;
+        _closedStatuses[status.Kind] = status;
         SyncStatus();
-        if (_dismissedStatus?.CanPostpone == true && _missing is { } missing)
+        // The engine saves the answer, so the bar stays closed after a restart.
+        if (status.Kind == StatusKind.Missing && _missing is { } missing)
             _ = PostponeMissing(missing);
     }
 
@@ -179,7 +255,7 @@ public sealed partial class MainViewModel
     {
         if (_missing is not { } missing)
             return;
-        _dismissedStatus = CurrentStatus;
+        _closedStatuses[StatusKind.Missing] = MissingStatus(missing);
         SyncStatus();
         try
         {
@@ -187,7 +263,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception error)
         {
-            _dismissedStatus = null;
+            _closedStatuses.Remove(StatusKind.Missing);
             SyncStatus();
             Notifications.Report(error);
         }
@@ -195,12 +271,71 @@ public sealed partial class MainViewModel
 
     internal void SnoozeLocations(TimeSpan duration)
     {
-        if (CurrentStatus?.CanSnooze != true)
+        if (!_showsStatus || AppStatus?.CanSnooze != true)
             return;
         _locationSnooze = (Environment.TickCount64, duration);
-        if (_dismissedStatus?.CanSnooze == true)
-            _dismissedStatus = null;
         SyncStatus();
+    }
+
+    // A lasting problem shows in the message bar instead of a toast.
+    internal void ReceiveToast(JsonElement message)
+    {
+        if (
+            message.TryGetProperty("condition", out var condition)
+            && condition.ValueKind == JsonValueKind.Object
+        )
+            ObserveCondition(condition, message);
+        else
+            Notifications.Receive(message);
+    }
+
+    private void ObserveCondition(JsonElement condition, JsonElement message)
+    {
+        var key = condition.GetProperty("key").GetString()!;
+        var resolved = condition.GetProperty("change").GetString() == "resolved";
+        var name = message.GetProperty("name").GetString() ?? string.Empty;
+        var code = message.GetProperty("code").GetString() ?? string.Empty;
+        var detail = message.GetProperty("detail").GetString() ?? string.Empty;
+        var count = message.GetProperty("count").GetInt32();
+        // For the stopped condition the engine describes one torrent; for
+        // several it sends only the code they share, empty when their
+        // problems differ.
+        if (key == "stopped")
+            ObserveStopped(
+                resolved ? null
+                : count == 1 ? new StoppedCondition.One(name, code, detail)
+                : new StoppedCondition.Several(count, code.Length > 0 ? code : null)
+            );
+        else if (key == "missing")
+            ObserveMissing(
+                resolved
+                    ? null
+                    : new(
+                        name,
+                        message
+                            .GetProperty("questions")
+                            .EnumerateArray()
+                            .ToDictionary(
+                                asked => asked.GetProperty("torrent_id").GetString()!,
+                                asked => new Question(
+                                    asked.GetProperty("question").GetUInt64(),
+                                    asked.GetProperty("files").GetInt32(),
+                                    asked.GetProperty("size").GetInt64()
+                                )
+                            )
+                    )
+            );
+        else
+            ObserveLocation(
+                key,
+                resolved
+                    ? null
+                    : new(
+                        message.GetProperty("folder").GetString() ?? string.Empty,
+                        detail.Length > 0 ? detail : null,
+                        count
+                    )
+            );
     }
 
     // Records the stopped torrents the engine reported, or forgets them when
@@ -233,9 +368,6 @@ public sealed partial class MainViewModel
     internal void ObserveMissing(MissingCondition? missing)
     {
         _missing = missing;
-        // The next notice is about other files, even when its text is the same.
-        if (missing is null && _dismissedStatus?.CanPostpone == true)
-            _dismissedStatus = null;
         Changed(nameof(CurrentStatus));
     }
 
@@ -244,6 +376,48 @@ public sealed partial class MainViewModel
             FolderComparer.Instance.Equals(path, known.Location.Root)
             || FolderComparer.Instance.Contains(known.Location.Root, path)
         );
+
+    private Status? EngineStatus()
+    {
+        var reason = _disconnection?.Reason ?? string.Empty;
+        if (_connected || _sessionId is null && reason.Length == 0)
+            return null;
+        var title =
+            _disconnection is { IsOtherVersion: true } ? "other_version"
+            : _sessionId is null ? "not_started"
+            : "stopped";
+        var stopped = Text.Get("window", "disconnected");
+        return new(
+            StatusKind.Engine,
+            Text.Get("notifications", title),
+            _sessionId is null ? reason
+                : reason.Length == 0 ? stopped
+                : Text.Format("errors", "detail", stopped, reason),
+            InfoBarSeverity.Error,
+            CanRestart
+                ? new(Restart, Act.Restart.Button(Text, Text.Get("connection", "restart_tip")))
+                : null
+        );
+    }
+
+    private Status? StorageStatus()
+    {
+        if (_startup != EngineStartup.Failed)
+            return null;
+        var failed = Text.Get("window", "storage_failed");
+        return new(
+            StatusKind.Storage,
+            Text.Get("notifications", "storage"),
+            string.IsNullOrWhiteSpace(_startupError)
+                ? failed
+                : Text.Format("errors", "detail", failed, _startupError),
+            InfoBarSeverity.Error,
+            new(
+                OpenDataFolder,
+                Act.OpenFolder.Button(Text, Text.Get("notifications", "storage_tip"))
+            )
+        );
+    }
 
     // One bar covers every torrent that needs Retry, and its Retry runs them
     // all, so torrents that stopped together need one click.
@@ -268,6 +442,7 @@ public sealed partial class MainViewModel
             _ => throw new ArgumentOutOfRangeException(nameof(stopped)),
         };
         return new(
+            StatusKind.Stopped,
             title,
             body,
             InfoBarSeverity.Error,
@@ -304,11 +479,11 @@ public sealed partial class MainViewModel
             reason = Reason(reason, Text.Problems(string.Empty, _locations.Count));
         }
         return new(
+            StatusKind.Location,
             Text.Get("notifications", "location_unavailable"),
             Reason(reason, location.Root),
             InfoBarSeverity.Warning,
-            ShowErrorsAction,
-            CanSnooze: true
+            ShowErrorsAction
         );
     }
 
@@ -321,6 +496,7 @@ public sealed partial class MainViewModel
         var questions = missing.Questions.Values;
         var single = missing.Questions.Count == 1;
         return new(
+            StatusKind.Missing,
             Text.Get("status", "files_missing"),
             Text.FormatCount(
                 "missing",
@@ -348,8 +524,7 @@ public sealed partial class MainViewModel
                 : new(
                     ReviewStarted,
                     Act.Review.Button(Text, Text.Get("missing", "review_tip"))
-                ),
-            CanPostpone: true
+                )
         );
     }
 
@@ -384,6 +559,7 @@ public sealed partial class MainViewModel
         // first, but a failed deletion of it says why it failed.
         if (failure.Database == DatabaseCondition.Incompatible)
             return new(
+                StatusKind.Features,
                 title,
                 error is IOException or UnauthorizedAccessException
                     ? Text.Error(error)
@@ -396,6 +572,7 @@ public sealed partial class MainViewModel
             );
         if (failure.Database == DatabaseCondition.ReadOnlyFile)
             return new(
+                StatusKind.Features,
                 title,
                 Text.Format("window", "database_read_only", Database.FileName),
                 InfoBarSeverity.Error,
@@ -428,6 +605,7 @@ public sealed partial class MainViewModel
 
         Status Retry(string body, StatusAction? dataFolder = null) =>
             new(
+                StatusKind.Features,
                 title,
                 body,
                 InfoBarSeverity.Error,
@@ -438,6 +616,54 @@ public sealed partial class MainViewModel
                 dataFolder
             );
     }
+
+    private Status? SubtitleStatus()
+    {
+        if (
+            Subtitles is not { Failure: var failure } subtitles
+            || !subtitles.Enabled && !subtitles.Finding
+            || failure
+                is not (
+                    SubtitleFailure.Authentication
+                    or SubtitleFailure.Unconfigured
+                    or SubtitleFailure.Unavailable
+                    or SubtitleFailure.Route
+                    or SubtitleFailure.Save
+                )
+        )
+            return null;
+        return new(
+            StatusKind.Subtitles,
+            Text.Get("notifications", "subtitles_paused"),
+            SubtitleException.Describe(Text, failure),
+            InfoBarSeverity.Warning,
+            // A folder that refused a file is fixed outside the app, so its
+            // action tries the work again.
+            failure == SubtitleFailure.Save
+                ? new(
+                    RetrySubtitleWork,
+                    Act.Retry.Button(Text, Text.Get("notifications", "subtitles_retry_tip"))
+                )
+                : new(
+                    ShowSubtitleSettings,
+                    Act.Settings.Button(Text, Text.Get("notifications", "subtitles_tip"))
+                )
+        );
+    }
+
+    private Status? LanguageStatus() =>
+        _languageSaved
+            ? null
+            : new(
+                StatusKind.Language,
+                Text.Get("notifications", "language"),
+                Text.Get("errors", "language_unsaved"),
+                InfoBarSeverity.Warning,
+                new(
+                    ShowSettings,
+                    Act.Settings.Button(Text, Text.Get("notifications", "language_tip"))
+                )
+            );
 
     // A toast's More menu offers what the engine's popup menu offers, and the
     // engine turns the switches off for both. Each choice closes the toast,

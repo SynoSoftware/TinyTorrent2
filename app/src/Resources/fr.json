@@ -1611,6 +1611,7 @@
     "snooze_hour": "Reporter d’une heure",
     "snooze_hours": "Reporter de 8 heures",
     "snooze_restart": "Reporter jusqu’au redémarrage",
+    "close_status_tip": "Réapparaît si le problème change ou se reproduit",
     "location_unavailable": "Emplacement de téléchargement indisponible",
     "location_torrents_one": "{0} torrent ne peut pas accéder à son emplacement de téléchargement.",
     "location_torrents_other": "{0} torrents ne peuvent pas accéder à leur emplacement de téléchargement.",

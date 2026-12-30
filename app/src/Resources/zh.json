@@ -1611,6 +1611,7 @@
     "snooze_hour": "1 小时后提醒",
     "snooze_hours": "8 小时后提醒",
     "snooze_restart": "重启后提醒",
+    "close_status_tip": "问题变化或再次出现时会重新显示",
     "location_unavailable": "下载位置不可用",
     "location_torrents_one": "{0} 个下载任务无法访问其下载位置。",
     "location_torrents_other": "{0} 个下载任务无法访问其下载位置。",

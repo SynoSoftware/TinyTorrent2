@@ -120,6 +120,7 @@ public sealed partial class MainWindow
                 }
                 await CaptureLayout();
                 var stopped = new MainViewModel.Status(
+                    StatusKind.Engine,
                     Model.Text.Get("notifications", "stopped"),
                     Model.Text.Get("window", "disconnected"),
                     InfoBarSeverity.Error,

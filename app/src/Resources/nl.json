@@ -1608,6 +1608,7 @@
     "snooze_hour": "1 uur uitstellen",
     "snooze_hours": "8 uur uitstellen",
     "snooze_restart": "Uitstellen tot herstart",
+    "close_status_tip": "Verschijnt opnieuw als het probleem verandert of terugkeert",
     "location_unavailable": "Downloadlocatie niet beschikbaar",
     "location_torrents_one": "{0} torrent heeft geen toegang tot de downloadlocatie.",
     "location_torrents_other": "{0} torrents hebben geen toegang tot hun downloadlocatie.",

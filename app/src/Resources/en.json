@@ -1608,6 +1608,7 @@
     "snooze_hour": "Snooze for 1 hour",
     "snooze_hours": "Snooze for 8 hours",
     "snooze_restart": "Snooze until restart",
+    "close_status_tip": "Appears again if the problem changes or returns",
     "location_unavailable": "Download location unavailable",
     "location_torrents_one": "{0} torrent cannot access its download location.",
     "location_torrents_other": "{0} torrents cannot access their download location.",

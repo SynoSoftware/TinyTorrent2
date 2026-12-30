@@ -111,6 +111,17 @@ internal sealed partial class Acquisition(
             _failedSaves.Clear();
     }
 
+    // Whether a save that failed still waits; an automatic retry clears
+    // Failure until the save fails again.
+    internal bool HasFailedSaves
+    {
+        get
+        {
+            lock (_requestSync)
+                return _failedSaves.Count > 0;
+        }
+    }
+
     internal async Task Initialize(string language)
     {
         Invalidate();

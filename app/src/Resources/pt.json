@@ -1611,6 +1611,7 @@
     "snooze_hour": "Adiar por 1 hora",
     "snooze_hours": "Adiar por 8 horas",
     "snooze_restart": "Adiar até reiniciar",
+    "close_status_tip": "Reaparece se o problema mudar ou se repetir",
     "location_unavailable": "Local de download indisponível",
     "location_torrents_one": "{0} torrent não consegue acessar seu local de download.",
     "location_torrents_other": "{0} torrents não conseguem acessar seus locais de download.",

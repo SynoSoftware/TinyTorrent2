@@ -649,6 +649,9 @@ public sealed partial class MainWindow
         IconButton.Name(StatusSnooze, Model.Text.Get("notifications", "snooze_location"));
         StatusSnooze.Show(Act.Snooze, Model.Text);
         StatusClose.Show(Act.Close, Model.Text);
+        var closeTip = Model.Text.Get("notifications", "close_status_tip");
+        ToolTipService.SetToolTip(StatusClose, closeTip);
+        AutomationProperties.SetHelpText(StatusClose, closeTip);
         IconButton.Name(
             BackButton,
             Model.Text.ShortcutTip(Model.Text.Get("menus", "back"), ShortcutText(Back))

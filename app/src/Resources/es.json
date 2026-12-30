@@ -1611,6 +1611,7 @@
     "snooze_hour": "Posponer 1 hora",
     "snooze_hours": "Posponer 8 horas",
     "snooze_restart": "Posponer hasta reiniciar",
+    "close_status_tip": "Vuelve a aparecer si el problema cambia o se repite",
     "location_unavailable": "Ubicación de descarga no disponible",
     "location_torrents_one": "{0} torrent no puede acceder a su ubicación de descarga.",
     "location_torrents_other": "{0} torrents no pueden acceder a su ubicación de descarga.",

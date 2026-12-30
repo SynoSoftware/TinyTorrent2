@@ -697,6 +697,20 @@ internal enum MissingAnswer
     Skip,
 }
 
+// The lasting problems the message bar shows, most important first.
+internal enum StatusKind
+{
+    Engine,
+    Storage,
+    Stopped,
+    Location,
+    Missing,
+    Features,
+    Discovery,
+    Subtitles,
+    Language,
+}
+
 // What started the window's close.
 internal enum CloseRequest
 {

@@ -648,6 +648,7 @@ public sealed partial class MainWindow
             (
                 "stopped",
                 new(
+                    StatusKind.Engine,
                     text.Get("notifications", "stopped"),
                     text.Get("window", "disconnected"),
                     InfoBarSeverity.Error,
@@ -660,6 +661,7 @@ public sealed partial class MainWindow
             (
                 "storage",
                 new(
+                    StatusKind.Storage,
                     text.Get("notifications", "storage"),
                     text.Get("window", "storage_failed"),
                     InfoBarSeverity.Error,
@@ -672,6 +674,7 @@ public sealed partial class MainWindow
             (
                 "subtitles-unavailable",
                 new(
+                    StatusKind.Features,
                     text.Get("notifications", "subtitles_unavailable"),
                     text.Format("window", "database_in_use", Database.FileName),
                     InfoBarSeverity.Error,
@@ -688,6 +691,7 @@ public sealed partial class MainWindow
             (
                 "subtitles-paused",
                 new(
+                    StatusKind.Subtitles,
                     text.Get("notifications", "subtitles_paused"),
                     Subtitles.SubtitleException.Describe(text, SubtitleFailure.Authentication),
                     InfoBarSeverity.Warning,
@@ -700,6 +704,7 @@ public sealed partial class MainWindow
             (
                 "language",
                 new(
+                    StatusKind.Language,
                     text.Get("notifications", "language"),
                     text.Get("errors", "language_unsaved"),
                     InfoBarSeverity.Warning,
@@ -732,7 +737,7 @@ public sealed partial class MainWindow
         var root = Path.GetPathRoot(torrent.SavePath) ?? string.Empty;
         var location = "location:" + root;
         void Raise(string key, string code, string detail) =>
-            Model.Notifications.Receive(
+            Model.ReceiveToast(
                 JsonSerializer.SerializeToElement(
                     new
                     {
