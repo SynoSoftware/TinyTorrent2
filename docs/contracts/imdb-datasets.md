@@ -371,10 +371,11 @@ The folder is `app/src/Library/Imdb/`.
 - `Search` puts each word of the query in quotes before the full-text query.
   Without quotes, ordinary names fail: `Spider-Man` and `Mission: Impossible`
   are full-text syntax errors.
-- `Search` returns 50 full-text matches. The SQL puts first the titles whose
-  title or original title equals the query under `FileName.Normalize`, the
-  comparison that Library's confidence rules use, and orders each group by
-  votes before the limit. The import stores each title in that form, because
+- `Search` returns at most 50 titles: the full-text matches, and the titles
+  whose title or original title has the query's `FileName.TitleKey`, because a
+  file name writes `Ocean's` as `Oceans`, which is no word in the full-text
+  index. The SQL puts the titles with that key first and orders each group by
+  votes before the limit. The import stores each title's key, because
   SQLite's `lower()` changes only ASCII letters and keeps accents. Ranking
   exact titles before the limit keeps an obscure film with a common title,
   such as "Home". Without the vote order, the full-text index returns matches

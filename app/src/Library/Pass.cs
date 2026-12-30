@@ -35,6 +35,9 @@ internal sealed class Pass<T>
 
     internal bool IsFinished => Done == Count;
 
+    /// <summary>The targets that the pass accepted and did not finish.</summary>
+    internal IEnumerable<T> Remaining => _targets.Skip(Done);
+
     internal WorkProgress Progress => WorkProgress.Counted(Done, Count, WorkUnit.Files);
 
     /// <summary>
@@ -53,11 +56,5 @@ internal sealed class Pass<T>
     internal void Advance() => Done++;
 
     /// <summary>The person cancelled the pass: later passes skip the targets it did not finish.</summary>
-    internal void Cancel()
-    {
-        foreach (var target in _targets.Skip(Done))
-        {
-            _cancelled.Add(target);
-        }
-    }
+    internal void Cancel() => _cancelled.UnionWith(Remaining);
 }

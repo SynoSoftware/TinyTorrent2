@@ -17,6 +17,10 @@ internal sealed partial class VideoLookup(
     private readonly object _gate = new();
     private readonly HashSet<Task> _requests = [];
     private ProviderException? _failure;
+
+    // Whether the IMDb data failed a lookup. Its failures have no retry time,
+    // so the sweep leaves it out until Retry or new data.
+    private bool _dataFailed;
     private RetryCommand? _recheck;
     private Dictionary<string, string> _keys = [];
     internal required BackgroundWork Work { get; init; }
@@ -193,7 +197,10 @@ internal sealed partial class VideoLookup(
                 // runs on the calling window thread.
                 await Task.Run(replace).ConfigureAwait(false);
                 lock (_gate)
+                {
+                    _dataFailed = false;
                     Restart(option);
+                }
                 await store.ClearAttempts(option.ProviderId, cancellation).ConfigureAwait(false);
             },
             preserveBatch: true
@@ -344,10 +351,10 @@ internal sealed partial class VideoLookup(
             _connected = connected;
             _language = language;
             // The online provider asks first, while its automatic downloads are
-            // on; the IMDb data answers the rest whenever it is installed. An
-            // online failure with no retry time waits for Retry or a success,
-            // so scrolling repeats no failing request; a sweep waits out a
-            // failure that has one.
+            // on; the IMDb data answers the rest whenever it is installed. A
+            // failure with no retry time leaves its source out until Retry, new
+            // data or a success, so scrolling repeats no failing request; a
+            // sweep waits out a failure that has one.
             var sources = new List<ProviderOption>(2);
             if (
                 connected
@@ -356,7 +363,7 @@ internal sealed partial class VideoLookup(
                 && _failure is not { RetryAt: null }
             )
                 sources.Add(option);
-            if (Local is { } local)
+            if (Local is { } local && !_dataFailed)
                 sources.Add(local);
             if (sources.Count == 0 || _changes.CurrentCount == 0)
             {
@@ -365,8 +372,15 @@ internal sealed partial class VideoLookup(
             }
             // A request cancels the sweep itself; the batch lets it finish its
             // file. Either only keeps it from starting here.
-            if (_interactive != 0 || _batch is not null || _sweep is not null || _displayed.Count == 0)
+            if (_interactive != 0 || _batch is not null || _displayed.Count == 0)
                 return;
+            // A running sweep reads the files now on screen itself, also while
+            // it waits for a hold.
+            if (_sweep is not null)
+            {
+                Wake();
+                return;
+            }
             // CancelContext ends a waiting sweep on this thread, and the sweep's
             // end calls Refresh before the new context exists. A sweep started
             // then would end at once and call Refresh again, without end; the
@@ -379,12 +393,12 @@ internal sealed partial class VideoLookup(
             );
             _sweep = new(
                 sources
-                    .Select(source =>
+                    .Select(source => new Sweep.Source(
                         Bind(source, cancellation.Token) with
                         {
                             Command = source == Option ? _recheck : null,
                         }
-                    )
+                    ))
                     .ToArray(),
                 cancellation
             );
@@ -412,6 +426,11 @@ internal sealed partial class VideoLookup(
         {
             ObjectDisposedException.ThrowIf(_closed, this);
             _cancelled.Clear();
+            _dataFailed = false;
+            if (_sweep is { } sweep)
+            {
+                sweep.IsSuperseded = true;
+            }
             _recheck = new(DateTimeOffset.UtcNow.UtcTicks) { Recheck = true };
             Resume();
             Refresh(_connected, _language);
@@ -464,23 +483,22 @@ internal sealed partial class VideoLookup(
                                     Title = query,
                                     Year = year,
                                 };
-                                if (Matches(release, answer.Choices).Length != 1)
-                                    await store
-                                        .RejectSearch(
-                                            SearchRequest(
-                                                current,
-                                                query,
-                                                answer.Broadened ? null : year
-                                            ).Key
-                                        )
-                                        .ConfigureAwait(false);
+                                if (
+                                    answer.Key is { } key
+                                    && Matches(release, answer.Choices).Length != 1
+                                )
+                                    await store.RejectSearch(key).ConfigureAwait(false);
                                 return answer;
                             }
                         )
                         .ConfigureAwait(false);
                 }
-                catch (ProviderException)
-                    when (automatic && scope == FetchScope.New && matching.Count > 0)
+                catch (Exception error)
+                    when (automatic
+                        && scope == FetchScope.New
+                        && matching.Count > 0
+                        && error is ProviderException or RequestBlockedException
+                    )
                 {
                     found = new(matching, false);
                 }
@@ -1134,11 +1152,17 @@ internal sealed partial class VideoLookup(
             if (error is ProviderException failure)
             {
                 lock (_gate)
-                    if (
-                        !context.Token.IsCancellationRequested
-                        && ReferenceEquals(Provider, context.Provider)
-                    )
-                        _failure = failure;
+                    if (!context.Token.IsCancellationRequested)
+                    {
+                        if (ReferenceEquals(Provider, context.Provider))
+                        {
+                            _failure = failure;
+                        }
+                        if (!context.Option.IsOnline)
+                        {
+                            _dataFailed = true;
+                        }
+                    }
                 Changed?.Invoke(this, EventArgs.Empty);
             }
             throw;
@@ -1178,177 +1202,220 @@ internal sealed partial class VideoLookup(
         Wake();
     }
 
-    // Takes the first source, in the sweep's order, that has files to identify.
-    private async Task<BackgroundWork.Operation?> PrepareSweep(Sweep sweep)
+    // The first source, in the sweep's order, that has a file to identify and
+    // that no failure stops, or null. Reads a source's files when its turn
+    // comes, so it takes only those the sources before it left. A source that
+    // finished its files reads again only after a refresh, because a file it
+    // could not settle would otherwise repeat without end.
+    private async Task<Sweep.Source?> NextSource(Sweep sweep)
     {
-        var token = sweep.Context.Token;
-        await settled.WaitAsync(token).ConfigureAwait(false);
         IReadOnlySet<long> displayed;
         lock (_gate)
         {
-            _again = false;
+            // A stopped or superseded sweep leaves the refresh to the next one.
+            sweep.Token.ThrowIfCancellationRequested();
             displayed = _displayed;
+            if (_again && !sweep.IsSuperseded)
+            {
+                _again = false;
+                foreach (var source in sweep.Sources)
+                {
+                    source.IsRead = false;
+                }
+            }
         }
         foreach (var source in sweep.Sources)
         {
+            if (source.IsStopped)
+            {
+                continue;
+            }
+            if (source.Pass is { IsFinished: false })
+            {
+                return source;
+            }
+            if (source.IsRead)
+            {
+                continue;
+            }
             var pending = await store
-                .Pending(source.Option.ProviderId, displayed, token)
+                .Pending(source.Context.Option.ProviderId, displayed, sweep.Token)
                 .ConfigureAwait(false);
             lock (_gate)
             {
-                // A sweep stopped before this point never shows an operation.
-                token.ThrowIfCancellationRequested();
-                sweep.Context = source;
-                sweep.Pass = new(pending, _cancelled, target => target.Entry.EntryId);
-                if (sweep.Pass.Count > 0)
-                    break;
+                source.IsRead = true;
+                source.Pass = new(pending, _cancelled, target => target.Entry.EntryId);
+                if (source.Pass.Count > 0)
+                {
+                    return source;
+                }
             }
         }
-        lock (_gate)
-        {
-            if (sweep.Pass is not { Count: > 0 })
-                return null;
-            sweep.Work = new(
-                Work,
-                new(
-                    new WorkDescription.Metadata(MetadataScope.Automatic),
-                    new WorkProgress.Unknown(),
-                    new WorkExecution.Waiting()
-                ),
-                work => StopSweep(sweep, work),
-                sweep.Cancellation
-            );
-            ReportSweep(sweep, new WorkExecution.Waiting());
-            return sweep.Work.Operation;
-        }
+        return null;
     }
 
-    // Identifies the sweep's next file, or waits for the hold that stopped it.
+    // Identifies one file with the first source that can, so a held provider
+    // never keeps the IMDb data waiting. Waits only when every source that has
+    // files is held, and ends the sweep when none has files.
     private async Task ServeSweep(Sweep sweep)
     {
-        var context = sweep.Context;
-        var operation = sweep.Work?.Operation;
         var ended = false;
         try
         {
-            context.Token.ThrowIfCancellationRequested();
-            operation ??= await PrepareSweep(sweep).ConfigureAwait(false);
-            if (operation is null)
+            sweep.Token.ThrowIfCancellationRequested();
+            await settled.WaitAsync(sweep.Token).ConfigureAwait(false);
+            if (await NextSource(sweep).ConfigureAwait(false) is { } source)
             {
-                ended = true;
-                return;
+                await ServeSource(sweep, source).ConfigureAwait(false);
+                ended = sweep.Sources.All(candidate =>
+                    candidate is { Failure: not null, RetryAt: null }
+                );
             }
-            context = sweep.Context;
-            if (sweep.RetryAt is { } due && due > DateTimeOffset.UtcNow)
+            else if (
+                !sweep.IsSuperseded
+                && sweep
+                    .Sources.Where(candidate => candidate.RetryAt is not null)
+                    .MinBy(candidate => candidate.RetryAt) is
+                { RetryAt: { } due } held
+            )
             {
                 lock (_gate)
+                {
+                    sweep.Current = held;
                     ReportSweep(sweep, new WorkExecution.Waiting { RetryAt = due });
-                await Wait(due, context.Token).ConfigureAwait(false);
-                return;
-            }
-            sweep.RetryAt = null;
-            var pass = sweep.Pass!;
-            VideoTarget? target;
-            lock (_gate)
-            {
-                var count = pass.Count;
-                target = pass.Next(_displayed);
-                if (pass.Count != count)
-                    ReportSweep(sweep, new WorkExecution.Waiting());
-            }
-            if (target is not null)
-            {
-                try
-                {
-                    var (outcome, block) = await Execute(
-                            context,
-                            current => Collect(current, target, null, false),
-                            execution =>
-                            {
-                                lock (_gate)
-                                    ReportSweep(sweep, execution);
-                            }
-                        )
-                        .ConfigureAwait(false);
-                    lock (_gate)
-                    {
-                        pass.Advance();
-                        if (outcome == IdentificationOutcome.Matched)
-                            sweep.Found++;
-                        if (block is { Kind: RequestBlockKind.Limit })
-                            operation.Error = new RequestBlockedException(block);
-                        ReportSweep(sweep, new WorkExecution.Waiting());
-                    }
                 }
-                catch (Exception error) when (RetryAt(error) is { } retry)
-                {
-                    sweep.RetryAt = retry;
-                }
+                await Wait(due, sweep.Token).ConfigureAwait(false);
             }
-            if (pass.IsFinished)
+            else
             {
-                NextSource(sweep);
-                operation.Outcome = operation.Error is null
-                    ? WorkOutcome.Completed
-                    : WorkOutcome.Failed;
-                // Automatic enrichment runs by itself; matches appear in the list.
-                operation.ReportsSuccess = false;
+                if (sweep.Work?.Operation is { } operation)
+                {
+                    operation.Outcome = operation.Error is null
+                        ? WorkOutcome.Completed
+                        : WorkOutcome.Failed;
+                    // Automatic enrichment runs by itself; matches appear in the list.
+                    operation.ReportsSuccess = false;
+                }
                 ended = true;
             }
         }
         catch (OperationCanceledException)
         {
-            if (operation is not null)
+            if (sweep.Work?.Operation is { } operation)
+            {
                 operation.Outcome = WorkOutcome.Cancelled;
+            }
             ended = true;
-            System.Diagnostics.Debug.WriteLine(
-                $"Automatic metadata lookup cancelled ({context.Option.ProviderId})."
-            );
-        }
-        catch (Exception error) when (error is ProviderException or RequestBlockedException)
-        {
-            if (operation is not null)
-                operation.Error = error;
-            ended = true;
+            System.Diagnostics.Debug.WriteLine("Automatic metadata lookup cancelled.");
         }
         catch (Exception error)
         {
-            if (operation is not null)
+            if (sweep.Work?.Operation is { } operation)
+            {
                 operation.Error = error;
+            }
             ended = true;
             Failed?.Invoke(this, error);
         }
         finally
         {
             if (ended)
+            {
                 await FinishSweep(sweep).ConfigureAwait(false);
+            }
         }
     }
 
-    // A later source may answer the files this one left, so a finished pass
-    // starts the next sweep at once rather than at the next scroll. A failed
-    // pass does not, because its file can still be pending and would fail again
-    // at once.
-    private void NextSource(Sweep sweep)
+    // Identifies the source's next file on screen, and keeps the failure that
+    // stops the source.
+    private async Task ServeSource(Sweep sweep, Sweep.Source source)
     {
-        if (!ReferenceEquals(sweep.Context, sweep.Sources[^1]))
+        var pass = source.Pass!;
+        VideoTarget? target;
+        CancellableWork work;
+        lock (_gate)
+        {
+            source.Failure = null;
+            target = pass.Next(_displayed);
+            if (target is null)
+            {
+                return;
+            }
+            // A sweep stopped before this point never shows an operation.
+            sweep.Token.ThrowIfCancellationRequested();
+            sweep.Current = source;
+            work = sweep.Work ??= new CancellableWork(
+                Work,
+                new(
+                    new WorkDescription.Metadata(MetadataScope.Automatic),
+                    pass.Progress,
+                    new WorkExecution.Waiting()
+                ),
+                stopping => StopSweep(sweep, stopping),
+                sweep.Cancellation
+            );
+        }
+        try
+        {
+            var (outcome, block) = await Execute(
+                    source.Context,
+                    current => Collect(current, target, null, false),
+                    execution =>
+                    {
+                        lock (_gate)
+                        {
+                            ReportSweep(sweep, execution);
+                        }
+                    }
+                )
+                .ConfigureAwait(false);
             lock (_gate)
-                _again = true;
+            {
+                pass.Advance();
+                sweep.Processed.Add(target.Entry.EntryId);
+                if (outcome == IdentificationOutcome.Matched)
+                {
+                    sweep.Matched.Add(target.Entry.EntryId);
+                }
+                if (block is { Kind: RequestBlockKind.Limit })
+                {
+                    work.Operation.Error ??= new RequestBlockedException(block);
+                }
+                ReportSweep(sweep, new WorkExecution.Waiting());
+            }
+        }
+        catch (Exception error) when (error is ProviderException or RequestBlockedException)
+        {
+            source.Failure = error;
+            if (source.RetryAt is null)
+            {
+                work.Operation.Error = error;
+            }
+        }
     }
 
     private static void ReportSweep(Sweep sweep, WorkExecution execution)
     {
-        if (sweep is { Work: { } work, Pass: { } pass })
+        if (sweep is { Work: { } work, Current.Pass: { } pass })
             work.Report(work.Observation with { Progress = pass.Progress, Execution = execution });
     }
 
+    // The person stops the sweep for its files, so later sweeps skip the
+    // unfinished ones with every source, also one that had not read them yet.
     private Task StopSweep(Sweep sweep, CancellableWork work)
     {
         lock (_gate)
         {
             if (work.TryCancel(out var signalling))
             {
-                sweep.Pass?.Cancel();
+                var remaining = sweep.Remaining.ToArray();
+                foreach (var source in sweep.Sources)
+                {
+                    var catalog = source.Context.Option.ProviderId;
+                    _cancelled.UnionWith(
+                        remaining.Select(target => target with { CatalogId = catalog })
+                    );
+                }
                 Wake();
             }
             return signalling;
@@ -1362,9 +1429,16 @@ internal sealed partial class VideoLookup(
         {
             if (ReferenceEquals(_sweep, sweep))
                 _sweep = null;
-            if (sweep is { Work: { } work, Pass: { } pass })
+            if (sweep.Work is { } work)
             {
-                work.Operation.Summarize("metadata_result", sweep.Found, pass.Done, pass.Count);
+                work.Operation.Summarize(
+                    "metadata_result",
+                    sweep.Matched.Count,
+                    sweep.Processed.Count,
+                    sweep
+                        .Processed.Union(sweep.Remaining.Select(target => target.Entry.EntryId))
+                        .Count()
+                );
                 ending = work.DisposeAsync().AsTask();
             }
             else
@@ -1386,25 +1460,26 @@ internal sealed partial class VideoLookup(
 
     /// <summary>
     /// The background sweep, which looks up the pending files on screen
-    /// automatically.
+    /// automatically. The person sees one operation, whichever source answers.
     /// </summary>
-    private sealed class Sweep(IReadOnlyList<Context> sources, CancellationTokenSource cancellation)
+    private sealed class Sweep(
+        IReadOnlyList<Sweep.Source> sources,
+        CancellationTokenSource cancellation
+    )
     {
         /// <summary>The providers to ask, in order; every one has the sweep's token.</summary>
-        internal IReadOnlyList<Context> Sources { get; } = sources;
+        internal IReadOnlyList<Source> Sources { get; } = sources;
 
-        /// <summary>The source the sweep took, once it has files; the first until then.</summary>
-        internal Context Context { get; set; } = sources[0];
+        /// <summary>The source that the sweep serves or waits for, whose progress shows.</summary>
+        internal Source? Current { get; set; }
 
         /// <summary>
-        /// The source of the context's token. Cancelling it directly is a stop
+        /// The source of <see cref="Token"/>. Cancelling it directly is a stop
         /// the person did not ask for, which shows no Cancelling;
         /// <see cref="Work"/> takes it over once the sweep shows.
         /// </summary>
         internal CancellationTokenSource Cancellation { get; } = cancellation;
-
-        /// <summary>The files the sweep accepted. A sweep that has <see cref="Work"/> has them.</summary>
-        internal Pass<VideoTarget>? Pass { get; set; }
+        internal CancellationToken Token { get; } = cancellation.Token;
 
         /// <summary>The sweep's work, which shows only once it has files to identify.</summary>
         internal CancellableWork? Work { get; set; }
@@ -1415,9 +1490,46 @@ internal sealed partial class VideoLookup(
         /// </summary>
         internal Task Signalling { get; set; } = Task.CompletedTask;
 
-        /// <summary>When the hold that stopped the next file ends.</summary>
-        internal DateTimeOffset? RetryAt { get; set; }
-        internal int Found;
+        /// <summary>
+        /// Whether a failure that kept a source out has cleared. The sweep then
+        /// finishes the files it read and ends without waiting for a hold, so
+        /// the next sweep asks every source.
+        /// </summary>
+        internal bool IsSuperseded { get; set; }
+
+        /// <summary>The entries that a source matched; two sources can match one entry.</summary>
+        internal HashSet<long> Matched { get; } = [];
+
+        /// <summary>The entries that a source finished.</summary>
+        internal HashSet<long> Processed { get; } = [];
+
+        /// <summary>The files that a source accepted and did not finish.</summary>
+        internal IEnumerable<VideoTarget> Remaining =>
+            Sources.SelectMany(source => source.Pass?.Remaining ?? []);
+
+        /// <summary>One source's part of the sweep.</summary>
+        internal sealed class Source(Context context)
+        {
+            internal Context Context { get; } = context;
+
+            /// <summary>The files accepted at the last read, or null before the first.</summary>
+            internal Pass<VideoTarget>? Pass { get; set; }
+
+            /// <summary>Whether the source has read its files since the last refresh.</summary>
+            internal bool IsRead { get; set; }
+
+            /// <summary>
+            /// The failure of the source's last request, which stops it until
+            /// <see cref="RetryAt"/>, or for the rest of the sweep without one.
+            /// </summary>
+            internal Exception? Failure { get; set; }
+
+            internal DateTimeOffset? RetryAt =>
+                Failure is { } error ? VideoLookup.RetryAt(error) : null;
+
+            internal bool IsStopped =>
+                Failure is not null && !(RetryAt <= DateTimeOffset.UtcNow);
+        }
     }
 
     public async ValueTask DisposeAsync()

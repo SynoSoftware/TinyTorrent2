@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Syno.TinyTorrent.Shared.Network;
 
@@ -22,10 +23,37 @@ internal sealed partial class VideoLookup
                     {
                         Fresh = fresh,
                         NamesResource = operation == "detail",
+                        Quota = refusal is null ? null : reply => UsedUp(reply, access, refusal),
                     },
                     cancellation,
                     refusal
                 );
+
+    // OMDb can answer 401 for a used-up allowance as well as for a wrong key,
+    // and only the body tells them apart. The person waits for the first and
+    // corrects the second.
+    private static Quota? UsedUp(
+        ProviderReply reply,
+        ProviderAccess access,
+        Func<JsonElement, VideoFailure?> refusal
+    )
+    {
+        if (reply.Status != HttpStatusCode.Unauthorized)
+        {
+            return null;
+        }
+        try
+        {
+            using var document = JsonDocument.Parse(reply.Bytes);
+            return refusal(document.RootElement) == VideoFailure.Exhausted
+                ? new(access, reply.RetryAt)
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     // A provider that answers from downloaded data sends no request.
     private static readonly ProviderGet Offline = (_, _, _) => throw new NotSupportedException();

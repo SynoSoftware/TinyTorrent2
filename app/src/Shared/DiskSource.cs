@@ -617,18 +617,18 @@ internal sealed class DiskSource : IAsyncDisposable
         var files = new List<DiskFile>();
         foreach (var item in answer.RootElement.GetProperty("items").EnumerateArray())
         {
+            // gozler adds path_u16 only for a name with an unpaired surrogate.
+            // The database's UTF-8 text cannot hold such a name, so a saved
+            // path would never match its file.
             if (
                 !item.TryGetProperty(Gozler.VolumeField, out var volume)
                 || !item.TryGetProperty(Gozler.IdField, out var id)
+                || item.TryGetProperty("path_u16", out _)
             )
             {
                 continue;
             }
-            // gozler replaces an unpaired surrogate in path and gives the
-            // exact name as UTF-16 code units.
-            var path = item.TryGetProperty("path_u16", out var units)
-                ? new string(units.EnumerateArray().Select(unit => (char)unit.GetUInt16()).ToArray())
-                : item.GetProperty("path").GetString()!;
+            var path = item.GetProperty("path").GetString()!;
             var attributes = item.TryGetProperty("attributes", out var bits) ? bits.GetInt64() : 0;
             files.Add(
                 new DiskFile(path, volume.GetString()!, id.GetString()!)

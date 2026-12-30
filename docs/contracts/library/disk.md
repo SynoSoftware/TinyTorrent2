@@ -241,6 +241,11 @@ gozler.exe <own-access option> --json -n all -a-d -attributes --file-id
 - **No text the person types** is in the query. A person's search runs on the
   saved catalogue under the product's word-start rule and never goes to gozler.
 
+A file whose name holds half of a two-part Unicode character, which damaged
+archives leave and gozler marks with `path_u16`, does not show in Library,
+because the database's UTF-8 text cannot hold the name and a saved path would
+never match the file.
+
 A file whose attributes show a cloud placeholder (offline, recall on open or
 recall on data access) is listed, but saved as not on the disk, so no automatic
 reader opens it and downloads it. The person's Open follows Windows.
