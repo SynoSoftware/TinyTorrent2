@@ -39,10 +39,14 @@ internal sealed partial class RequestPolicy
                                     throw new RequestBlockedException(block);
                                 }
                                 using var command = AccessCommand(connection, pacing);
+                                // A start saved while the PC clock was ahead would hold
+                                // the request until the clock reaches it.
                                 command.CommandText = """
                                     DELETE FROM request_usage WHERE started<=$oldest;
-                                    SELECT MAX(started) FROM request_usage WHERE provider_id=$provider AND identity=$identity;
+                                    SELECT MAX(started) FROM request_usage WHERE provider_id=$provider AND identity=$identity
+                                        AND started<=$now;
                                     """;
+                                command.Parameters.AddWithValue("$now", now.UtcTicks);
                                 command.Parameters.AddWithValue(
                                     "$oldest",
                                     now.AddDays(-1).UtcTicks
@@ -67,7 +71,6 @@ internal sealed partial class RequestPolicy
                                     DELETE FROM request_usage WHERE provider_id=$provider AND identity=$identity AND started<=$since;
                                     INSERT INTO request_usage(provider_id,identity,started) VALUES($provider,$identity,$now);
                                     """;
-                                command.Parameters.AddWithValue("$now", now.UtcTicks);
                                 command.ExecuteNonQuery();
                                 return TimeSpan.Zero;
                             },
@@ -171,12 +174,14 @@ internal sealed partial class RequestPolicy
     {
         using var command = AccessCommand(connection, request.Pacing);
         // A window is full when its last Maximum starts all lie within it, and
-        // has room when the oldest of them leaves it.
+        // has room when the oldest of them leaves it. A start later than now was
+        // saved while the PC clock was ahead, and does not count.
         command.CommandText = """
             SELECT started FROM request_usage
-            WHERE provider_id=$provider AND identity=$identity AND started>$since
+            WHERE provider_id=$provider AND identity=$identity AND started>$since AND started<=$now
             ORDER BY started DESC LIMIT 1 OFFSET $newer;
             """;
+        command.Parameters.AddWithValue("$now", now.UtcTicks);
         var since = command.Parameters.AddWithValue("$since", 0L);
         var newer = command.Parameters.AddWithValue("$newer", 0);
         DateTimeOffset? due = null;

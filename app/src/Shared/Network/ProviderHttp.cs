@@ -428,7 +428,7 @@ internal sealed partial class ProviderHttp : IDisposable
             : properties.GetIPv6Properties().Index;
         var addresses = IPAddress.TryParse(endpoint.Host, out var literal)
             ? [literal]
-            : await Resolve(endpoint.Host, (uint)index, cancellation).ConfigureAwait(false);
+            : await Resolve(endpoint.Host, (uint)index, local, cancellation).ConfigureAwait(false);
         Exception? failure = null;
         foreach (var address in addresses)
         {

@@ -1,19 +1,36 @@
 using System.ComponentModel;
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
 namespace Syno.TinyTorrent.Shared.Network;
 
 internal sealed partial class ProviderHttp
 {
+    // Asks only for addresses that a connection from one of the adapter's own
+    // `local` addresses can reach. A server that fails one question can still
+    // have answered the other, so a failure counts only when no address is found.
     private static async Task<IPAddress[]> Resolve(
         string host,
         uint index,
+        IPAddress[] local,
         CancellationToken cancellation
     )
     {
+        var types = new List<ushort>();
+        if (local.Any(address => address.AddressFamily == AddressFamily.InterNetwork))
+            types.Add(1);
+        // Nearly every adapter has a link-local IPv6 address, also without an
+        // IPv6 connection.
+        if (
+            local.Any(address =>
+                address.AddressFamily == AddressFamily.InterNetworkV6 && !address.IsIPv6LinkLocal
+            )
+        )
+            types.Add(28);
         var addresses = new List<IPAddress>();
-        foreach (var type in new ushort[] { 1, 28 })
+        Win32Exception? failure = null;
+        foreach (var type in types)
         {
             cancellation.ThrowIfCancellationRequested();
             var completed = new TaskCompletionSource(
@@ -73,6 +90,10 @@ internal sealed partial class ProviderHttp
                 if (status != 0 && status != 9506 && answer.Status == 0)
                     throw new Win32Exception(status);
             }
+            catch (Win32Exception error)
+            {
+                failure ??= error;
+            }
             finally
             {
                 GC.KeepAlive(callback);
@@ -81,6 +102,8 @@ internal sealed partial class ProviderHttp
                 Marshal.FreeHGlobal(name);
             }
         }
+        if (addresses.Count == 0 && failure is not null)
+            throw failure;
         return addresses.ToArray();
     }
 
