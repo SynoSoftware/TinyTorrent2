@@ -251,7 +251,7 @@ public sealed partial class MainWindow
         );
         if (!menuState.Shown || !menuState.Focused || !menuRetained)
             failures.Add(
-                "Speed limits menu does not focus the same Transfers setting as Search without changing it."
+                "Speed limits menu does not focus the same Limits setting as Search without changing it."
             );
         completed.Add("search-menu-limits");
 

@@ -140,9 +140,10 @@ both hides the arrow and disables Back. Page content and inspector state stay
 with their existing owners when navigating.
 
 A second window launch forwards Open to the existing application. Check its outcome
-before exiting. If forwarding fails before a WinUI window exists, a native
-Windows error dialog explains the failure; it does not create a second workspace
-or block the engine.
+before exiting. If forwarding fails, the second launch brings the open window to
+the front, because that window already says why the engine is unavailable and
+offers Restart; an error dialog would add a step. It does not create a second
+workspace or block the engine.
 
 ## Saved workspace
 

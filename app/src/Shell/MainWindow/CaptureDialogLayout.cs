@@ -259,8 +259,13 @@ public sealed partial class MainWindow
             ),
             ("socks4", _ => { proxy.TypeIndex = 2; proxy.Host = "proxy.example"; proxy.Port = "1080"; })
         );
-        Task Save(AccountInput input) =>
+        var saveRan = false;
+        // The dialog shows the error and stays open, so the call is recorded.
+        Task Save(AccountInput input)
+        {
+            saveRan = true;
             throw new InvalidOperationException("The capture saves no account.");
+        }
         await CaptureStates(
             prefix + "account-password",
             () =>
@@ -285,6 +290,8 @@ public sealed partial class MainWindow
                 ),
             ("incomplete", dialog => CaptureInvoke(dialog))
         );
+        if (saveRan)
+            throw new InvalidOperationException("An account dialog saved incomplete input.");
     }
 
     private async Task CaptureSearchLayouts(string prefix, Acquisition subtitles)
@@ -405,6 +412,10 @@ public sealed partial class MainWindow
             {
                 state.Show(dialog);
                 await CaptureUi(name + "-" + state.Name);
+                if (closed.IsCompleted)
+                    throw new InvalidOperationException(
+                        $"The {name} dialog closed in its {state.Name} state."
+                    );
             }
         }
         finally

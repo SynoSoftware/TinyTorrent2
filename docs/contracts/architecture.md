@@ -873,16 +873,20 @@ reinstallation keeps what the person turned on before. On an upgrade it is
 Setup calls the plugins "features", the word installers use for optional
 parts; the app keeps its own word.
 The custom type shows the tree of the plugins
-people otherwise find only in Settings, in two groups: Behavior holds the two
-settings, automatic subtitle downloads and media discovery, and Features what
-downloads: gozler, the IMDb data and the city data. Media discovery needs
+people otherwise find only in Settings, in two groups: Behavior holds the three
+settings, automatic subtitle downloads, automatic video information and media
+discovery, and Features what downloads: gozler, the IMDb data and the city data.
+Automatic video information starts off, because it would ask about every movie
+already on the disks, while subtitles download only when a torrent finishes.
+Media discovery needs
 gozler, so checking it checks gozler, and clearing gozler clears it; gozler
 can be checked alone. An installed gozler stays checked and grayed out,
 because TinyTorrent never removes it. The tree opens with what
 the installed app has, so each box shows what Settings shows: Setup reads the
-discovery and automatic-subtitle settings read-only from the Library database,
-and checks whether the IMDb and city data files are in the data folder.
-Without a Library database both settings are off, as the app's defaults are,
+discovery, automatic-subtitle and automatic-video-information settings read-only
+from the Library database, and checks whether the IMDb and city data files are in
+the data folder.
+Without a Library database all three settings are off, as the app's defaults are,
 and so is a setting Setup cannot read. A `/COMPONENTS` list on Setup's command
 line chooses the custom type and its boxes instead.
 

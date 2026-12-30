@@ -21,7 +21,8 @@ param(
     [switch] $ElevatedRecorder,
     [switch] $InputOnly,
     [switch] $Replay,
-    [switch] $Hold
+    [switch] $Hold,
+    [switch] $DesktopInput
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,6 +35,10 @@ if ($Replay -and (-not $performance -or -not $InputOnly -or $ElevatedRecorder)) 
 # The hold stops where the selection replay has its all-peers map open under load.
 if ($Hold -and ($Review -ne 'performance-selection' -or -not $Replay)) {
     throw '-Hold requires -Review performance-selection with -Replay -InputOnly.'
+}
+# A performance journey without replay takes the desktop's mouse, keyboard and foreground.
+if ($performance -and -not $Replay -and -not $DesktopInput) {
+    throw 'This review sends input to the desktop. Pass -Replay -InputOnly, or -DesktopInput to allow it.'
 }
 if ($LibraryFiles -and $Review -ne 'library-files') {
     throw 'Library timing uses the library-files capture mode.'
@@ -73,9 +78,13 @@ if ($Replay) {
 }
 # A second review would stop this review's engine below, so reviews take turns.
 $lock = $null
+$lockFile = Join-Path $repository 'artifacts/compilation/capture.lock'
+$null = New-Item -ItemType Directory -Path (Split-Path $lockFile) -Force
 while (-not $lock) {
-    try { $lock = [IO.File]::Open((Join-Path $repository 'artifacts/compilation/capture.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
+    try { $lock = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None') }
     catch [IO.IOException] {
+        # A sharing violation ends with the other review; no other error does.
+        if ($_.Exception.HResult -ne 0x80070020) { throw }
         Write-Host 'Waiting for another capture review to finish...'
         Start-Sleep -Seconds 10
     }

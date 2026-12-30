@@ -425,65 +425,54 @@ public sealed partial class MainWindow
         var maps =
             files.Single(file => file.Index == 1).Parent
             ?? throw new InvalidOperationException("The Maps fixture folder is missing.");
-        try
-        {
-            (
-                (ISelectionItemProvider)
-                    parent
-                        .CreateItemAutomationPeer(files.Single(file => file.Index == 0))
-                        .GetPattern(PatternInterface.SelectionItem)
-            ).Select();
-            (
-                (ISelectionItemProvider)
-                    parent.CreateItemAutomationPeer(maps).GetPattern(PatternInterface.SelectionItem)
-            ).AddToSelection();
-            (
-                (ISelectionItemProvider)
-                    parent
-                        .CreateItemAutomationPeer(files.Single(file => file.Index == 1))
-                        .GetPattern(PatternInterface.SelectionItem)
-            ).AddToSelection();
-            if (table.Selection.Items.Count != 3)
-                throw new InvalidOperationException(
-                    "The native overlapping priority selection did not select three rows."
-                );
-            await ChoosePriority("high");
-            var saved = await ReadPriorities();
-            var exact = saved.SequenceEqual(new[] { 7, 7, 7, 4, 4, 4, 4, 4 });
-            outcomes.Add(
-                new
-                {
-                    journey = "native overlapping bulk priority",
-                    changedIndexes = new[] { 0, 1, 2 },
-                    persistedPriorities = saved,
-                    exactTargets = exact,
-                }
+        (
+            (ISelectionItemProvider)
+                parent
+                    .CreateItemAutomationPeer(files.Single(file => file.Index == 0))
+                    .GetPattern(PatternInterface.SelectionItem)
+        ).Select();
+        (
+            (ISelectionItemProvider)
+                parent.CreateItemAutomationPeer(maps).GetPattern(PatternInterface.SelectionItem)
+        ).AddToSelection();
+        (
+            (ISelectionItemProvider)
+                parent
+                    .CreateItemAutomationPeer(files.Single(file => file.Index == 1))
+                    .GetPattern(PatternInterface.SelectionItem)
+        ).AddToSelection();
+        if (table.Selection.Items.Count != 3)
+            throw new InvalidOperationException(
+                "The native overlapping priority selection did not select three rows."
             );
-            if (!exact)
-                throw new InvalidOperationException(
-                    "Bulk High priority did not persist exactly the folder, overlapping child and outside file indexes."
-                );
-        }
-        finally
-        {
-            await ChoosePriority("normal");
-            var saved = await ReadPriorities();
-            var restored =
-                priorities.SequenceEqual(saved)
-                && priorities.SequenceEqual(ShownPriorities());
-            outcomes.Add(
-                new
-                {
-                    journey = "native bulk priority restore",
-                    originalPrioritiesRestored = restored,
-                }
+        await ChoosePriority("high");
+        var saved = await ReadPriorities();
+        var exact = saved.SequenceEqual(new[] { 7, 7, 7, 4, 4, 4, 4, 4 });
+        outcomes.Add(
+            new
+            {
+                journey = "native overlapping bulk priority",
+                changedIndexes = new[] { 0, 1, 2 },
+                persistedPriorities = saved,
+                exactTargets = exact,
+            }
+        );
+        if (!exact)
+            throw new InvalidOperationException(
+                "Bulk High priority did not persist exactly the folder, overlapping child and outside file indexes."
             );
-            table.Selection = new Syno.TableView.Selection([], null);
-            if (!restored)
-                throw new InvalidOperationException(
-                    "The native priority menu did not restore the original priorities."
-                );
-        }
+        await ChoosePriority("normal");
+        saved = await ReadPriorities();
+        var restored =
+            priorities.SequenceEqual(saved) && priorities.SequenceEqual(ShownPriorities());
+        outcomes.Add(
+            new { journey = "native bulk priority restore", originalPrioritiesRestored = restored }
+        );
+        table.Selection = new Syno.TableView.Selection([], null);
+        if (!restored)
+            throw new InvalidOperationException(
+                "The native priority menu did not restore the original priorities."
+            );
         await Matrix("multi-file-inspector", bundle);
         Model.Inspector.Select(InspectorSection.Pieces);
         await CaptureReady(

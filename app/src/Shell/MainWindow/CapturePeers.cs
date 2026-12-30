@@ -1785,15 +1785,12 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("The table does not show exactly the chosen place's peers.");
             var selectedField = typeof(PeerMap).GetField("_selected", BindingFlags.Instance | BindingFlags.NonPublic)!;
             inspector.Places = null;
+            await inspector.PeersReady;
             await CaptureLayout();
             if (selectedField.GetValue(chooser) is not null)
                 throw new InvalidOperationException("Clearing Inspector.Places left a chosen map destination.");
-            outcomes.Add(new
-            {
-                journey = "authoritative place cleared",
-                tableCleared = inspector.Places is null && ReferenceEquals(table.ItemsSource, inspector.Peers),
-                mapCleared = selectedField.GetValue(chooser) is null,
-            });
+            if (!ReferenceEquals(table.ItemsSource, inspector.Peers))
+                throw new InvalidOperationException("Clearing Inspector.Places left the table filtered.");
             choose.Invoke(chooser, [chosen, CaptureDisplay(chooser)]);
             // Two US regions that show apart choose the same country.
             var sameCountry = choices.Where(choice => choice.Members.All(member => member.Key.Code == "US")).Take(2).ToArray();

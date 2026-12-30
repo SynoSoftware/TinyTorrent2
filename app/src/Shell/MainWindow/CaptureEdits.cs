@@ -604,57 +604,57 @@ public sealed partial class MainWindow
             _interaction?.Dialog?.Hide();
             if (departure is not null)
                 await departure.WaitAsync(TimeSpan.FromSeconds(20));
-            await CaptureReady(settings, () => !settings.IsPending);
-            await settings.Schedule.Close();
-            // Every period change saves at once, so the review period may
-            // remain in any of its intermediate forms.
-            if (
-                settings.Schedule.Periods.FirstOrDefault(period =>
-                    !originalPeriods.Any(existing => existing.Matches(period))
-                ) is
-                { } remaining
-            )
-                await settings.Schedule.Delete(remaining);
-            await Model.ChooseLimits(LimitMode.Speed);
-            port.Cancel();
-            rate.Cancel();
-            upload.Cancel();
-            threshold.Cancel();
-            if (threshold.Input != originalThreshold)
-            {
-                threshold.Input = originalThreshold;
-                await threshold.Commit();
-            }
-            await settings.IgnoreSlow.Toggle(originalExclusion);
-            if (rate.Input != originalRate)
-            {
-                await Edit(rate, originalRate);
-                await rate.Commit();
-            }
-            if (upload.Input != originalUpload)
-            {
-                await Edit(upload, originalUpload);
-                await upload.Commit();
-            }
-            if (originalLimits >= 0)
-                await Model.ChooseLimits((LimitMode)originalLimits);
-            if (
-                rate.Input != originalRate
-                || rate.HasDraft
-                || upload.Input != originalUpload
-                || upload.HasDraft
-                || port.Input != originalPort
-                || port.HasDraft
-                || threshold.Input != originalThreshold
-                || threshold.HasDraft
-                || settings.IgnoreSlow.IsOn != originalExclusion
-                || !PeriodsRetained()
-                || Model.LimitsIndex != originalLimits
-            )
-                throw new InvalidOperationException(
-                    "The edit review did not restore its fixture settings and schedule."
-                );
         }
+        await CaptureReady(settings, () => !settings.IsPending);
+        await settings.Schedule.Close();
+        // Every period change saves at once, so the review period may
+        // remain in any of its intermediate forms.
+        if (
+            settings.Schedule.Periods.FirstOrDefault(period =>
+                !originalPeriods.Any(existing => existing.Matches(period))
+            ) is
+            { } remaining
+        )
+            await settings.Schedule.Delete(remaining);
+        await Model.ChooseLimits(LimitMode.Speed);
+        port.Cancel();
+        rate.Cancel();
+        upload.Cancel();
+        threshold.Cancel();
+        if (threshold.Input != originalThreshold)
+        {
+            threshold.Input = originalThreshold;
+            await threshold.Commit();
+        }
+        await settings.IgnoreSlow.Toggle(originalExclusion);
+        if (rate.Input != originalRate)
+        {
+            await Edit(rate, originalRate);
+            await rate.Commit();
+        }
+        if (upload.Input != originalUpload)
+        {
+            await Edit(upload, originalUpload);
+            await upload.Commit();
+        }
+        if (originalLimits >= 0)
+            await Model.ChooseLimits((LimitMode)originalLimits);
+        if (
+            rate.Input != originalRate
+            || rate.HasDraft
+            || upload.Input != originalUpload
+            || upload.HasDraft
+            || port.Input != originalPort
+            || port.HasDraft
+            || threshold.Input != originalThreshold
+            || threshold.HasDraft
+            || settings.IgnoreSlow.IsOn != originalExclusion
+            || !PeriodsRetained()
+            || Model.LimitsIndex != originalLimits
+        )
+            throw new InvalidOperationException(
+                "The edit review did not restore its fixture settings and schedule."
+            );
         outcomes.Add(
             new
             {

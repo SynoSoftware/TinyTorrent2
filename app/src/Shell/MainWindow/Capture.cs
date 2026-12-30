@@ -632,13 +632,13 @@ public sealed partial class MainWindow
         }
     }
 
+    private Toast.CommandError? CommandErrorToast =>
+        Model.Notifications.Toasts.OfType<Toast.CommandError>().FirstOrDefault(toast => toast.Key is null);
+
     // Every message bar and toast the window shows, so their wording and
     // layout can be reviewed together. Toasts come through the same handlers
     // as the engine's messages and the commands' failures; message bars are
     // presented, because their conditions need a failed engine or store.
-    private Toast.CommandError? CommandErrorToast =>
-        Model.Notifications.Toasts.OfType<Toast.CommandError>().FirstOrDefault(toast => toast.Key is null);
-
     private async Task CaptureNotifications(string prefix, Torrent torrent)
     {
         var text = Model.Text;
@@ -1063,16 +1063,15 @@ public sealed partial class MainWindow
         Torrents.Selection = new Syno.TableView.Selection([], null);
         await SelectTorrent();
         await CaptureLayout();
-        outcomes.Add(
-            new
-            {
-                command = "pause-empty",
-                enabled = TorrentMenu
-                    .Items.OfType<MenuFlyoutItem>()
-                    .Single(item => item.Command == Model.Pause)
-                    .IsEnabled,
-            }
-        );
+        var emptyPause = TorrentMenu
+            .Items.OfType<MenuFlyoutItem>()
+            .Single(item => item.Command == Model.Pause);
+        // The commands follow the selection on a later frame.
+        for (var wait = 0; emptyPause.IsEnabled && wait < 200; wait++)
+            await Task.Delay(50);
+        outcomes.Add(new { command = "pause-empty", enabled = emptyPause.IsEnabled });
+        if (emptyPause.IsEnabled)
+            throw new InvalidOperationException("Pause is enabled with no torrent selected.");
         Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         await CaptureLayout();
@@ -1159,14 +1158,22 @@ public sealed partial class MainWindow
                 torrentMenu = TorrentMenu.IsEnabled,
             }
         );
+        if (Model.Page != WindowPage.Settings)
+            throw new InvalidOperationException("Settings did not open.");
+        if (TorrentMenu.IsEnabled)
+            throw new InvalidOperationException("The Torrent menu is enabled on Settings.");
         await CapturePage("shell-settings", _settingsPage);
         Run(Model.ShowAbout);
         await CaptureLayout();
         outcomes.Add(new { command = "about", page = Model.Page.ToString() });
+        if (Model.Page != WindowPage.About)
+            throw new InvalidOperationException("About did not open.");
         await CapturePage("shell-about");
         Run(BackButton.Command);
         await CaptureLayout();
         outcomes.Add(new { command = "back", page = Model.Page.ToString() });
+        if (Model.Page != WindowPage.Settings)
+            throw new InvalidOperationException("Back did not return from About to Settings.");
         Run(ThemeButton.Command);
         await CaptureReady(Model, () => Model.CanClose && Model.Theme == "light");
         await CaptureLayout();
@@ -1187,11 +1194,16 @@ public sealed partial class MainWindow
                 filter = Model.Filter.ToString(),
             }
         );
+        if (Workspace.IsPaneOpen)
+            throw new InvalidOperationException("The filter pane did not close.");
+        if (Model.Filter != TorrentFilter.Paused)
+            throw new InvalidOperationException("Closing the filter pane changed the filter.");
         Search.Text = target.Name;
         await CaptureLayout();
-        outcomes.Add(
-            new { command = "search", matches = Model.FindSuggestions(Search.Text).Count }
-        );
+        var matches = Model.FindSuggestions(Search.Text).Count;
+        outcomes.Add(new { command = "search", matches });
+        if (matches == 0)
+            throw new InvalidOperationException("Search did not find the torrent by its name.");
         await CapturePage("shell-search");
         Search.Text = string.Empty;
         Model.SelectLanguage("es");

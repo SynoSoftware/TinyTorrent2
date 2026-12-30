@@ -844,7 +844,7 @@ INSERT INTO identifications SELECT origin,file_index,'tmdb','movie/9',1,17000000
         foreach ($case in @(@(1, 'Exact'), @(2, 'None'), @(3, 'Likely'))) {
             $target = $primary[$case[0]]
             Sql 'INSERT INTO subtitle_jobs(path,language,stage,outcome,match) VALUES($path,''en'',1,1,$match); INSERT INTO subtitle_job_sources(path,language,origin,file_index) VALUES($path,''en'',''first'',$index);' @{
-                '$path' = $target.Path; '$index' = $case[0]; '$movie' = $target.Videos[0].GetType().GetProperty('FinalPath', $flags).GetValue($target.Videos[0]); '$match' = [int][Enum]::Parse($matchType, $case[1])
+                '$path' = $target.Path; '$index' = $case[0]; '$match' = [int][Enum]::Parse($matchType, $case[1])
             } | Out-Null
         }
         # Count gives the movies of each scope, in the scopes' order.

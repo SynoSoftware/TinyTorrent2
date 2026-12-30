@@ -25,7 +25,7 @@ public sealed partial class CreditsPage : UserControl
                     "https://libtorrent.org/",
                     new(
                         "BSD-3-Clause",
-                        "https://github.com/SynoSoftware/libtorrent/blob/627695bf2026faebbc0c1ec8575e2a8700af7f27/LICENSE"
+                        "https://github.com/SynoSoftware/libtorrent/blob/Synapse/TinyTorrent/LICENSE"
                     )
                 ),
                 new(
@@ -34,7 +34,7 @@ public sealed partial class CreditsPage : UserControl
                     "https://github.com/microsoft/WindowsAppSDK",
                     new(
                         "Microsoft",
-                        "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.3.6/License"
+                        "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI"
                     )
                 ),
                 new(

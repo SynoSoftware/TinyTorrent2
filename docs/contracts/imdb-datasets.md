@@ -293,9 +293,8 @@ development.
 [ImdbChecks.ps1](../../app/tests/ImdbChecks.ps1) covers nullable and Unicode
 bindings, ratings, duplicate and unnumbered or out-of-range episode IDs, phrase
 matching, reused and partial insert batches, the final partial index batch, and
-cancellation after a batch, including discarding the temporary file and
-preserving the installed copy byte for byte. It runs against disposable fixtures
-without starting WinUI or the engine.
+cancellation after a batch. It runs against disposable fixtures without starting
+WinUI or the engine.
 
 ### Schema
 

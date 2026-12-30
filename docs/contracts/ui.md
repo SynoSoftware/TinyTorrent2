@@ -244,8 +244,7 @@ role has one size. That dictionary owns their numeric values.
 
 **Owner ruling: an icon that leads stacked lines is centred on all of them,**
 such as a caption and its value or a title and its summary, so it identifies
-the whole block rather than its first line. The InfoBar keeps WinUI's own
-layout, which places its severity icon beside the title.
+the whole block rather than its first line.
 
 Each role takes the largest size its containers hold without growing. The
 filter and inspector strips keep their sixteen-pixel glyph, because their clip
