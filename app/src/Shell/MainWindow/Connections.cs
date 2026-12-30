@@ -33,7 +33,6 @@ public sealed partial class MainWindow
 
     private bool CanShowMap(bool all) =>
         !Model.IsClosing
-        && !HasDialog
         && !Model.Inspector.IsPending
         && Navigation.IsWorkspace(Model.Page)
         && (all || Model.Page == WindowPage.Torrents && Model.Selected.Count > 0);

@@ -158,7 +158,7 @@ public sealed partial class MainViewModel
     public event EventHandler? LibraryRequested;
     public event EventHandler? AboutRequested;
 
-    private bool Project()
+    private void Project()
     {
         var desired = Torrents
             .Where(torrent => torrent.Matches(Filter))
@@ -170,32 +170,21 @@ public sealed partial class MainViewModel
         {
             VisibleTorrents = desired;
             Changed(nameof(VisibleTorrents));
-            return true;
         }
-        return false;
     }
 
-    internal Task ClearFinding()
+    internal void ClearFinding() => Filter = TorrentFilter.All;
+
+    private void Jump(string torrentId)
     {
-        Filter = TorrentFilter.All;
-        return Task.CompletedTask;
+        if (_byId.TryGetValue(torrentId, out var torrent))
+            RevealRequested?.Invoke(this, [torrent]);
     }
 
-    private Task Jump(string torrentId)
-    {
-        if (!_byId.TryGetValue(torrentId, out var torrent))
-            return Task.CompletedTask;
-        RevealRequested?.Invoke(this, [torrent]);
-        return Task.CompletedTask;
-    }
-
-    internal Task RequestSettings(SettingTarget target)
-    {
+    internal void RequestSettings(SettingTarget target) =>
         SettingsRequested?.Invoke(this, target);
-        return Task.CompletedTask;
-    }
 
-    internal Task ShowSetting(Setting setting) =>
+    internal void ShowSetting(Setting setting) =>
         RequestSettings(new(setting.Category, setting.Name));
 
     public IReadOnlyList<Suggestion> FindSuggestions(string query)

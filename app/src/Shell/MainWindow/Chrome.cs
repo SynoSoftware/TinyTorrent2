@@ -19,13 +19,14 @@ public sealed partial class MainWindow
     private readonly TextBlock _measureProbe = new();
 
     // The text each ReserveDigits panel was last sized for, with every digit
-    // as 8. QueueStatus clears it, because a text scale or language change
-    // gives the same text another width.
+    // as 8. A text scale or language change clears it, because the same text
+    // then has another width.
     private readonly Dictionary<StackPanel, string> _reservedDigits = [];
 
     private void OnTextScaling(UISettings sender, object args) =>
         DispatcherQueue.TryEnqueue(() =>
         {
+            _reservedDigits.Clear();
             QueueStatus();
             UpdateChrome();
         });
@@ -138,7 +139,6 @@ public sealed partial class MainWindow
     private void QueueStatus()
     {
         _laidOutStatus = null;
-        _reservedDigits.Clear();
         ObserveStatus();
     }
 
@@ -578,7 +578,12 @@ public sealed partial class MainWindow
             presenter.PreferredMinimumWidth = minimum.Width;
         if (presenter.PreferredMinimumHeight != minimum.Height)
             presenter.PreferredMinimumHeight = minimum.Height;
-        if (Model.Page == WindowPage.Settings && AppWindow.Size.Width < minimum.Width)
+        // Windows applies a grown minimum only when the person next resizes the
+        // window, and the title bar needs the width now.
+        if (
+            presenter.State == OverlappedPresenterState.Restored
+            && AppWindow.Size.Width < minimum.Width
+        )
             AppWindow.Resize(new SizeInt32(minimum.Width, AppWindow.Size.Height));
     }
 
@@ -649,6 +654,7 @@ public sealed partial class MainWindow
             Model.Text.ShortcutTip(Model.Text.Get("menus", "back"), ShortcutText(Back))
         );
         RefreshMenus();
+        _reservedDigits.Clear();
         QueueStatus();
         AutomationProperties.SetName(Torrents, Model.Text.Get("window", "torrents"));
         NameColumn.DisplayName = Model.Text.Get("columns", "name");

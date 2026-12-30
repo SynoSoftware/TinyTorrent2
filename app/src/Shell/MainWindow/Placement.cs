@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private Placement? _placement;
     private RectInt32 _normalBounds;
     private double _normalScale = 1;
+    private bool _maximized;
 
     // The window stays cloaked until its first complete usable frame, in its
     // saved place, theme and language, has rendered; it never appears empty or
@@ -120,12 +121,16 @@ public sealed partial class MainWindow
             UpdateChrome();
     }
 
+    // A minimized window keeps the bounds and the state it had before.
     private void RememberBounds()
     {
         if (
-            AppWindow.Presenter
-            is not OverlappedPresenter { State: OverlappedPresenterState.Restored }
+            AppWindow.Presenter is not OverlappedPresenter presenter
+            || presenter.State == OverlappedPresenterState.Minimized
         )
+            return;
+        _maximized = presenter.State == OverlappedPresenterState.Maximized;
+        if (_maximized)
             return;
         _normalBounds = new RectInt32(
             AppWindow.Position.X,
@@ -152,12 +157,8 @@ public sealed partial class MainWindow
                 DisplayAreaFallback.Nearest
             );
             var area = display.WorkArea;
-            AppWindow.Move(
-                new PointInt32(
-                    Math.Clamp(placement.X, area.X, area.X + Math.Max(0, area.Width - MinimumWidth)),
-                    Math.Clamp(placement.Y, area.Y, area.Y + Math.Max(0, area.Height - MinimumHeight))
-                )
-            );
+            // Puts the window on the saved monitor, whose scale the size needs.
+            AppWindow.Move(new PointInt32(area.X, area.Y));
             var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
             var minimum = MinimumSize(scale);
             var width = (int)
@@ -274,9 +275,7 @@ public sealed partial class MainWindow
             Width = _normalBounds.Width,
             Height = _normalBounds.Height,
             Scale = _normalScale,
-            Maximized =
-                AppWindow.Presenter
-                    is OverlappedPresenter { State: OverlappedPresenterState.Maximized },
+            Maximized = _maximized,
             SplitHeight = _mapReturn?.Height ?? _splitHeight,
             Torrents = Torrents.Layout,
             Inspector = inspector,

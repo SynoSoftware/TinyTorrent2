@@ -432,7 +432,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 {
                     Notifications.Report(error);
                 }
-                return Task.CompletedTask;
             },
             () => CanRestart
         );
@@ -441,11 +440,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             () => _connected && Features.Failure is not null
         );
         DeleteDatabase = new RelayCommand(
-            () =>
-            {
-                DatabaseDeletionRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => DatabaseDeletionRequested?.Invoke(this, EventArgs.Empty),
             () => _connected && Features.Failure is { Database: DatabaseCondition.Incompatible }
         );
         RepairDatabase = new RelayCommand(
@@ -454,11 +449,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         );
         DiscoverMedia = new RelayCommand(() => SwitchDiscovery(true), () => Disk is not null);
         UpdateGozler = new RelayCommand(
-            () =>
-            {
-                RequestGozler(discover: Disk is { State.Status: not DiskStatus.Off });
-                return Task.CompletedTask;
-            },
+            () => RequestGozler(discover: Disk is { State.Status: not DiskStatus.Off }),
             () => Disk is not null
         );
         RefreshDiscovery = new RelayCommand(
@@ -468,11 +459,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         Features.DiskChanged += (_, _) => OnDiskChanged();
         Library.DiscoveryRequested += (_, _) => DiscoverMedia.Execute(null);
         Add = new RelayCommand(
-            () =>
-            {
-                FilesRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => FilesRequested?.Invoke(this, EventArgs.Empty),
             () => CanEdit && !AddDraft.IsOpen
         );
         Pause = new RelayCommand(
@@ -485,11 +472,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         );
         Exit = new RelayCommand(RequestExit, () => CanExit);
         CloseWindow = new RelayCommand(
-            () =>
-            {
-                CloseRequested?.Invoke(this, CloseRequest.Close);
-                return Task.CompletedTask;
-            },
+            () => CloseRequested?.Invoke(this, CloseRequest.Close),
             () => true
         );
         SwitchTheme = new RelayCommand(
@@ -502,7 +485,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 AddDraft.EditingMagnet = true;
                 AddDraft.Refresh();
                 AddRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
             },
             () => CanEdit
         );
@@ -528,11 +510,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         // engine reports such torrents, so Review reads no row to enable
         // itself.
         ReviewStarted = new RelayCommand(
-            () =>
-            {
-                RequestMissing([.. Torrents.Where(torrent => !torrent.WaitsForResume)]);
-                return Task.CompletedTask;
-            },
+            () => RequestMissing([.. Torrents.Where(torrent => !torrent.WaitsForResume)]),
             () => CanEdit
         );
         RedownloadMissing = new RelayCommand(
@@ -550,32 +528,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             () => CanEditSelection
         );
         LimitSpeed = SpeedCommand(() => _selected);
-        SwitchFilters = new RelayCommand(
-            () =>
-            {
-                ShowsFilters = !ShowsFilters;
-                return Task.CompletedTask;
-            },
-            () => true
-        );
-        SwitchToolbar = new RelayCommand(
-            () =>
-            {
-                IsToolbarOpen = !IsToolbarOpen;
-                return Task.CompletedTask;
-            },
-            () => true
-        );
+        SwitchFilters = new RelayCommand(() => ShowsFilters = !ShowsFilters, () => true);
+        SwitchToolbar = new RelayCommand(() => IsToolbarOpen = !IsToolbarOpen, () => true);
         Verify = new RelayCommand(
             () => ActOnSelection("verify"),
             () => CanEdit && _selected.Length > 0
         );
         Remove = new RelayCommand(
-            () =>
-            {
-                RemoveRequested?.Invoke(this, _selected.ToArray());
-                return Task.CompletedTask;
-            },
+            () => RemoveRequested?.Invoke(this, _selected.ToArray()),
             () => CanEdit && _selected.Length > 0
         );
         MoveFiles = MoveCommand(() => _selected);
@@ -588,7 +548,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ResumeAll = new RelayCommand(() => SessionPause(false), () => CanEdit);
         ResolvePause = new RelayCommand(
             () =>
-                PausedBy == PauseReason.Adapter ? ShowSetting(Settings.Adapter) : SessionPause(false),
+            {
+                if (PausedBy != PauseReason.Adapter)
+                    return SessionPause(false);
+                ShowSetting(Settings.Adapter);
+                return Task.CompletedTask;
+            },
             () => CanEdit
         );
         Limits = new RelayCommand(
@@ -609,10 +574,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ClearFilters = new RelayCommand(
             () =>
             {
-                if (Page != WindowPage.Library)
-                    return ClearFinding();
-                Library.ClearFilters.Execute(null);
-                return Task.CompletedTask;
+                if (Page == WindowPage.Library)
+                    Library.ClearFilters.Execute(null);
+                else
+                    ClearFinding();
             },
             () =>
                 Page == WindowPage.Library
@@ -649,7 +614,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     .DistinctBy(entry => entry.EntryId)
                     .ToArray();
                 SubtitlesRequested?.Invoke(this, entries);
-                return Task.CompletedTask;
             },
             () => CanDownloadSubtitles
         );
@@ -663,16 +627,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 if (DataDirectory is { } directory)
                     RequestOpen(directory);
-                return Task.CompletedTask;
             },
             () => true
         );
         ShowTorrents = new RelayCommand(
-            () =>
-            {
-                TorrentsRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => TorrentsRequested?.Invoke(this, EventArgs.Empty),
             () => true
         );
         Library.TorrentsRequested += (_, _) => ShowTorrents.Execute(null);
@@ -682,24 +641,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 Filter = TorrentFilter.Errors;
                 ShowsFilters = true;
                 ShowTorrents.Execute(null);
-                return Task.CompletedTask;
             },
             () => true
         );
         ShowLibrary = new RelayCommand(
-            () =>
-            {
-                LibraryRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => LibraryRequested?.Invoke(this, EventArgs.Empty),
             () => true
         );
         ShowAbout = new RelayCommand(
-            () =>
-            {
-                AboutRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => AboutRequested?.Invoke(this, EventArgs.Empty),
             () => true
         );
         _selectionCommands =

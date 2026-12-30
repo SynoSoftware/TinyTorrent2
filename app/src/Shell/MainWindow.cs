@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
         SelectedMap = new RelayCommand(() => ShowConnections(false), () => CanShowMap(false));
         AllMap = new RelayCommand(() => ShowConnections(true), () => CanShowMap(true));
         InitializeComponent();
+        Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Svg.Fit(TorrentsFace);
         Svg.Fit(LibraryFace);
         WorkspacePicker.Flyout = MenuItems.Picker(() => WorkspaceMenu("WorkspacePicker"), () => Model.Text);
@@ -564,7 +565,6 @@ public sealed partial class MainWindow : Window
     private void AddShortcut(
         KeyboardAccelerator accelerator,
         Action action,
-        UIElement? target = null,
         Func<bool>? canInvoke = null
     )
     {
@@ -580,10 +580,7 @@ public sealed partial class MainWindow : Window
             action();
             args.Handled = true;
         };
-        var owner = target ?? Root;
-        if (owner == Root)
-            owner.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        owner.KeyboardAccelerators.Add(accelerator);
+        Root.KeyboardAccelerators.Add(accelerator);
     }
 
     private async Task ShowAdd()
@@ -718,6 +715,14 @@ public sealed partial class MainWindow : Window
 
     private void BringToFront()
     {
+#if CAPTURE
+        // A review shows its window without taking the foreground.
+        if (IsCaptureReview)
+        {
+            AppWindow.Show(false);
+            return;
+        }
+#endif
         if (
             AppWindow.Presenter is OverlappedPresenter
             {
@@ -825,11 +830,6 @@ public sealed partial class MainWindow : Window
             if (!HasDialog && !Model.HasDraft && !Model.IsPicking)
                 AppWindow.Hide();
             await Model.DeferExit();
-            if (
-                _interaction is { IsDraftDecision: true } decision
-                && !await decision.Completion.Task
-            )
-                return;
             if (!await Model.PrepareClose())
                 return;
             suspended = _interaction;
@@ -863,8 +863,7 @@ public sealed partial class MainWindow : Window
         {
             if (!accepted)
             {
-                if (!AppWindow.IsVisible)
-                    AppWindow.Show();
+                BringToFront();
                 await Model.CancelClose();
                 if (suspended is { Restore: { } restore, State: not DialogState.Resolved })
                     _ = restore();

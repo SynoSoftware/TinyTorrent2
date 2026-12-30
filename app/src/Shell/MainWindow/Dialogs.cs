@@ -314,6 +314,9 @@ public sealed partial class MainWindow
             case ClosePolicy.Save:
                 return await draft.Submit();
             case ClosePolicy.Ask question:
+                // The person can close or exit from the taskbar or the tray
+                // while the window is minimized, where a question is not seen.
+                BringToFront();
                 return await AskDraft(draft, question);
             default:
                 await draft.Discard();

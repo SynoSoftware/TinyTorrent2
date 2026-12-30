@@ -273,7 +273,6 @@ public sealed class Notifications
             {
                 Toasts.Remove(toast);
                 _owner.RequestOpen(folder);
-                return Task.CompletedTask;
             },
             () => true
         );
@@ -344,7 +343,7 @@ public sealed class Notifications
             () =>
             {
                 Toasts.Remove(toast);
-                return _owner.RequestSettings(new(SettingsCategory.Plugins, "lookups"));
+                _owner.RequestSettings(new(SettingsCategory.Plugins, "lookups"));
             },
             () => true
         );

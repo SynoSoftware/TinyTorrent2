@@ -289,6 +289,8 @@ bool Window::Close()
     Await(WindowWait::Closing);
     if (client_)
     {
+        // The window may need to come forward to ask about an unfinished edit.
+        AllowForeground(client_->processId);
         client_->Send(Json{{"type", "close"}});
     }
     return true;

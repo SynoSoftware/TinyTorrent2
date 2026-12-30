@@ -326,8 +326,9 @@ silently drop changes already committed in the window but still being submitted.
 before it waits for anything, unless a draft, dialog or picker needs the person,
 because a window that stays on screen while it closes looks frozen and holds the
 screen for no one. Show it again only if an edit decision or failed close needs
-the person's attention. Waiting for accepted work, saving and shutdown happen
-with the window hidden; the tray icon stays until the final save ends.
+the person's attention, and then restored and in front, because a question in a
+minimized window is not seen. Waiting for accepted work, saving and shutdown
+happen with the window hidden; the tray icon stays until the final save ends.
 Accepted operations and transfers continue in the engine. Window-only snapshots and
 detail collection stop or are released with their last consumer; tray status,
 queue policy, swarm activity, [speed history](../engine.md#state-and-work), and persistence

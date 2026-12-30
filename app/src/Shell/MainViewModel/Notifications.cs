@@ -462,9 +462,9 @@ public sealed partial class MainViewModel
         }
     }
 
-    internal Task ShowNotificationSettings(Toast toast)
+    internal void ShowNotificationSettings(Toast toast)
     {
         Notifications.Dismiss(toast);
-        return RequestSettings(new(SettingsCategory.General, "notifications"));
+        RequestSettings(new(SettingsCategory.General, "notifications"));
     }
 }

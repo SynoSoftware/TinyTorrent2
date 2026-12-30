@@ -57,12 +57,14 @@ public sealed partial class MainWindow
     // at the sort settle, and a search that hides one is cleared.
     private async Task<bool> RevealTorrents(Torrent[] torrents, bool keepsBack)
     {
-        if (_interaction is { } interaction)
+        while (_interaction is { } interaction)
+        {
             await interaction.Completion.Task;
+        }
         if (!await ShowTorrents(keepsBack))
             return false;
         if (!torrents.All(torrent => Model.VisibleTorrents.Contains(torrent)))
-            await Model.ClearFinding();
+            Model.ClearFinding();
         Torrents.Release(torrents);
         // A refused selection, such as a kept Inspector draft, keeps the
         // earlier selection and scroll position.
@@ -310,6 +312,7 @@ public sealed partial class MainWindow
                         await ShowSettings(new(SettingsCategory.Plugins));
                 }
                 settings.ShowChild(_foldersPage, animate);
+                _foldersPage.RefreshFolders();
             }
             else
             {
