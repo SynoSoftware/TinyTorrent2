@@ -150,13 +150,14 @@ the approved navigation and caption behavior.
 
 ### Native composition
 
-Native Library composes C through `Details`, shared `Section`, `FieldColumns`
-and `WrapPanel`; `Browser` and `Store` own the extended filters. `OriginActions`
-shares the one-source/direct and multiple-source/choice presentation across the
-Inspector and Library menus, and its command serves the File page's Show in
-Torrents; `Browser.ShowTorrent` owns the operation. `MetadataActions` shares the
-metadata groups across the Library menu, the row context menu and the card's
-More menu.
+Native Library composes C through `FileDetails` and `InformationDetails`, the
+File and Info pages, which derive from `Details`, and through shared `Section`,
+`FieldColumns` and `WrapPanel`; `Browser` and `Store` own the extended filters.
+`OriginActions` shares the one-source/direct and multiple-source/choice
+presentation across the Inspector and Library menus, and its command serves the
+File page's Show in Torrents; `Browser.ShowTorrent` owns the operation.
+`MetadataActions` shares the metadata groups across the Library menu, the row
+context menu and the card's More menu.
 `MainWindow` keeps page navigation and owns the app-icon switch. Filters comes
 first in both menu modes, and Show in Torrents uses the locate glyph.
 

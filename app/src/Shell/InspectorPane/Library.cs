@@ -105,7 +105,7 @@ public sealed partial class InspectorPane
         }
         if (args.PropertyName == nameof(LibraryBrowser.FetchMessage))
         {
-            (_libraryContent?.Content as Details)?.RefreshFetch(library);
+            (_libraryContent?.Content as Details)?.RefreshFetch();
             return;
         }
         if (args.PropertyName == nameof(LibraryBrowser.FileType))
@@ -172,7 +172,7 @@ public sealed partial class InspectorPane
         var turned =
             row is not null && !targetChanged && _libraryView is { } shown && shown.File != showsFile;
         if (_libraryView == view && _libraryContent.Content is Details details)
-            details.Refresh(library);
+            details.Refresh();
         else
         {
             if (turned && _librarySpare is { } spare)
@@ -181,7 +181,10 @@ public sealed partial class InspectorPane
                 _libraryContent = spare;
             }
             ClearLibraryContent(_libraryContent);
-            _libraryContent.Content = new Details(library, showsFile, _libraryContent);
+            _libraryContent.Content =
+                row is null ? null
+                : showsFile ? new FileDetails(library, row)
+                : new InformationDetails(library, row, _libraryContent);
         }
         _libraryView = view;
         FrameworkElement content = row is null ? EmptyState : _libraryContent;
