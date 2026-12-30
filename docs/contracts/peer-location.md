@@ -605,11 +605,13 @@ select peers in the replacement subject.
 
 Only the worker creates, reuses or disposes map bitmaps. The presenter returns
 its previous bitmap after presentation, and a replaced pending result returns
-its bitmap at once. There are at most three full-size targets; incompatible
-returned targets are disposed before another is created. Unload cancels work
-without joining the worker on WinUI. The worker retires geometry after its
-native call finishes and retires returned targets after the game loop stops.
-Worker device-loss errors use CanvasDevice.RaiseDeviceLost to initiate recovery.
+its bitmaps at once. There are at most three pictures, each with two full-size
+targets; incompatible returned pictures are disposed before another is created.
+Unload cancels work without joining the worker on WinUI. The worker retires
+geometry after its native call finishes and retires returned targets after the
+game loop stops. A device-loss error ends the worker's pass and uses
+CanvasDevice.RaiseDeviceLost to initiate recovery; the next pass starts with new
+geometry, because the failed one can leave disposed geometry behind.
 Country tracing prepares border strokes inside the overscan window before
 publishing the complete outline. A visible arc creates its first cached stroke
 once on the worker, avoiding repeated uncached tessellation when the refinement
@@ -745,8 +747,8 @@ after a zoom. Beside it, the zoom
 factor, such as 2×, answers how far that zoom went. It shows and hides with the
 Fit button by the same rule, because the two read as one control.
 Fit shows the whole world with the origin in the centre and returns
-focus to the map when its button disappears. The menu exposes Zoom in, Zoom out
-and Fit, including shortcut text. No permanent toolbar or on-map hint is added.
+focus to the map when its button disappears. No permanent toolbar or on-map hint
+is added.
 
 Left and right panning continues without end at every zoom, as in established
 map applications; the view always shows one turn of longitude. Vertically, the

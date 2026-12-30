@@ -5,6 +5,7 @@ using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Syno.TinyTorrent.Controls;
@@ -22,7 +23,6 @@ public sealed partial class PeerMap : UserControl
     private MapWork? _work;
     private MapWork? _working;
     private Presentation? _presentation;
-    private long _version;
     private object? _loading;
     private TaskCompletionSource? _ready;
     private (MapWork.Input Input, CancellationTokenSource Cancellation)? _preparing;
@@ -100,8 +100,7 @@ public sealed partial class PeerMap : UserControl
         };
         LostFocus += (_, _) => HoldNavigation();
         FitButton.RegisterPropertyChangedCallback(FocusStateProperty, (_, _) => HoldNavigation());
-        Navigation.PointerEntered += (_, _) => _navigationTimer.Stop();
-        Navigation.PointerExited += (_, _) => HoldNavigation();
+        FitButton.RegisterPropertyChangedCallback(ButtonBase.IsPointerOverProperty, (_, _) => HoldNavigation());
         Loaded += OnLoaded;
         Unloaded += (_, _) => Stop();
         // A theme or High Contrast change also changes the swatches' brushes.
@@ -320,14 +319,11 @@ public sealed partial class PeerMap : UserControl
     private void QueuePreparation()
     {
         _preparationQueued = true;
-        _version++;
         if (_preparing is { } preparing
             && (preparing.Input.Model.Subject != _model.Subject || preparing.Input.Model.Cities != _model.Cities))
             _ = preparing.Cancellation.CancelAsync();
         QueueFrame();
     }
-
-    private void Invalidate() => Publish();
 
     private void QueueFrame()
     {
@@ -413,7 +409,6 @@ public sealed partial class PeerMap : UserControl
                 using var cancellation = new CancellationTokenSource();
                 input = input with { Cancellation = cancellation.Token };
                 _preparing = (input, cancellation);
-                var version = _version;
                 var preparation = Task.Run(() => work.Prepare(input));
                 await ((Task)preparation).ConfigureAwait(
                     ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
@@ -431,7 +426,7 @@ public sealed partial class PeerMap : UserControl
                 }
                 var prepared = await preparation;
                 Apply(prepared);
-                if (version != _version)
+                if (_preparationQueued)
                     continue;
                 _ready?.TrySetResult();
                 return;
@@ -446,8 +441,6 @@ public sealed partial class PeerMap : UserControl
         {
             _preparing = null;
             _working = null;
-            if (!ReferenceEquals(_work, work))
-                _ = Task.Run(work.Dispose);
             if (_work is not null && _preparationQueued)
                 QueueFrame();
         }
@@ -467,7 +460,7 @@ public sealed partial class PeerMap : UserControl
             AutomationProperties.SetName(this, text.Get("peer_map", "name"));
             RefreshNavigation();
         }
-        Publish();
+        Invalidate();
 #if CAPTURE
         WorkMeasured?.Invoke("arrange", prepared.PreparationMs);
         PreparationMeasured?.Invoke(prepared.PreparationMs);
@@ -475,7 +468,7 @@ public sealed partial class PeerMap : UserControl
 #endif
     }
 
-    private void Publish()
+    private void Invalidate()
     {
         if (_motion is not { } motion || _presentation is not { } presentation
             || presentation.Subject != _model.Subject || _viewport.ViewScale <= 0)
@@ -518,7 +511,6 @@ public sealed partial class PeerMap : UserControl
         CompositionTarget.Rendering -= OnRendering;
         _frameQueued = false;
         _preparationQueued = false;
-        _version++;
         _ = _preparing?.Cancellation.CancelAsync();
         _loading = null;
         _ready?.TrySetCanceled();
@@ -527,12 +519,9 @@ public sealed partial class PeerMap : UserControl
         _navigationTimer.Stop();
         _restTimer.Stop();
         Navigation.Visibility = Visibility.Collapsed;
-        var work = _work;
         _work = null;
         _presentation = null;
         _choice = null;
-        if (work is not null && !ReferenceEquals(work, _working))
-            _ = Task.Run(work.Dispose);
         _motion?.Dispose();
         _motion = null;
         Drawing.Background = null;

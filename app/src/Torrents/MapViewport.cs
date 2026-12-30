@@ -174,17 +174,13 @@ internal sealed record MapView(Size Size, float Meridian, Vector2 Center, Vector
 
     internal Vector2 ToMap(Vector2 point) => (point - new Vector2(Transform.M31, Transform.M32)) / AxisScale;
 
-    internal bool Shows(Rect bounds, float margin)
+    /// <summary>Whether <paramref name="bounds"/> shows, or lies within <paramref name="margin"/> DIPs of the view.</summary>
+    internal bool Shows(Extent bounds, float margin)
     {
-        for (var turn = -1; turn <= 1; turn++)
-        {
-            var low = Vector2.Transform(new Vector2((float)bounds.Left + 360 * turn, (float)bounds.Top), Transform);
-            var high = Vector2.Transform(new Vector2((float)bounds.Right + 360 * turn, (float)bounds.Bottom), Transform);
-            if (high.X >= -margin && low.X <= Size.Width + margin
-                && high.Y >= -margin && low.Y <= Size.Height + margin)
-                return true;
-        }
-        return false;
+        var corner = new Vector2((float)Size.Width, (float)Size.Height);
+        return bounds.OverlapsTurned(
+            new Extent(ToMap(Vector2.Zero), ToMap(corner)).Grown(new Vector2(margin) / AxisScale)
+        );
     }
 
     internal Vector2 Screen(GeoPoint point) => Screen(Coordinates(point));
@@ -195,4 +191,67 @@ internal sealed record MapView(Size Size, float Meridian, Vector2 Center, Vector
         mapped.X = MapViewport.Wrap(mapped.X, Center.X);
         return Vector2.Transform(mapped, Transform);
     }
+
+    /// <summary>
+    /// The squared distance from <paramref name="point"/> to the segment that runs from
+    /// <paramref name="start"/> by <paramref name="line"/>, its end minus its start.
+    /// </summary>
+    internal static float DistanceSquared(Vector2 point, Vector2 start, Vector2 line)
+    {
+        var fraction = line.LengthSquared() > 0
+            ? Math.Clamp(Vector2.Dot(point - start, line) / line.LengthSquared(), 0, 1)
+            : 0;
+        return Vector2.DistanceSquared(point, start + fraction * line);
+    }
+}
+
+/// <summary>An axis-aligned box in map coordinates.</summary>
+internal readonly record struct Extent(Vector2 Low, Vector2 High)
+{
+    internal static Extent Empty => new(new Vector2(float.MaxValue), new Vector2(float.MinValue));
+
+    internal static Extent Of(ReadOnlySpan<Vector2> points)
+    {
+        var extent = Empty;
+        foreach (var point in points)
+            extent = new(Vector2.Min(extent.Low, point), Vector2.Max(extent.High, point));
+        return extent;
+    }
+
+    internal static Extent Of(Rect bounds) =>
+        new(
+            new Vector2((float)bounds.Left, (float)bounds.Top),
+            new Vector2((float)bounds.Right, (float)bounds.Bottom)
+        );
+
+    internal Extent With(Extent other) =>
+        new(Vector2.Min(Low, other.Low), Vector2.Max(High, other.High));
+
+    internal Extent Moved(float longitude) =>
+        new(Low + new Vector2(longitude, 0), High + new Vector2(longitude, 0));
+
+    internal Extent Grown(Vector2 margin) => new(Low - margin, High + margin);
+
+    /// <summary>The part of this box inside another; callers pass boxes that overlap.</summary>
+    internal Extent Within(Extent other) =>
+        new(Vector2.Max(Low, other.Low), Vector2.Min(High, other.High));
+
+    internal bool Overlaps(Extent other) =>
+        High.X >= other.Low.X
+        && Low.X <= other.High.X
+        && High.Y >= other.Low.Y
+        && Low.Y <= other.High.Y;
+
+    /// <summary>Whether this box overlaps another where it lies or one turn of longitude to either side.</summary>
+    internal bool OverlapsTurned(Extent other) =>
+        Moved(-360).Overlaps(other) || Overlaps(other) || Moved(360).Overlaps(other);
+
+    internal bool Contains(Vector2 point) =>
+        point.X >= Low.X && point.X <= High.X && point.Y >= Low.Y && point.Y <= High.Y;
+
+    internal bool Contains(Extent other) =>
+        other.Low.X >= Low.X
+        && other.High.X <= High.X
+        && other.Low.Y >= Low.Y
+        && other.High.Y <= High.Y;
 }

@@ -253,7 +253,7 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
                     route.Destination.Up,
                     route.Degrees * _canvas.View.Scale)
                 {
-                    Bounds = route.Bounds,
+                    Bounds = route.Reach,
                 };
             }
         }
@@ -364,12 +364,13 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
     private static Color TransferColour(Route route, Frame frame) => frame.Highlight.Colour(
         route.Destination.Downloads ? frame.Palette.Download : frame.Palette.Upload, route.Destination.Key);
 
-    private bool Shows(Route route, Extent visible) =>
-        Reaches(route, -1, visible) || Reaches(route, 0, visible) || Reaches(route, 1, visible);
+    private bool Shows(Route route, Extent visible) => Spread(route).OverlapsTurned(visible);
+
+    private bool Reaches(Route route, int turn, Extent visible) =>
+        Spread(route).Moved(360 * turn).Overlaps(visible);
 
     // A route lies within its path's bounds; the margin covers its glow.
-    private bool Reaches(Route route, int turn, Extent visible) =>
-        route.Reach.Grown(new Vector2(30) / _canvas.View.AxisScale).Moved(360 * turn).Overlaps(visible);
+    private Extent Spread(Route route) => route.Reach.Grown(new Vector2(30) / _canvas.View.AxisScale);
 
     private CanvasRadialGradientBrush OriginMask(GeoPoint origin, bool contrast)
     {
@@ -539,7 +540,7 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
         _budget.Redraw();
     }
 
-    internal void ForgetUnstyled()
+    private void ForgetUnstyled()
     {
         while (_unstyled.TryDequeue(out var paint))
             paint.Waits = false;
@@ -692,7 +693,7 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
             float Error(Vector2 sample)
             {
                 sample.X = MapViewport.Wrap(sample.X, (from.X + last.X) / 2);
-                return DistanceSquared(sample, from, chord);
+                return MapView.DistanceSquared(sample, from, chord);
             }
         }
 
@@ -750,10 +751,10 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
         /// <summary>The angle between the ends, in radians.</summary>
         internal double Angle { get; }
 
-        internal Rect Bounds(Rect sampled)
+        internal Extent Bounds(Extent sampled)
         {
-            var low = sampled.Top;
-            var high = sampled.Bottom;
+            var low = sampled.Low.Y;
+            var high = sampled.High.Y;
             var polar = false;
             var phase = Math.Atan2(_tangent.Z, _from.Z);
             // Latitude extrema can fall between arc samples. Longitude is
@@ -764,11 +765,14 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
                 if (angle <= 0 || angle >= Angle)
                     continue;
                 var latitude = At(angle / Angle).Latitude;
-                low = Math.Min(low, -latitude);
-                high = Math.Max(high, -latitude);
+                low = Math.Min(low, (float)-latitude);
+                high = Math.Max(high, (float)-latitude);
                 polar |= Math.Abs(latitude) > 89.99;
             }
-            return new Rect(polar ? -180 : sampled.Left, low, polar ? 360 : sampled.Width, high - low);
+            return new(
+                new Vector2(polar ? -180 : sampled.Low.X, low),
+                new Vector2(polar ? 180 : sampled.High.X, high)
+            );
         }
 
         /// <summary>The point a fraction of the way from the origin to the end.</summary>
@@ -847,16 +851,7 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
             set
             {
                 _arc = value;
-                if (value is null)
-                {
-                    Reach = default;
-                    return;
-                }
-                var sampled = Extent.Of(value.ComputeBounds());
-                var bounds = Path.Bounds(new Rect(sampled.Low.X, sampled.Low.Y,
-                    sampled.High.X - sampled.Low.X, sampled.High.Y - sampled.Low.Y));
-                Reach = new Extent(new Vector2((float)bounds.Left, (float)bounds.Top),
-                    new Vector2((float)bounds.Right, (float)bounds.Bottom));
+                Reach = value is null ? default : Path.Bounds(Extent.Of(value.ComputeBounds()));
             }
         }
 
@@ -864,8 +859,6 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
 
         /// <summary>Conservative bounds of the analytical path in map coordinates.</summary>
         internal Extent Reach { get; private set; }
-        internal Rect Bounds => new(Reach.Low.X, Reach.Low.Y,
-            Reach.High.X - Reach.Low.X, Reach.High.Y - Reach.Low.Y);
         internal float Scale { get; set; }
 
         /// <summary>The way <see cref="Arc"/> traces, which its dots follow.</summary>

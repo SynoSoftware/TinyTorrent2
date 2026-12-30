@@ -227,6 +227,9 @@ internal sealed class MapPainter : IDisposable
                     }
                     catch (Exception error) when (request.Surface.Device.IsDeviceLost(error.HResult))
                     {
+                        // The failed pass can leave disposed geometry in the renderer, so the
+                        // next pass makes a new one.
+                        _surface = null;
                         request.Surface.Device.RaiseDeviceLost();
                     }
                     if (_changed.Wait(0))
@@ -285,7 +288,6 @@ internal sealed class MapPainter : IDisposable
 #endif
         var previous = _appliedInput;
         var previousView = _appliedView;
-        var first = _renderer is null;
         var margin = Margin(view);
         var raster = view with
         {
@@ -294,7 +296,7 @@ internal sealed class MapPainter : IDisposable
             FrameSize = view.Size,
         };
         var renderer = _renderer ??= new MapRenderer(request.Surface.Device, request.Surface.Dpi, () => _again = true,
-            input.Model, MapViewport.From(raster), _world);
+            input, MapViewport.From(raster), _world);
         var viewChanged = view != previousView;
         if (viewChanged)
         {
@@ -308,16 +310,11 @@ internal sealed class MapPainter : IDisposable
                 ? MapHighlight.Of(input, _highlight)
                 : _highlight with { Pointed = input.Pointed, HighContrast = input.HighContrast };
         var highlight = _highlight;
-        var prepare = first || modelChanged || view.Size != previousView?.Size
+        var prepare = modelChanged || view.Size != previousView?.Size
             || input.Animation != previous?.Animation || input.DotTotal != previous?.DotTotal
             || input.ArcLimit != previous?.ArcLimit || input.Animates != previous?.Animates
             || input.HighContrast != previous?.HighContrast;
-        renderer.UseModel(input.Model);
-        renderer.Animation = input.Animation;
-        renderer.DotTotal = input.DotTotal;
-        renderer.ArcLimit = input.ArcLimit;
-        renderer.Animates = input.Animates;
-        renderer.HighContrast = input.HighContrast;
+        renderer.UseInput(input);
 #if CAPTURE
         renderer.WorkMeasured = (phase, ms) => measurements.Add((phase, ms));
 #endif
@@ -364,7 +361,7 @@ internal sealed class MapPainter : IDisposable
             if (phased)
                 DrawPhases(renderer, raster, request);
             else
-                Draw(raster, input.Background, (land, arcs) => renderer.Draw(land, arcs, input.Palette, highlight, cancellation), request);
+                Draw(raster, input.Background, (land, arcs) => renderer.Draw(land, arcs, highlight, cancellation), request);
         }
         else if (renderer.HasStaleStrokes)
             renderer.RebuildStrokes(cancellation);
@@ -442,7 +439,7 @@ internal sealed class MapPainter : IDisposable
     /// <param name="request">What the picture shows, or null for a capture's own drawing.</param>
     private void Draw(MapView view, Color background, Func<CanvasDrawingSession, CanvasDrawingSession, bool> draw, Request? request = null)
     {
-        if (_disposed || _surface is not { Device: var device } surface)
+        if (_disposed || _surface is not { } surface)
             return;
         MapPicture? picture = null;
         try
@@ -458,44 +455,29 @@ internal sealed class MapPainter : IDisposable
                 drawn = draw(session, arcs);
             }
             request?.Cancellation.ThrowIfCancellationRequested();
-            if (drawn)
+            if (!drawn)
+                return;
+            var inspection = request is null ? null : _renderer!.Inspect(request.Input.Model, request.View);
+            var completed = new Completed
             {
-                var inspection = request is null ? null : _renderer!.Inspect(request.Input.Model, request.View);
-                var completed = new Completed
-                {
-                    Picture = picture,
-                    View = request?.View ?? view,
-                    RasterView = view,
-                    Background = background,
-                    Input = request?.Input,
-                    Scene = request is null ? null : _renderer!.Scene,
-                    Inspection = inspection,
-                    Markers = request is null ? null : PrepareMarkers(request.Input, request.View, inspection!),
-                    Surface = surface,
-                };
-                picture = null;
-                Publish(completed, request?.Cancellation ?? _shutdown.Token);
-            }
-            else
-                Return(picture);
+                Picture = picture,
+                View = request?.View ?? view,
+                RasterView = view,
+                Background = background,
+                Input = request?.Input,
+                Scene = request is null ? null : _renderer!.Scene,
+                Inspection = inspection,
+                Markers = request is null ? null : PrepareMarkers(request.Input, request.View, inspection!),
+                Surface = surface,
+            };
+            // Publish owns the picture from here and returns it itself when it fails.
+            picture = null;
+            Publish(completed, request?.Cancellation ?? _shutdown.Token);
         }
-        catch (OperationCanceledException) when (request?.Cancellation.IsCancellationRequested == true)
+        finally
         {
             if (picture is not null)
                 Return(picture);
-            throw;
-        }
-        catch (Exception error) when (device.IsDeviceLost(error.HResult))
-        {
-            if (picture is not null)
-                Return(picture);
-            device.RaiseDeviceLost();
-        }
-        catch
-        {
-            if (picture is not null)
-                Return(picture);
-            throw;
         }
     }
 
@@ -528,7 +510,7 @@ internal sealed class MapPainter : IDisposable
             using (var land = picture.Bitmap.CreateDrawingSession())
             {
                 land.Clear(Microsoft.UI.Colors.Transparent);
-                renderer.DrawLand(land, input.Palette, highlight, cancellation);
+                renderer.DrawLand(land, highlight, cancellation);
             }
             cancellation.ThrowIfCancellationRequested();
             var completed = new Completed
@@ -549,7 +531,7 @@ internal sealed class MapPainter : IDisposable
             using (var arcs = picture.Arcs.CreateDrawingSession())
             {
                 arcs.Clear(Microsoft.UI.Colors.Transparent);
-                renderer.DrawArcs(arcs, input.Palette, highlight, cancellation);
+                renderer.DrawArcs(arcs, highlight, cancellation);
             }
             cancellation.ThrowIfCancellationRequested();
             var connected = renderer.Inspect(input.Model,
@@ -569,10 +551,6 @@ internal sealed class MapPainter : IDisposable
             picture.Retain();
             Publish(completed, cancellation);
             _appliedInput = input;
-        }
-        catch (Exception error) when (request.Surface.Device.IsDeviceLost(error.HResult))
-        {
-            request.Surface.Device.RaiseDeviceLost();
         }
         finally
         {

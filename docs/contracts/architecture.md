@@ -375,8 +375,9 @@ engine owns sampling cadence and the session envelope.
 
 The peer map keeps its models inside `Torrents`. The shared `Inspector` owns
 scope, geolocation and the chosen places, and retains its plain `MapModel`.
-That model aggregates observations, distributes estimated destinations and
-merges the destinations too close to tell apart at the shown zoom.
+On a worker thread, `MapWork` groups the observations, distributes estimated
+destinations and merges the destinations too close to tell apart at the shown
+zoom.
 `PeerMap` owns native input, focus and inspection; `MapViewport` owns the shared
 projection and navigation calculations. `MapMotion` presents completed pictures
 and owns the moving dots. `MapPainter` owns the render thread and its pictures.

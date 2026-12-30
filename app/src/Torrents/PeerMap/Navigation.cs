@@ -73,13 +73,14 @@ public sealed partial class PeerMap
     }
 
     // The zoom level and the Fit button stay while the button has focus or the
-    // map has keyboard focus, so Tab reaches it, and the pointer's leaving
-    // restarts their timer, so they never disappear under the pointer.
+    // map has keyboard focus, so Tab reaches it, and while the pointer is over
+    // the button, so they never disappear under it.
     private void HoldNavigation()
     {
         _navigationTimer.Stop();
         if (
             Navigation.Visibility == Visibility.Visible
+            && !FitButton.IsPointerOver
             && FitButton.FocusState == FocusState.Unfocused
             && FocusState != FocusState.Keyboard
         )

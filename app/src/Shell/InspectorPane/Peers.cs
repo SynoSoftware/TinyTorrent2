@@ -108,8 +108,17 @@ public sealed partial class InspectorPane
         List<MenuEntry> menu =
         [
             new MenuHeading(text.Get("peer_map", "view"), Segoe.Columns2),
-            Choice("map", view.Layout == PeerLayout.Map, view with { Layout = PeerLayout.Map }),
             Choice(
+                "PeerLayout",
+                "map",
+                view.Layout == PeerLayout.Map,
+                view with
+                {
+                    Layout = PeerLayout.Map,
+                }
+            ),
+            Choice(
+                "PeerLayout",
                 "table",
                 view.Layout == PeerLayout.Table,
                 view with
@@ -117,7 +126,15 @@ public sealed partial class InspectorPane
                     Layout = PeerLayout.Table,
                 }
             ),
-            Choice("both", view.Layout == PeerLayout.Both, view with { Layout = PeerLayout.Both }),
+            Choice(
+                "PeerLayout",
+                "both",
+                view.Layout == PeerLayout.Both,
+                view with
+                {
+                    Layout = PeerLayout.Both,
+                }
+            ),
         ];
         // The other choices change only the map.
         if (!shape.Map)
@@ -126,8 +143,25 @@ public sealed partial class InspectorPane
         (MenuEntry[])[
             new MenuSeparator(),
             new MenuHeading(text.Get("peer_map", "geography"), Segoe.Globe2),
-            Choice("countries", !view.Cities || !installed, view with { Cities = false }),
-            Choice("cities", view.Cities && installed, view with { Cities = true }, installed),
+            Choice(
+                "PeerGeography",
+                "countries",
+                !view.Cities || !installed,
+                view with
+                {
+                    Cities = false,
+                }
+            ),
+            Choice(
+                "PeerGeography",
+                "cities",
+                view.Cities && installed,
+                view with
+                {
+                    Cities = true,
+                },
+                installed
+            ),
         ]);
         if (shape.Download)
             menu.Add(
@@ -198,16 +232,19 @@ public sealed partial class InspectorPane
                 Segoe.Move,
                 (MenuEntry[])[
                     Choice(
+                        "PeerSpeedCorner",
                         "top_left",
                         view.SpeedCorner == MapCorner.TopLeft,
                         view with { SpeedCorner = MapCorner.TopLeft }
                     ),
                     Choice(
+                        "PeerSpeedCorner",
                         "bottom_left",
                         view.SpeedCorner == MapCorner.BottomLeft,
                         view with { SpeedCorner = MapCorner.BottomLeft }
                     ),
                     Choice(
+                        "PeerSpeedCorner",
                         "bottom_right",
                         view.SpeedCorner == MapCorner.BottomRight,
                         view with { SpeedCorner = MapCorner.BottomRight }
@@ -218,15 +255,37 @@ public sealed partial class InspectorPane
         return menu;
 
         MenuChoice Animation(string key, MapAnimation animation) =>
-            Choice(key, view.Animation == animation, view with { Animation = animation });
+            Choice(
+                "PeerAnimation",
+                key,
+                view.Animation == animation,
+                view with
+                {
+                    Animation = animation,
+                }
+            );
 
         MenuChoice DotTotal(string key, MapDotTotal total) =>
-            Choice(key, view.DotTotal == total, view with { DotTotal = total });
+            Choice("PeerDotTotal", key, view.DotTotal == total, view with { DotTotal = total });
 
         MenuChoice Grouping(string key, MapGrouping grouping) =>
-            Choice(key, view.Grouping == grouping, view with { Grouping = grouping });
+            Choice(
+                "PeerGrouping",
+                key,
+                view.Grouping == grouping,
+                view with
+                {
+                    Grouping = grouping,
+                }
+            );
 
-        MenuChoice Choice(string key, bool selected, PeerView choice, bool enabled = true) =>
+        MenuChoice Choice(
+            string group,
+            string key,
+            bool selected,
+            PeerView choice,
+            bool enabled = true
+        ) =>
             new(
                 text.Get("peer_map", key),
                 null,
@@ -234,15 +293,7 @@ public sealed partial class InspectorPane
                 new RelayCommand(() => SetPeerView(choice), () => enabled)
             )
             {
-                Group = key switch
-                {
-                    "map" or "table" or "both" => "PeerLayout",
-                    "countries" or "cities" => "PeerGeography",
-                    _ when key.StartsWith("animation_") => "PeerAnimation",
-                    _ when key.StartsWith("dots_") => "PeerDotTotal",
-                    _ when key.StartsWith("grouping_") => "PeerGrouping",
-                    _ => "PeerSpeedCorner",
-                },
+                Group = group,
             };
     }
 
