@@ -213,7 +213,10 @@ setting.
 Retain recognizable identity and last-known read-only values on disconnect, mark
 them stale, and disable writes until the engine is available. Current speed is
 unknown while disconnected and displays an em dash; old rates must not appear
-current. Show loading separately from an empty list. Progress fills its column
+current. A peer that was connected keeps its row, progress and totals, and shows
+the state Unknown and an em dash for both speeds. The Speed chart keeps its
+samples and its view, stands at the newest sample, and its legend names the time
+of the value it shows. Show loading separately from an empty list. Progress fills its column
 through the shared active and muted styles in `App.xaml`. Torrent rows, the
 inspector summary and file rows consume those styles rather than choosing their
 own progress colours. Torrent rows draw the bar as two rectangles with the
@@ -976,8 +979,11 @@ the edges.
 
 The live view slides left at the speed of the clock, like a conveyor belt,
 instead of jumping at each update, because such jumps read as separate
-pictures. The history is read once per refresh interval, so the view ends that
-interval and one second before the clock: two seconds at the default interval.
+pictures. The last five minutes are read once per refresh interval, so the view
+ends that interval and one second before the clock: two seconds at the default
+interval. The day is read when the chart opens, and again only when no sample of
+the day ends where a recent sample ends, so a refresh of an active torrent does
+not read the whole day.
 The newest average, which arrives with the next read, then enters from beyond
 the right edge rather than leaving an empty strip. The marker stands only on
 averages inside the plot. A whole bucket beyond each edge is drawn and clipped,
@@ -988,8 +994,8 @@ in 300 ms while the scale label shows the new value at once. A scale that grows
 more than four times changes at once, because the ease also stretches the
 lines' strokes, which would fill the chart with colour. Each update extends the
 slide by the refresh interval and two seconds, so the chart stops soon after
-updates stop, as when the view is hidden or the engine is gone. A past view
-stays still, and with Windows animation effects off the live view moves once
+updates stop, as when the view is hidden. When the engine is gone, the live view
+stands at the newest sample at once. A past view stays still, and with Windows animation effects off the live view moves once
 per update, as before.
 A WinUI Composition animation moves the chart on the compositor's thread, so
 the motion stays even while the UI thread is busy; the chart needs no game

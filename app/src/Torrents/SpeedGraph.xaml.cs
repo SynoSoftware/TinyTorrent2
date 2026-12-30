@@ -71,6 +71,7 @@ public sealed partial class SpeedGraph : UserControl
 
     private Strings? _text;
     private double _interval = 1;
+    private bool _current;
     private double _length = 300;
 
     // Where a past view ends; null while the view follows the newest sample.
@@ -193,6 +194,25 @@ public sealed partial class SpeedGraph : UserControl
         }
     }
 
+    /// <summary>
+    /// Whether the newest sample is the present one. Without the engine the
+    /// live view stands at that sample, and the legend names its time.
+    /// </summary>
+    internal bool IsCurrent
+    {
+        get => _current;
+        set
+        {
+            if (value == _current)
+            {
+                return;
+            }
+            _current = value;
+            Stand();
+            Update();
+        }
+    }
+
     // The live view ends this many seconds before the clock, so the newest
     // average, which arrives with the next read, enters from beyond the right
     // edge instead of leaving an empty strip there. The extra second is the
@@ -212,7 +232,7 @@ public sealed partial class SpeedGraph : UserControl
 
     // The live view follows the clock and slides; without Windows animations
     // it ends at the newest sample and moves once per update.
-    private bool Slides => Samples is { Count: > 0 } && Motion.IsEnabled;
+    private bool Slides => IsCurrent && Samples is { Count: > 0 } && Motion.IsEnabled;
     private double Present => Slides ? Clock - Lag : Newest;
     private double End => _end ?? Present;
     private double Start => End - _length;
@@ -240,8 +260,8 @@ public sealed partial class SpeedGraph : UserControl
 
     // A view stays inside the retained history, and a view that ends within one
     // average of the live view's end is live again, so a click's jitter or a
-    // zoom near the right edge does not stop it. Once the engine is gone, the
-    // clock passes the newest sample, which then decides.
+    // zoom near the right edge does not stop it. When updates stop, the clock
+    // passes the newest sample, which then decides.
     // Returns whether the view changed; only then does it redraw.
     private bool SetView(double length, double end)
     {
@@ -506,7 +526,7 @@ public sealed partial class SpeedGraph : UserControl
         double? uploadPeak = visible.IsEmpty ? null : Peak(visible, Upload);
         // The legend names the time of any value that is not the present one.
         var at =
-            shown is not null && (marked is not null || _end is not null)
+            shown is not null && (marked is not null || _end is not null || !IsCurrent)
                 ? text.Format("speed", "at", Time(shown.Time, format))
                 : null;
         DownloadValue.Text = Rate(text, shown?.Download);

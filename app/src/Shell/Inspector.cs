@@ -149,6 +149,10 @@ public sealed partial class Inspector : INotifyPropertyChanged
     public IReadOnlyList<Tracker>? Trackers { get; private set; }
     public IReadOnlyList<SpeedSample>? History { get; private set; }
 
+    // The day History was joined from and the torrents it sums, so a refresh
+    // reads only the recent samples. Without History it counts for nothing.
+    private (string[] Ids, SpeedSample[] Samples)? _day;
+
     // In seconds. The engine sends one snapshot per refresh interval, and each
     // snapshot starts one read; until the settings arrive, its default counts.
     internal double HistoryInterval =>
@@ -280,8 +284,6 @@ public sealed partial class Inspector : INotifyPropertyChanged
                 _section == InspectorSection.Speed ? "retry_speed_tip" : "retry_tip"
             ),
         };
-    public ICommand Restart => _owner.Restart;
-    public bool CanRestart => _owner.CanRestart;
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? TextChanged;
     internal event EventHandler? RecoveryRequested;
@@ -538,7 +540,10 @@ public sealed partial class Inspector : INotifyPropertyChanged
             IsReplacing = false;
         }
         ForgetHiddenSwarms();
-        History = null;
+        foreach (var peer in Peers ?? [])
+        {
+            peer.Disconnect();
+        }
         Refresh();
     }
 
@@ -1037,54 +1042,72 @@ public sealed partial class Inspector : INotifyPropertyChanged
             : Scope.Select(torrent => torrent.TorrentId).ToArray();
         if (!ShowsAllPeers && PeerSelection is not null && ids.Length == 0)
             return [];
-        var data = await _client.Read("history", HistoryArguments("day")).WaitAsync(cancellation);
-        var day = await Task.Run(() => Samples(data), cancellation);
+        var kept = History is not null && _day is { } last && last.Ids.SequenceEqual(ids)
+            ? last.Samples
+            : null;
+        var day = kept ?? await Samples("day");
         if (!IsCurrent(context))
             return [];
+        _day = (ids, day);
         if (History is null)
         {
             History = day;
             EndRead();
             Refresh();
         }
-        data = await _client.Read("history", HistoryArguments("five_minutes")).WaitAsync(cancellation);
-        return await Task.Run(() =>
-        {
-            var recent = Samples(data);
-            if (recent.Length == 0)
-                return day;
-            var ends = recent.Select(sample => sample.Time).ToHashSet();
-            var cut = day.FirstOrDefault(sample => ends.Contains(sample.Time))?.Time ?? recent[0].Start - 1;
-            return day.Where(sample => sample.Time <= cut)
-                .Concat(recent.Where(sample => sample.Start > cut)).ToArray();
-        }, cancellation);
+        var recent = await Samples("five_minutes");
+        var (history, meets) = await Task.Run(() => Join(day, recent), cancellation);
+        if (meets || kept is null)
+            return history;
+        // The recent samples have moved past the kept day.
+        var renewed = await Samples("day");
+        if (!IsCurrent(context))
+            return [];
+        _day = (ids, renewed);
+        return await Task.Run(() => Join(renewed, recent).History, cancellation);
 
-        Dictionary<string, object> HistoryArguments(string range)
+        async Task<SpeedSample[]> Samples(string range)
         {
             var arguments = new Dictionary<string, object> { ["range"] = range };
             if (target is not null)
                 arguments["torrent_id"] = target.TorrentId;
             else if (ids.Length > 0)
                 arguments["torrent_ids"] = ids;
-            return arguments;
+            var reply = await _client.Read("history", arguments).WaitAsync(cancellation);
+            return await Task.Run(
+                () =>
+                    reply
+                        .GetProperty("samples")
+                        .EnumerateArray()
+                        .Select(sample =>
+                        {
+                            cancellation.ThrowIfCancellationRequested();
+                            return new SpeedSample(
+                                sample.GetProperty("time").GetInt64(),
+                                sample.GetProperty("download_rate").GetDouble(),
+                                sample.GetProperty("upload_rate").GetDouble(),
+                                sample.GetProperty("start").GetInt64(),
+                                sample.GetProperty("count").GetInt32()
+                            );
+                        })
+                        .ToArray(),
+                cancellation
+            );
         }
 
-        SpeedSample[] Samples(JsonElement reply) =>
-            reply
-                .GetProperty("samples")
-                .EnumerateArray()
-                .Select(sample =>
-                {
-                    cancellation.ThrowIfCancellationRequested();
-                    return new SpeedSample(
-                        sample.GetProperty("time").GetInt64(),
-                        sample.GetProperty("download_rate").GetDouble(),
-                        sample.GetProperty("upload_rate").GetDouble(),
-                        sample.GetProperty("start").GetInt64(),
-                        sample.GetProperty("count").GetInt32()
-                    );
-                })
+        // Meets: the two share a sample end, so the switch loses no time.
+        static (SpeedSample[] History, bool Meets) Join(SpeedSample[] day, SpeedSample[] recent)
+        {
+            if (recent.Length == 0)
+                return (day, false);
+            var ends = recent.Select(sample => sample.Time).ToHashSet();
+            var shared = day.FirstOrDefault(sample => ends.Contains(sample.Time));
+            var cut = shared?.Time ?? recent[0].Start - 1;
+            var history = day.Where(sample => sample.Time <= cut)
+                .Concat(recent.Where(sample => sample.Start > cut))
                 .ToArray();
+            return (history, shared is not null);
+        }
     }
 
     // A read for the old context is stale, so an unsent one is withdrawn.
@@ -1629,6 +1652,10 @@ public sealed partial class Inspector : INotifyPropertyChanged
     private void RefreshLoading()
     {
         if (_loading == IsLoading)
+            return;
+        // The chart keeps its samples during a read, so nothing on screen
+        // shows this one.
+        if (_section == InspectorSection.Speed && History is not null && _failure is null)
             return;
         Refresh();
     }

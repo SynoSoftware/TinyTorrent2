@@ -257,7 +257,6 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
     public string SizeText => strings.Bytes(Size);
     public string DownloadedText => strings.Bytes(Downloaded);
     public string UploadedText => strings.Bytes(Uploaded);
-    public string RemainingText => strings.Bytes(Remaining);
     public string ProgressText => Progress.ToString("P1", CultureInfo.CurrentCulture);
     public string DownloadText =>
         OpensConnections ? strings.Rate(DownloadRate) : Strings.NoValue;
@@ -419,7 +418,6 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         (new(nameof(Progress)), Fields.Progress),
         (new(nameof(ProgressText)), Fields.Progress),
         (new(nameof(Remaining)), Fields.Size | Fields.Completed),
-        (new(nameof(RemainingText)), Fields.Size | Fields.Completed),
         (new(nameof(Eta)), Fields.Connected | Fields.DownloadRate | Fields.Size | Fields.Completed),
         (new(nameof(EtaText)), Fields.Connected | Fields.DownloadRate | Fields.Size | Fields.Completed),
         (new(nameof(Ratio)), Fields.Downloaded | Fields.Uploaded),

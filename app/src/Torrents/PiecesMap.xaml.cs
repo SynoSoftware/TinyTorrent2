@@ -29,6 +29,11 @@ public sealed partial class PiecesMap : UserControl
     private readonly UISettings _display = new();
     private readonly Motion _arrival = new();
     private Pieces? _data;
+
+    // Derived from _data in the shown language, and kept because each walks
+    // every piece while the map shows them several times for one update.
+    private Conclusion? _conclusion;
+    private int[]? _counts;
     private Raster? _layout;
 
     // The last render's pixels, written again by the next render of the same
@@ -143,6 +148,8 @@ public sealed partial class PiecesMap : UserControl
         if (changed || languageChanged)
         {
             var conclusion = Conclude(text);
+            _conclusion = conclusion;
+            _counts = data?.Counts(0, data.Count);
             Answer.Text = conclusion.Answer;
             ToolTipService.SetToolTip(Status, conclusion.Reason);
             ToolTipService.SetToolTip(DetailPeers, text.Get("pieces", "peers_tip"));
@@ -151,16 +158,15 @@ public sealed partial class PiecesMap : UserControl
             for (var index = 0; index < signs.Length; index++)
                 signs[index].Visibility =
                     index == (int)conclusion.Severity ? Visibility.Visible : Visibility.Collapsed;
-            var counts = data?.Counts(0, data.Count);
             var labels = Labels();
             var totals = Totals();
             var legendChanged = false;
             foreach (var kind in Enum.GetValues<PieceKind>())
             {
                 var label = Pieces.Name(text, kind);
-                var total = counts is null
+                var total = _counts is null
                     ? Strings.NoValue
-                    : counts[(int)kind].ToString("N0", CultureInfo.CurrentCulture);
+                    : _counts[(int)kind].ToString("N0", CultureInfo.CurrentCulture);
                 legendChanged |= labels[(int)kind].Text != label || totals[(int)kind].Text != total;
                 labels[(int)kind].Text = label;
                 totals[(int)kind].Text = total;
@@ -233,8 +239,6 @@ public sealed partial class PiecesMap : UserControl
 
     private async Task Draw()
     {
-        if (_data is null)
-            return;
         if (
             !IsLoaded
             || _data is not { Count: > 0 } data
@@ -600,14 +604,15 @@ public sealed partial class PiecesMap : UserControl
     {
         ShowCount();
         ShowSelection();
-        PointAt(_pointed);
+        ShowPointed(_pointed);
+        ShowDetail();
     }
 
     private void ShowCount()
     {
         if (_text is not { } text)
             return;
-        if (_data is not { Count: > 0 } data)
+        if (_data is not { Count: > 0 } data || _counts is not { } counts)
         {
             PieceCount.Text = string.Empty;
             return;
@@ -617,7 +622,7 @@ public sealed partial class PiecesMap : UserControl
             "size",
             data.Count,
             text.Bytes(data.PieceSize),
-            data.Counts(0, data.Count)[(int)PieceKind.Verified]
+            counts[(int)PieceKind.Verified]
         );
         if (_layout is not { } layout || layout.Blocks.Length == data.Count)
         {
@@ -660,18 +665,24 @@ public sealed partial class PiecesMap : UserControl
 
     private void PointAt(int index)
     {
+        ShowPointed(index);
+        ShowDetail();
+    }
+
+    private void ShowPointed(int index)
+    {
         var block = At(index);
         _pointed = block is null ? -1 : index;
         Hover.Visibility = block is null ? Visibility.Collapsed : Visibility.Visible;
         if (block is not null)
             Hover.Margin = new Thickness(block.X - 1, block.Y - 1, 0, 0);
-        ShowDetail();
     }
 
     private void Select(int index)
     {
         _selectedPiece = At(index)?.First ?? -1;
         ShowSelection();
+        ShowDetail();
     }
 
     private void ShowSelection()
@@ -680,10 +691,9 @@ public sealed partial class PiecesMap : UserControl
         Selection.Visibility = block is null ? Visibility.Collapsed : Visibility.Visible;
         if (block is not null)
             Selection.Margin = new Thickness(block.X - 2, block.Y - 2, 0, 0);
-        ShowDetail();
         var value =
             _text is not { } text ? string.Empty
-            : block is null ? Conclude(text).Line(text)
+            : block is null ? _conclusion?.Line(text) ?? string.Empty
             : Describe(block, text).Line(text);
         if (_value == value)
             return;

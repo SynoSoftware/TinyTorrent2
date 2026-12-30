@@ -115,12 +115,14 @@ public sealed partial class Inspector
     private void FollowSelection()
     {
         var selected = _owner.Selected;
+        // Show records the current selection as followed, so dropping a removed
+        // target would hide that the person has chosen another torrent.
+        var previous = _selection;
         if (_target is not null && !_owner.Contains(_target))
             Show(null, allPeers: ShowsAllPeers, selection: PeerSelection);
-        var changed = !_selection.SequenceEqual(selected);
-        if (changed && ChangesSubject(_selection, selected))
+        if (!previous.SequenceEqual(selected) && ChangesSubject(previous, selected))
             Show(selected.Count == 1 ? selected[0] : null);
-        else if (changed && _target is null && !HasPeerScope)
+        else if (!_selection.SequenceEqual(selected) && _target is null && !HasPeerScope)
             RefreshScope(chosen: !OnlyDrops(_selection, selected));
         _selection = selected;
         Refresh();

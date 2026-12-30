@@ -483,6 +483,7 @@ public sealed partial class InspectorPane : UserControl
         if (Speed is not null && Model.Section == InspectorSection.Speed)
         {
             Speed.Interval = Model.HistoryInterval;
+            Speed.IsCurrent = Model.IsAvailable;
             Speed.Samples = Model.History;
         }
         if (Model.Section == InspectorSection.Pieces)
