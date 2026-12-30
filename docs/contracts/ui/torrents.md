@@ -119,9 +119,13 @@ cannot be restored without its torrent file or magnet link. Two check boxes, one
 under the other, say what else goes: Delete files, with the total size of the
 downloaded files, and the .torrent files the torrents were added from, with
 their size, shown only when a selected torrent's .torrent file still exists,
-with n of m when only some do. As in File Explorer, the key chooses the
-deletion mode and the dialog never asks it: Delete, or a click on Remove, sends
-ticked files to the Recycle Bin, and Shift with either deletes them permanently.
+with n of m when only some do. The dialog waits 300 ms at most for the disk
+that holds the .torrent files, because a sleeping drive or an unreachable share
+answers after seconds. Without its answer the check box counts the .torrent
+files the engine recorded and gives no size. As in File Explorer, the key
+chooses the deletion mode and the dialog never asks it: Delete, or a click on
+Remove, sends ticked files to the Recycle Bin, and Shift with either deletes them
+permanently.
 
 A line under each check box states the result for its files, so the button
 stays Remove and each result has its own label: Kept on disk while the box is
@@ -354,15 +358,21 @@ folder on the open dialog makes it the destination. Free space for the destinati
 drive appears under it, and a warning replaces it when the wanted files do not
 fit; the warning never blocks Add, because the person may free space first.
 Below free space, Set as default download folder is a draft choice saved through
-Settings after Add succeeds; Cancel leaves the saved default unchanged. It is
+Settings after Add succeeds; Cancel leaves the saved default unchanged. When
+that save fails, the dialog still closes, because the torrents are added, and
+the error toast says that the setting was not saved. It is
 disabled when the entered folder is empty or already the configured default.
 Two paths name the same folder when they are equal after `/` becomes `\` and a
 trailing directory separator is removed, ignoring case; the comparison reads no
 disk, so a sleeping drive never holds the window. The recent folders, Move's
 From and Remove's folder groups compare folders the same way.
 Enter in the folder field commits the typed path and invokes Add through the
-dialog's default button. When the recent-folders list is open, Enter only selects
-its folder, so choosing a recent folder does not submit the dialog.
+dialog's default button. Add itself asks the engine which torrents use files at
+a folder the person just typed, so it never waits for the once-a-second check.
+When the answer names torrents that the dialog did not show yet, Add stops and
+the dialog names them; the next Add goes through. When the recent-folders list
+is open, Enter only selects its folder, so choosing a recent folder does not
+submit the dialog.
 Free-space reads run off the UI thread, including for network paths. An unavailable
 drive or share shows an error icon and explanation in the free-space row; other
 failed reads remain unknown rather than declaring the destination invalid.
@@ -426,15 +436,16 @@ The results show the matching files with the folders on their paths, and each
 matching folder with its contents, within the window; beyond it, a line under
 the list says how many matches are not shown, and sorting orders only the shown
 matches. Clearing the search shows the tree again and opens the folders that
-were open, in the order they were opened. Bulk selection has an explicit
-scope: Select all/none acts on every file matching the search, and its label
-gives their count. Folders form an expandable hierarchy. A folder's wanted
+were open, in the order they were opened; the others stay closed. Bulk selection
+has an explicit scope: Select all/none acts on every file matching the search,
+and its label gives their count. Folders form an expandable hierarchy. A folder's wanted
 checkbox and priority apply to every descendant, including collapsed and
 unloaded files.
 Folder priority offers Leave unchanged to preserve individual child priorities;
 Normal, High, and Low apply once to all descendants. Mixed wanted choices show
-an indeterminate checkbox. The same file browser serves Add and the inspector, so these rules have
-one owner. Keep its summary, search, and bulk actions on one compact row and give
+an indeterminate checkbox, which a click or Space turns into wanted, as Select
+all does. The same file browser serves Add and the inspector, so these rules
+have one owner. Keep its summary, search, and bulk actions on one compact row and give
 the list the remaining viewport, because files are the task's primary content.
 Collapse all appears when the list has folders, and Expand all when it also
 holds the whole tree, because expanding unloaded folders would read the whole
@@ -470,7 +481,11 @@ rows at once and goes to the engine, because the product has no Apply step: Add
 sends each choice to the preview at once, and Add waits for those replies before
 it adds the torrent; the inspector's draft sends one edit at a time, as
 [Unfinished input](#unfinished-input) describes. A refused choice shows the
-host's error; in Add the rows are then read again.
+host's error; in Add the rows are then read again. That error in Add has its own
+first sentence as its title, not Torrent not added, because nobody pressed Add.
+It never disables Add, and it goes when a later choice or preview succeeds. After a choice the results of
+a search keep their rows and take new values only, so a folder that the person
+closed stays closed.
 
 ## Inspector and edits
 
@@ -866,7 +881,8 @@ title, and its folder leads the card of the check boxes. Several torrents stand
 in a list card, each with its size, and the line under the title gives their
 folder, or the number of folders; with several folders, each heads its group in
 the list. The list scrolls while the check boxes stay visible. The dialog opens
-once the file scope arrives, which the engine answers from memory, and Remove is
+once the file scope arrives, which the engine answers from memory, and the
+[.torrent files are measured](#remove-and-unfinished-tasks), and Remove is
 always available, following [the deletion ruling](../engine/files.md#removal-and-moves).
 Its default follows [Buttons](../ui.md#buttons).
 

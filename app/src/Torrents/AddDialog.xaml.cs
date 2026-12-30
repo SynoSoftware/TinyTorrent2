@@ -135,10 +135,9 @@ public sealed partial class AddDialog : UserControl, IDisposable
         ShowChoices();
     }
 
-    // A ComboBox commits typed text only on Enter or focus loss, and the draft
-    // rechecks a changed folder once a second, so a commit made by pressing Add
-    // would disable Add before the click ends. Every keystroke therefore
-    // reaches the draft.
+    // A ComboBox commits typed text only on Enter or focus loss, while Add, the
+    // free space and Set as default follow the folder as the person types it.
+    // Every keystroke therefore reaches the draft.
     private void OnDestinationLoaded(object sender, RoutedEventArgs args)
     {
         Destination.Loaded -= OnDestinationLoaded;
@@ -203,7 +202,10 @@ public sealed partial class AddDialog : UserControl, IDisposable
     private async void OnPreview(object sender, RoutedEventArgs args)
     {
         await Model.AddDraft.PrepareMagnet();
-        FocusError();
+        // Preview answers for the magnet alone, so an unavailable folder does
+        // not take the focus.
+        if (Model.AddDraft.HasMagnetError)
+            FocusError();
     }
 
     internal void FocusError()

@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Windows.Input;
-using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Desktop;
@@ -27,6 +26,10 @@ public sealed class AddDraft : IDraft
     private bool _saveDestination;
     private bool _refreshing;
     private Exception? _failure;
+
+    // The last file choice or folder read that failed. It says nothing about
+    // adding, so it neither stops Add nor stands under its title.
+    private Exception? _fileFailure;
 
     // The engine refuses a folder, not one torrent, so a refused folder is the
     // draft's failure until the person changes the folder or the refused sources
@@ -241,12 +244,12 @@ public sealed class AddDraft : IDraft
             ? new(status.Title, status.Body)
         : (_failure ?? StoppedFailure) is { } failure
             ? new(_strings.Get("notifications", "failed_add"), _strings.Error(failure))
+        : _fileFailure is { } fileFailure ? Headline.Of(_strings.Error(fileFailure))
         : HasFiles && !Files.HasWanted ? Headline.Of(_strings.Get("add", "no_files"))
         : null;
     public string FailureTitle => Problem?.Title ?? string.Empty;
     public string Message => Problem?.Detail ?? string.Empty;
     public bool HasError => Problem is not null;
-    public InfoBarSeverity Severity => InfoBarSeverity.Error;
     private bool CanSave => _owner.CanSave && _phase == AdditionPhase.Idle;
     public bool CanEdit => CanSave && !_owner.IsClosing;
     public bool CanSubmit => CanEdit && IsValid;
@@ -255,13 +258,7 @@ public sealed class AddDraft : IDraft
     private bool AreValid(IEnumerable<AddSource> sources) =>
         !string.IsNullOrWhiteSpace(_destination)
         && sources.All(source =>
-            (source.PreviewId is not null || source.Problem is not null)
-            && (
-                source.PreviewId is null
-                || !source.MetadataReady
-                || source.SharedDestination == _destination
-            )
-            && !source.NeedsFiles
+            (source.PreviewId is not null || source.Problem is not null) && !source.NeedsFiles
         );
     public bool HasDraft => Sources.Count > 0 || !string.IsNullOrWhiteSpace(Magnet);
     public ClosePolicy ClosePolicy =>
@@ -417,7 +414,7 @@ public sealed class AddDraft : IDraft
     // A file browser's read or choice failed; the error bar shows it.
     private void Fail(Exception error)
     {
-        _failure = error;
+        _fileFailure = error;
         _owner.Notifications.Announce(_strings.Error(error));
         Refresh();
     }
@@ -489,6 +486,7 @@ public sealed class AddDraft : IDraft
                 await Acquire(source);
             }
             _failure = null;
+            _fileFailure = null;
             _addStopped = false;
             if (IsOpen && ProblemAmong(Sources) is { } failure)
                 _owner.Notifications.Report(failure);
@@ -698,7 +696,7 @@ public sealed class AddDraft : IDraft
         {
             if (source.PreviewId is not { } previewId)
                 throw new IOException(_strings.Get("connection", "unavailable"));
-            return await _client.Send(
+            var reply = await _client.Send(
                 "edit",
                 new
                 {
@@ -708,6 +706,8 @@ public sealed class AddDraft : IDraft
                 },
                 Requester.Person
             );
+            _fileFailure = null;
+            return reply;
         }
         catch (Exception error)
         {
@@ -744,6 +744,7 @@ public sealed class AddDraft : IDraft
             return false;
         }
         source.Apply(preview, destination, files);
+        _fileFailure = null;
         var existing = Sources.FirstOrDefault(existing =>
             existing != source && existing.PreviewId == source.PreviewId
         );
@@ -764,6 +765,26 @@ public sealed class AddDraft : IDraft
         else if (!Sources.Contains(source))
             Own(source);
         return true;
+    }
+
+    // Reads what an open preview says about this folder, and previews the
+    // source again when its preview has expired.
+    private async Task Recheck(AddSource source, string previewId, string destination)
+    {
+        try
+        {
+            var detail = await _client.Send(
+                "preview_detail",
+                new { preview_id = previewId, destination },
+                Requester.Window
+            );
+            source.Apply(detail, destination, await ReadFiles(source, detail));
+        }
+        catch (CommandException error) when (error.Reason == EngineFailure.PreviewExpired)
+        {
+            source.PreviewId = null;
+            await Acquire(source);
+        }
     }
 
     // Adds the whole draft. A source that arrives meanwhile keeps the Add
@@ -842,8 +863,18 @@ public sealed class AddDraft : IDraft
                     await Release(previewId);
                 continue;
             }
-            if (source.PreviewId is null)
+            if (source.PreviewId is not { } opened)
+            {
                 await Acquire(source);
+            }
+            else if (
+                source.Content is SourceContent.Files && source.SharedDestination != _destination
+            )
+            {
+                // The person can press Add before the poll reads a folder they
+                // just typed.
+                await Recheck(source, opened, _destination);
+            }
         }
         var prepared = captured.Where(Sources.Contains).ToArray();
         if (
@@ -881,6 +912,7 @@ public sealed class AddDraft : IDraft
         var saveDestination = SaveDestination;
         _phase = AdditionPhase.Submitting;
         _failure = null;
+        _fileFailure = null;
         _destinationFailure = null;
         _addStopped = false;
         Refresh();
@@ -1005,20 +1037,7 @@ public sealed class AddDraft : IDraft
                         continue;
                     }
                     source.PreviewId = previewId;
-                    try
-                    {
-                        var detail = await _client.Send(
-                            "preview_detail",
-                            new { preview_id = previewId, destination },
-                            Requester.Window
-                        );
-                        source.Apply(detail, destination, await ReadFiles(source, detail));
-                    }
-                    catch (CommandException error) when (error.Reason == EngineFailure.PreviewExpired)
-                    {
-                        source.PreviewId = null;
-                        await Acquire(source);
-                    }
+                    await Recheck(source, previewId, destination);
                     continue;
                 }
                 Sources.Remove(source);
@@ -1030,6 +1049,7 @@ public sealed class AddDraft : IDraft
             if (Remaining().Length > 0)
             {
                 _failure = null;
+                _fileFailure = null;
                 _addStopped = true;
                 var message = Message.Length > 0 ? Message : DestinationMessage;
                 if (message.Length > 0)
@@ -1039,7 +1059,7 @@ public sealed class AddDraft : IDraft
             if (!HasDraft)
             {
                 if (saveDestination)
-                    await _owner.Settings.Save(new { default_destination = destination });
+                    await SaveDefault(destination);
                 Clear();
             }
             _owner.Notifications.AnnounceAccepted("add", "title");
@@ -1056,6 +1076,20 @@ public sealed class AddDraft : IDraft
             _phase = AdditionPhase.Idle;
             _owner.Reveal([.. revealed.Distinct()]);
             Refresh();
+        }
+    }
+
+    // The torrents are already added, so a failed save is an error of the
+    // settings and not of Add.
+    private async Task SaveDefault(string destination)
+    {
+        try
+        {
+            await _owner.Settings.Save(new { default_destination = destination });
+        }
+        catch (Exception error)
+        {
+            _owner.Notifications.Report(error, "failed_settings", null, null);
         }
     }
 
@@ -1207,6 +1241,7 @@ public sealed class AddDraft : IDraft
         else
         {
             _failure = null;
+            _fileFailure = null;
             _destinationFailure = null;
             _addStopped = false;
             Refresh();
@@ -1265,7 +1300,6 @@ public sealed class AddDraft : IDraft
     private void Clear()
     {
         Sources.Clear();
-        Files.Clear();
         Magnet = string.Empty;
         EditingMagnet = false;
         _paused = _defaultPaused;
@@ -1274,6 +1308,7 @@ public sealed class AddDraft : IDraft
         _saveDestination = false;
         Confirmation.NeverShow = false;
         _failure = null;
+        _fileFailure = null;
         _addStopped = false;
         _destinationFailure = null;
         _destination = _defaultDestination;

@@ -440,7 +440,7 @@
       Visibility="{x:Bind Model.AddDraft.HasError, Mode=OneWay}"
       Title="{x:Bind Model.AddDraft.FailureTitle, Mode=OneWay}"
       Message="{x:Bind Model.AddDraft.Message, Mode=OneWay}"
-      Severity="{x:Bind Model.AddDraft.Severity, Mode=OneWay}"
+      Severity="Error"
     >
       <InfoBar.ActionButton>
         <controls:ActionButton

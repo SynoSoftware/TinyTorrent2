@@ -35,6 +35,10 @@ public sealed class FileSelection : INotifyPropertyChanged
     // Counts each replacement of the rows, so a reply asked for older rows is
     // dropped.
     private int _generation;
+
+    // Counts the choices sent, so a reply asked for before a choice, which can
+    // lack it, never puts it back on the rows.
+    private int _choices;
     private bool _whole = true;
     private string _search = string.Empty;
 
@@ -139,17 +143,6 @@ public sealed class FileSelection : INotifyPropertyChanged
     // A read the person started failed; the host shows its command error.
     internal event EventHandler<Exception>? Failed;
 
-    internal void Clear()
-    {
-        Detach();
-        _search = string.Empty;
-        _matches = null;
-        _restore = [];
-        _whole = true;
-        Build(null);
-        Publish();
-    }
-
     internal void Detach()
     {
         _read = null;
@@ -181,7 +174,10 @@ public sealed class FileSelection : INotifyPropertyChanged
     {
         if (_matches is { } matches)
         {
-            _ = Query(matches.Query);
+            _ = Reread(_root, new() { ["query"] = matches.Query });
+            // The search's reply leaves out a folder opened in its results.
+            foreach (var folder in _opened.ToArray())
+                _ = Reread(folder, new() { ["folder"] = folder.Path });
             return;
         }
         _restore = Expanded();
@@ -190,7 +186,7 @@ public sealed class FileSelection : INotifyPropertyChanged
 
     private FileNode Root() => new(this, string.Empty, null, -1);
 
-    private void Build(JsonElement? reply, CancellationToken cancellation = default)
+    private void Build(JsonElement reply, CancellationToken cancellation = default)
     {
         _generation++;
         _keys = null;
@@ -199,8 +195,7 @@ public sealed class FileSelection : INotifyPropertyChanged
         _opened.Clear();
         _root = Root();
         _folders.Add(string.Empty, _root);
-        if (reply is { } value)
-            Open(_root, value.GetProperty("folder"), new HashSet<FileNode>(), cancellation);
+        Open(_root, reply.GetProperty("folder"), new HashSet<FileNode>(), cancellation);
     }
 
     private void BuildTree(JsonElement reply, CancellationToken cancellation = default)
@@ -337,9 +332,10 @@ public sealed class FileSelection : INotifyPropertyChanged
             _ = Collapse(folder);
     }
 
-    // Reads `request` for the tree shown now. Gives null when the read fails,
-    // after `failed` and Failed run, or when the tree was replaced or
-    // `current` turned false meanwhile, because the reply is then stale.
+    // Reads `request` for the tree shown now, and again when the person makes a
+    // choice meanwhile. Gives null when the read fails, after `failed` and
+    // Failed run, or when the tree was replaced or `current` turned false
+    // meanwhile, because the reply is then stale.
     private async Task<JsonElement?> ReadCurrent(
         Dictionary<string, object> request,
         Func<bool>? current = null,
@@ -350,21 +346,28 @@ public sealed class FileSelection : INotifyPropertyChanged
             return null;
         var generation = _generation;
         bool Current() => generation == _generation && (current?.Invoke() ?? true);
-        JsonElement reply;
-        try
+        while (true)
         {
-            reply = await read(request);
-        }
-        catch (Exception error)
-        {
-            if (Current())
+            var choices = _choices;
+            JsonElement reply;
+            try
             {
-                failed?.Invoke();
-                Failed?.Invoke(this, error);
+                reply = await read(request);
             }
-            return null;
+            catch (Exception error)
+            {
+                if (Current())
+                {
+                    failed?.Invoke();
+                    Failed?.Invoke(this, error);
+                }
+                return null;
+            }
+            if (!Current())
+                return null;
+            if (choices == _choices)
+                return reply;
         }
-        return Current() ? reply : null;
     }
 
     private async Task Load(FileNode folder)
@@ -501,6 +504,36 @@ public sealed class FileSelection : INotifyPropertyChanged
         Publish();
     }
 
+    // Reads the values of the rows shown under `folder` again. No row is built,
+    // so a folder the person closed in a search's results stays closed.
+    private async Task Reread(
+        FileNode folder,
+        Dictionary<string, object> request,
+        Func<bool>? current = null
+    )
+    {
+        if (await ReadCurrent(request, current) is not { } reply)
+            return;
+        Read(folder, reply.GetProperty("folder"));
+        if (_matches is { } matches && reply.TryGetProperty("match_wanted", out var wanted))
+            _matches = matches with { Wanted = wanted.GetInt64() };
+        Refresh(notify: false);
+    }
+
+    private void Read(FileNode folder, JsonElement value)
+    {
+        folder.Read(value);
+        foreach (var entry in Entries(value, "folders"))
+        {
+            var path = FileNode.Join(folder.Path, entry.GetProperty("name").GetString()!);
+            if (_folders.TryGetValue(path, out var child))
+                Read(child, entry);
+        }
+        foreach (var entry in Entries(value, "files"))
+            if (_files.TryGetValue(entry.GetProperty("index").GetInt32(), out var file))
+                file.Read(entry);
+    }
+
     // Shows the tree again: the root, and then each folder in `_restore`, as
     // an ordinary open does.
     private async Task Restore()
@@ -514,17 +547,22 @@ public sealed class FileSelection : INotifyPropertyChanged
         )
             return;
         var restore = _restore;
+        var expanded = restore.ToHashSet();
         _matches = null;
         _restore = [];
         BuildTree(reply);
         if (_whole)
         {
-            var expanded = restore.ToHashSet();
             foreach (var folder in _folders.Values)
                 folder.IsExpanded = expanded.Contains(folder.Path);
             Publish();
             return;
         }
+        // The reply opened each level that fits, also the folders that were
+        // closed.
+        foreach (var folder in _opened.ToArray())
+            if (IsHeld(folder) && !expanded.Contains(folder.Path))
+                Forget(folder);
         Publish();
         var generation = _generation;
         foreach (var path in restore)
@@ -592,20 +630,25 @@ public sealed class FileSelection : INotifyPropertyChanged
         _ = Send(edit, targets.Select(node => new FileChoice(node.Target, action)).ToArray());
     }
 
-    // The engine's reply gives the values the choice changed. A search is
-    // read again, because its matches' wanted count changed with them.
+    // The engine's reply gives the values the choice changed. A search's values
+    // are read again, because its matches' wanted count changed with them,
+    // unless a later choice, which the inspector may not have sent yet, reads
+    // them when its own reply comes.
     private async Task Send(
         Func<IReadOnlyList<FileChoice>, Task<JsonElement?>> edit,
         IReadOnlyList<FileChoice> choices
     )
     {
-        var generation = _generation;
-        if (await edit(choices) is not { } reply || generation != _generation)
+        var sent = ++_choices;
+        if (await edit(choices) is not { } reply || !ReferenceEquals(edit, _edit))
             return;
-        if (_matches is { } matches)
-            await Query(matches.Query);
-        else
-            Apply(reply, false);
+        Apply(reply, false);
+        if (_matches is { } matches && sent == _choices)
+            await Reread(
+                _root,
+                new() { ["query"] = matches.Query },
+                () => sent == _choices
+            );
     }
 
     // The folder rows whose values the choices change, for an edit's
@@ -779,16 +822,6 @@ public sealed class FileNode : INotifyPropertyChanged
             _wantedCount == 0 ? false
             : _wantedCount == _count ? true
             : null;
-        set
-        {
-            if (value is { } wanted)
-                _owner.Choose(
-                    (FileNode[])[this],
-                    wanted
-                        ? new FileAction.Want()
-                        : new FileAction.Set(FilePriority.Skip.Value)
-                );
-        }
     }
     public int Priority
     {
@@ -915,6 +948,13 @@ public sealed class FileNode : INotifyPropertyChanged
         foreach (var child in Children)
             child.Choose(action);
     }
+
+    // A folder with some files wanted becomes wanted whole, as Select all does.
+    internal void Toggle() =>
+        _owner.Choose(
+            (FileNode[])[this],
+            Wanted != true ? new FileAction.Want() : new FileAction.Set(FilePriority.Skip.Value)
+        );
 
     internal bool Refresh(bool notify)
     {

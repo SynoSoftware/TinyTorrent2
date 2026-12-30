@@ -88,7 +88,6 @@ public sealed class RemovalDraft : FileDraft
     private int TorrentFileCount => Locations.Count(torrent => torrent.TorrentFile.Length > 0);
     private bool Recycles => _deletion == DeletionMode.Recycle;
 
-    private long TorrentFileBytes => Locations.Sum(torrent => torrent.TorrentFileSize);
     public string DownloadedText => Text.Get("remove", "files");
 
     // All the files the check box names, in both modes: the line under it
@@ -98,7 +97,12 @@ public sealed class RemovalDraft : FileDraft
         TorrentFileCount == Locations.Length
             ? Text.FormatCount("remove", "torrent_files", TorrentFileCount)
             : Text.Format("remove", "some_torrent_files", TorrentFileCount, Locations.Length);
-    public string TorrentFilesSize => Text.Bytes(TorrentFileBytes);
+
+    // Empty when the disk did not answer in time, which leaves every size out.
+    public string TorrentFilesSize =>
+        Locations.Any(torrent => torrent is { TorrentFile.Length: > 0, TorrentFileSize: null })
+            ? string.Empty
+            : Text.Bytes(Locations.Sum(torrent => torrent.TorrentFileSize ?? 0));
     private bool DeletesTorrentFiles => DeleteTorrentFiles && HasTorrentFiles;
     private bool DeletesFiles => DeleteDownloaded || DeletesTorrentFiles;
     private bool DeletesPermanently => DeletesFiles && (!Recycles || DeletesUnrecyclable);

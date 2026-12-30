@@ -93,7 +93,9 @@
                 </Grid.ColumnDefinitions>
                 <CheckBox
                   MinWidth="0"
-                  IsChecked="{x:Bind Wanted, Mode=TwoWay}"
+                  IsChecked="{x:Bind Wanted, Mode=OneWay}"
+                  Tag="{x:Bind}"
+                  Click="OnWanted"
                   IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
                   AutomationProperties.Name="{x:Bind Path}"
                 />

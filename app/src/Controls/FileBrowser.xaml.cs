@@ -155,6 +155,15 @@ public sealed partial class FileBrowser : UserControl
         All.IsChecked = Model.AllMatching;
     }
 
+    private void OnWanted(object sender, RoutedEventArgs args)
+    {
+        var box = (CheckBox)sender;
+        var node = (FileNode)box.Tag;
+        node.Toggle();
+        // The click changed the box itself, also when no choice was made.
+        box.IsChecked = node.Wanted;
+    }
+
     private void OnExpand(object sender, RoutedEventArgs args)
     {
         Model.Expand(true);
@@ -169,11 +178,14 @@ public sealed partial class FileBrowser : UserControl
 
     internal void ShowPriority(FrameworkElement target, FileNode[] nodes, Point? position = null)
     {
-        if (!Model.IsEnabled || nodes.Length == 0)
+        // The menu can stay open while the browser changes to another torrent,
+        // and its choice belongs to the files it was opened for.
+        var model = Model;
+        if (!model.IsEnabled || nodes.Length == 0)
             return;
         var menu = MenuItems.Flyout(
             () => FilePriority.All.Select(Choice).ToArray(),
-            () => Model.Text
+            () => model.Text
         );
         FlyoutShowOptions options = new();
         if (position is { } point)
@@ -182,16 +194,16 @@ public sealed partial class FileBrowser : UserControl
 
         MenuChoice Choice(FilePriority priority) =>
             new(
-                Model.Text.Get("files", priority.TextKey),
+                model.Text.Get("files", priority.TextKey),
                 priority.Glyph,
                 nodes.All(node => node.Priority == priority.Value),
                 new RelayCommand(
-                    () => Model.Choose(nodes, new FileAction.Set(priority.Value)),
+                    () => model.Choose(nodes, new FileAction.Set(priority.Value)),
                     () => true
                 )
             )
             {
-                AccessKey = Model.Text.Get("files", priority.TextKey + "_key"),
+                AccessKey = model.Text.Get("files", priority.TextKey + "_key"),
                 Group = "FilePriority",
             };
     }
