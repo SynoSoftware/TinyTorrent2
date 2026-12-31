@@ -308,7 +308,7 @@ internal sealed class MapPainter : IDisposable
         _highlight = modelChanged || !ReferenceEquals(input.Selection, previous?.Selection)
             || !ReferenceEquals(input.Chosen, previous?.Chosen)
                 ? MapHighlight.Of(input, _highlight)
-                : _highlight with { Pointed = input.Pointed, HighContrast = input.HighContrast };
+                : _highlight with { HighContrast = input.HighContrast };
         var highlight = _highlight;
         var prepare = modelChanged || view.Size != previousView?.Size
             || input.Animation != previous?.Animation || input.DotTotal != previous?.DotTotal
@@ -365,8 +365,10 @@ internal sealed class MapPainter : IDisposable
         }
         else if (renderer.HasStaleStrokes)
             renderer.RebuildStrokes(cancellation);
+        // The pointed place changes only its marker, which the game loop draws over the picture.
         if (!draw && _completed is { } completed
-            && (!ReferenceEquals(renderer.Scene, completed.Scene) || !ReferenceEquals(input.Model, completed.Input?.Model)))
+            && (!ReferenceEquals(renderer.Scene, completed.Scene) || !ReferenceEquals(input.Model, completed.Input?.Model)
+                || input.Pointed != completed.Input?.Pointed))
         {
             var inspection = renderer.Inspect(input.Model, view);
             var markers = PrepareMarkers(input, view, inspection);
@@ -624,6 +626,7 @@ internal sealed class MapPainter : IDisposable
         if (previous?.Markers is { } retained && previous.Input is { } earlier
             && ReferenceEquals(inspection.Destinations, previous.Inspection?.Destinations)
             && view.Meridian == previous.View.Meridian && input.Palette == earlier.Palette
+            && input.Pointed == earlier.Pointed
             && input.HighContrast == earlier.HighContrast && inspection.Highlight == previous.Inspection?.Highlight
             && inspection.Origin == previous.Inspection?.Origin)
             return retained;
@@ -636,7 +639,7 @@ internal sealed class MapPainter : IDisposable
             var colour = input.HighContrast ? ink : highlight.Colour(ink, destination.Key);
             return new Marker(view.Coordinates(destination.Point),
                 new Vector4(colour.R, colour.G, colour.B, colour.A) / 255,
-                highlight.IsMarked(destination) || destination.Key == highlight.Pointed ? 1.5f : 1);
+                highlight.IsMarked(destination) || destination.Key == input.Pointed ? 1.5f : 1);
         });
         if (previous?.Markers is { } cached && cached.Origin == origin && cached.Ink == ink
             && cached.HighContrast == input.HighContrast && locations.SequenceEqual(cached.Locations))

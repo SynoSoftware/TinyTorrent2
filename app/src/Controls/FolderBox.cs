@@ -70,7 +70,7 @@ public sealed partial class FolderBox : Grid
     public FolderBox()
     {
         Width = 360;
-        ColumnSpacing = 12;
+        ColumnSpacing = (double)Application.Current.Resources["ButtonSpacing"];
         ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         SetColumn(_browse, 1);

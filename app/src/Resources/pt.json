@@ -682,7 +682,7 @@
     "destination_in_use": "Outro torrent usa arquivos nesta pasta. Escolha outra pasta.",
     "destination_exists": "Um arquivo de destino tem um tamanho diferente. As duas cópias foram mantidas.",
     "same_location": "Os arquivos já estão lá, em outro caminho.",
-    "move_failed": "Não foi possível mover os arquivos. Eles continuam na pasta original.",
+    "move_failed": "Os arquivos continuam na pasta original.",
     "move_source_unavailable": "A pasta original está inacessível.",
     "move_destination_unavailable": "Destino indisponível. Escolha outra pasta.",
     "move_interrupted": "A movimentação foi interrompida. Escolha a pasta onde os arquivos estão.",
@@ -802,6 +802,8 @@
   "torrent_errors": {
     "unknown": "Este torrent precisa de atenção.",
     "move_failed": "Não foi possível mover os arquivos.",
+    "move_source_unavailable": "Falha ao mover: A pasta original está inacessível.",
+    "move_destination_unavailable": "Falha ao mover: Destino indisponível. Escolha outra pasta.",
     "move_interrupted": "Movimentação interrompida: Escolha a pasta dos arquivos e mova-os novamente.",
     "move_unfinished": "Movimentação pausada: Escolha se deseja continuar as tarefas inacabadas.",
     "destination_exists": "Falha ao mover: O destino contém um arquivo ou pasta em conflito.",

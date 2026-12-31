@@ -42,9 +42,11 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
     private GeoPoint? _origin;
     // Each route's strength as last drawn, which starts its next fade.
     private readonly Dictionary<DestinationKey, float> _displayed = [];
-    // Arrange's last arrangement, and its buffer for the next one.
-    private List<Arranged> _arranged = [];
-    private List<Arranged> _arranging = [];
+    // What the arcs draw apart from their strengths: the routes that show one, in drawing
+    // order, and whether each draws in the download colour. The second is Arrange's buffer
+    // for the next arrangement.
+    private List<(DestinationKey Key, bool Downloads)> _arranged = [];
+    private List<(DestinationKey Key, bool Downloads)> _arranging = [];
     // Counts the changes of the arrangement and of the origin, for the glow.
     private int _arrangement;
     // Counts the changes to the strengths, arcs and stroke widths that the glow records.
@@ -137,6 +139,12 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
             route.Destination = destination;
             route.Strength = MapFade.Strength(destination.Rate);
             route.Start = _displayed.GetValueOrDefault(destination.Key, route.Strength);
+            // A place that joins without an arc causes no drawing, so its strength
+            // is kept here for the fade of its first arc.
+            if (!_shown.Contains(destination))
+            {
+                _displayed.TryAdd(destination.Key, route.Strength);
+            }
             if (index >= kept)
                 _routes.Add(route);
         }
@@ -163,7 +171,12 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
         // A rate change alone keeps the glow until its strengths change.
         _arranging.Clear();
         foreach (var route in _routes)
-            _arranging.Add(Arranged.Of(route.Destination, _shown.Contains(route.Destination)));
+        {
+            if (_shown.Contains(route.Destination))
+            {
+                _arranging.Add((route.Destination.Key, route.Destination.Downloads));
+            }
+        }
         var changed = originChanged || !_arranging.SequenceEqual(_arranged);
         (_arranged, _arranging) = (_arranging, _arranged);
         if (changed)
@@ -174,7 +187,7 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
         return changed;
     }
 
-    /// <summary>The largest change of a strength that the arcs or an estimated country's destinations show.</summary>
+    /// <summary>The largest change of a strength that the arcs show.</summary>
     internal float Change
     {
         get
@@ -182,7 +195,7 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
             var change = 0f;
             foreach (var route in _routes)
             {
-                if (_shown.Contains(route.Destination) || route.Destination.Totals is { Estimated: true, Active: > 0 })
+                if (_shown.Contains(route.Destination))
                     change = Math.Max(change, Math.Abs(route.Strength - route.Start));
             }
             return change;
@@ -798,33 +811,6 @@ internal sealed class MapArcs(MapCanvas canvas, MapBudget budget, MapFade fade)
                 (float)Math.Sin(latitude)
             );
         }
-    }
-
-    /// <summary>
-    /// What the map draws of a destination apart from its strength: whether it
-    /// has an arc, its role kinds, whether it is active, and whether it
-    /// downloads more than it uploads, which sets its arc and glow colour.
-    /// </summary>
-    private readonly record struct Arranged(
-        DestinationKey Key,
-        bool Arc,
-        bool Seeds,
-        bool Leechers,
-        bool Unknown,
-        bool Active,
-        bool Downloads
-    )
-    {
-        internal static Arranged Of(Destination destination, bool arc) =>
-            new(
-                destination.Key,
-                arc,
-                destination.Totals.Seeds > 0,
-                destination.Totals.Leechers > 0,
-                destination.Totals.Unknown > 0,
-                destination.Totals.Active > 0,
-                destination.Downloads
-            );
     }
 
     /// <summary>What the route glow depends on.</summary>

@@ -212,14 +212,14 @@
       <StackPanel
         x:Name="TabActions"
         Orientation="Horizontal"
-        Spacing="4"
+        Spacing="{StaticResource ButtonSpacing}"
         VerticalAlignment="Center"
         Visibility="Collapsed"
       >
         <StackPanel
           x:Name="PrimaryActions"
           Orientation="Horizontal"
-          Spacing="4"
+          Spacing="{StaticResource ButtonSpacing}"
           Visibility="Collapsed"
         />
         <Border x:Name="MoreAction" />
@@ -286,7 +286,7 @@
                     x:Name="DownloadRate"
                     Grid.Column="1"
                     Orientation="Horizontal"
-                    Spacing="4"
+                    Spacing="6"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
                     Background="Transparent"
@@ -312,7 +312,7 @@
                     x:Name="UploadRate"
                     Grid.Column="2"
                     Orientation="Horizontal"
-                    Spacing="4"
+                    Spacing="6"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
                     Background="Transparent"
@@ -648,6 +648,7 @@
           <Grid x:Name="PeerSurface" Visibility="Collapsed">
             <ContentControl
               x:Name="PeerDrawing"
+              IsTabStop="False"
               HorizontalContentAlignment="Stretch"
               VerticalContentAlignment="Stretch"
             />
@@ -1054,7 +1055,7 @@
           <StackPanel
             Orientation="Horizontal"
             HorizontalAlignment="Right"
-            Spacing="12"
+            Spacing="{StaticResource ButtonSpacing}"
             Margin="16,12,16,0"
             Visibility="{x:Bind controls:Visibilities.Unless(Model.IsEditingTrackers), Mode=OneWay}"
           >

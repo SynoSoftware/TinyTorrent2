@@ -110,7 +110,9 @@ large library neither floods the alert queue nor waits a timer interval between
 batches. A dropped status alert releases pending requests for retry on the next
 round. Replies update the ordinary torrent status,
 so policy reads one authority without holding up window commands.
-The ratio denominator is the greater of downloaded and verified bytes; seeding
+The ratio denominator is the greater of downloaded and verified bytes, and the
+Ratio column uses the same denominator, so the person can compare it with the
+limit; seeding
 time excludes paused time. Explicit Resume or Force of completed content saves a
 per-torrent exemption, so it does not pause again immediately or after restart.
 

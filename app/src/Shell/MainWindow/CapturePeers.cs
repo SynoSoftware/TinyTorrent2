@@ -1831,7 +1831,8 @@ public sealed partial class MainWindow
             void Keeps(MapRenderer.Inspection rested)
             {
                 if (inspector.Places?.SetEquals(mergedPlaces) != true || !ReferenceEquals(inspector.ShownPeers, mergedRows)
-                    || rested.Highlight.Chosen?.SetEquals(mergedPlaces) != true)
+                    || rested.Destinations.Any(destination =>
+                        destination.Holds(mergedPlaces) && !rested.Highlight.IsMarked(destination)))
                     throw new InvalidOperationException("A zoom changed the chosen places, their rows or their marks.");
             }
             var zoomedIn = await Rest(MapViewport.MaxZoom, viewport.Coordinates(merged.Point));

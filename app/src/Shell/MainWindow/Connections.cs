@@ -140,7 +140,8 @@ public sealed partial class MainWindow
     private async void OnMapKey(object sender, KeyRoutedEventArgs args)
     {
         if (
-            args.Key != VirtualKey.Escape
+            args.Handled
+            || args.Key != VirtualKey.Escape
             || _mapReturn is null
             || Model.Page != WindowPage.Torrents
             || HasDialog

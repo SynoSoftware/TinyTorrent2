@@ -22,7 +22,11 @@
         Text="{x:Bind Model.Summary, Mode=OneWay}"
         Style="{StaticResource TinyTorrentBodyTextStyle}"
       />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+      <StackPanel
+        Grid.Column="1"
+        Orientation="Horizontal"
+        Spacing="{StaticResource ButtonSpacing}"
+      >
         <Button
           Style="{StaticResource TinyTorrentSubtleButtonStyle}"
           Click="OnExpand"

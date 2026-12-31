@@ -260,7 +260,6 @@ public sealed partial class Inspector : INotifyPropertyChanged
         get => _trackerInput;
         set
         {
-            value = value.ReplaceLineEndings("\n");
             if (_trackerInput == value)
                 return;
             _trackerInput = value;
@@ -908,8 +907,6 @@ public sealed partial class Inspector : INotifyPropertyChanged
         IsReplacing = IsVisible && IsAvailable;
         History = null;
         _failure = null;
-        if (!CanShow(_section))
-            _section = InspectorSection.Peers;
         Invalidate();
         Refresh();
         QueueRead();
@@ -1349,12 +1346,14 @@ public sealed partial class Inspector : INotifyPropertyChanged
     {
         if (Trackers is null)
             return;
+        // The draft keeps the text box's own line separator, a carriage return, because
+        // another text written back to the box moves the caret to the start.
         _trackerOriginal = string.Join(
-            "\n\n",
+            "\r\r",
             Trackers
                 .GroupBy(tracker => tracker.Tier)
                 .OrderBy(group => group.Key)
-                .Select(group => string.Join("\n", group.Select(tracker => tracker.Url)))
+                .Select(group => string.Join("\r", group.Select(tracker => tracker.Url)))
         );
         _trackerInput = _trackerOriginal;
         _editingTrackers = true;
@@ -1374,7 +1373,7 @@ public sealed partial class Inspector : INotifyPropertyChanged
         }
         var trackers = new List<object>();
         var tier = 0;
-        foreach (var line in _trackerInput.Split('\n'))
+        foreach (var line in _trackerInput.ReplaceLineEndings("\n").Split('\n'))
         {
             var url = line.Trim();
             if (url.Length == 0)

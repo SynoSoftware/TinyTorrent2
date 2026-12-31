@@ -12,6 +12,7 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
     <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions>
@@ -211,16 +212,6 @@
                     controls:Trimming.ShowsToolTip="True"
                   />
                 </CheckBox>
-                <!-- An empty TextBlock still takes a line, so the line
-                     collapses until another torrent shares the folder. -->
-                <TextBlock
-                  Text="{x:Bind Model.AddDraft.Shared, Mode=OneWay}"
-                  Style="{StaticResource TinyTorrentBodyTextStyle}"
-                  controls:Trimming.ShowsToolTip="True"
-                  Visibility="{x:Bind Model.AddDraft.IsShared, Mode=OneWay}"
-                  MaxLines="1"
-                  IsTextSelectionEnabled="True"
-                />
               </StackPanel>
             </StackPanel>
           </Border>
@@ -423,6 +414,7 @@
             </ListView>
             <ContentControl
               x:Name="FileHost"
+              IsTabStop="False"
               HorizontalContentAlignment="Stretch"
               VerticalContentAlignment="Stretch"
               Visibility="{x:Bind Model.AddDraft.HasFiles, Mode=OneWay}"
@@ -432,9 +424,22 @@
         </Grid>
       </Border>
     </Grid>
-    <InfoBar
+    <!-- Under both sides, because a narrow window hides the folder's side. An
+         empty TextBlock still takes a line, so the line collapses until
+         another torrent shares the folder. -->
+    <TextBlock
       Grid.Row="2"
-      Margin="0,16,0,0"
+      Margin="0,12,0,0"
+      Text="{x:Bind Model.AddDraft.Shared, Mode=OneWay}"
+      Style="{StaticResource TinyTorrentBodyTextStyle}"
+      controls:Trimming.ShowsToolTip="True"
+      Visibility="{x:Bind Model.AddDraft.IsShared, Mode=OneWay}"
+      MaxLines="1"
+      IsTextSelectionEnabled="True"
+    />
+    <InfoBar
+      Grid.Row="3"
+      Margin="0,12,0,0"
       IsClosable="False"
       IsOpen="{x:Bind Model.AddDraft.HasError, Mode=OneWay}"
       Visibility="{x:Bind Model.AddDraft.HasError, Mode=OneWay}"

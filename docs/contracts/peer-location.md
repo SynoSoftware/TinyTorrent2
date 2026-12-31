@@ -393,7 +393,9 @@ selected routes use the same transparency and fades with a two-DIP stroke.
 They retain transfer colours while table rows are selected; every route that
 holds a chosen place uses highlight ink when no table rows are selected. Location marks remain
 outside it. Drawing stops when the map leaves the visible inspector.
-Redraws follow changed observations, view transforms, inspection or appearance.
+Redraws follow changed observations, view transforms, the chosen places, the
+selected peers or appearance. The pointed place changes only its marker, which
+the game loop draws over the picture.
 An unchanged, clamped pan or zoom does not request another frame. Navigation
 requests redraw directly through Win2D so dragging does not wait for the activity
 timer; that timer runs only while visible activity styling is interpolating.
@@ -535,9 +537,12 @@ control with a new device stays hidden until it has shown its first frame,
 because until then it can show black.
 
 The map's picture is drawn again only when the view needs a new one, as
-described above, or the appearance, inspection, a pending
-rebuild or what it draws of the places changes: their arcs, role kinds,
-activity, colour and strengths. A strength change below one colour level is
+described above, or the appearance, the chosen places, the selected peers, a
+pending rebuild or what it draws of the places changes: which places have an
+arc, the order and direction of the arcs, the shading of estimated countries,
+and the strengths of both. A pointed place, a peer's role or a place without an
+arc changes only the markers, so the map publishes them with the picture it has.
+A strength change below one colour level is
 kept for later, so a steady transfer redraws nothing. Border strokes that a
 picture drew from another scale are replaced on the render worker.
 `MapRenderer` composes a drawing from `MapLand` and `MapArcs`, which each own the
@@ -709,7 +714,7 @@ interpolation.
 | Fit to window | Corner button | Ctrl+0, main keyboard or numpad |
 | View and map detail menu | Right-click or inspector ellipsis | Menu key or Shift+F10 |
 | Inspect locations | Click or hover as before | Plain arrows continue location inspection and reveal an off-screen destination |
-| Cancel drag | — | Escape restores the view from before the drag; outside a drag, existing selection clearing remains available |
+| Cancel drag | — | Escape restores the view from before the drag; outside a drag, it clears the chosen place and the selected peers, and with nothing to clear it leaves the full-window map |
 
 Right-click shows the inspector's existing flyout instance, so right-click and the
 ellipsis share commands, live state and the same icon-led native menu headings.

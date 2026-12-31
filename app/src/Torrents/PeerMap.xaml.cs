@@ -242,6 +242,9 @@ public sealed partial class PeerMap : UserControl
         {
             if (_selected is not null && (_model.Places is not { } places || !_selected.Holds(places)))
                 _selected = null;
+            // The choice can change while the picture marks the same destinations, so no new
+            // picture would ask for this.
+            Describe();
             Invalidate();
             return;
         }

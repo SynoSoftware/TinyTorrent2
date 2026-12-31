@@ -682,7 +682,7 @@
     "destination_in_use": "Otro torrent usa archivos en esta carpeta. Elige otra carpeta.",
     "destination_exists": "Un archivo de destino tiene un tamaño diferente. Se han conservado ambas copias.",
     "same_location": "Los archivos ya están ahí, en otra ruta.",
-    "move_failed": "No se pudieron mover los archivos. Siguen en su carpeta original.",
+    "move_failed": "Los archivos siguen en su carpeta original.",
     "move_source_unavailable": "No se puede acceder a la carpeta original.",
     "move_destination_unavailable": "Destino no disponible. Elige otra carpeta.",
     "move_interrupted": "El traslado se interrumpió. Elige la carpeta que tiene ahora los archivos.",
@@ -802,6 +802,8 @@
   "torrent_errors": {
     "unknown": "Este torrent requiere atención.",
     "move_failed": "No se pudieron mover los archivos.",
+    "move_source_unavailable": "Movimiento fallido: No se puede acceder a la carpeta original.",
+    "move_destination_unavailable": "Movimiento fallido: Destino no disponible. Elige otra carpeta.",
     "move_interrupted": "Movimiento interrumpido: Elige la carpeta con los archivos y muévelos de nuevo.",
     "move_unfinished": "Movimiento en pausa: Elige si quieres continuar las tareas pendientes.",
     "destination_exists": "Movimiento fallido: El destino contiene un archivo o carpeta en conflicto.",

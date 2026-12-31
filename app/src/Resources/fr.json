@@ -682,7 +682,7 @@
     "destination_in_use": "Un autre torrent utilise des fichiers de ce dossier. Choisissez-en un autre.",
     "destination_exists": "Un fichier à destination a une taille différente. Les deux copies ont été conservées.",
     "same_location": "Les fichiers y sont déjà, sous un autre chemin.",
-    "move_failed": "Impossible de déplacer les fichiers. Ils se trouvent toujours dans leur dossier d’origine.",
+    "move_failed": "Les fichiers se trouvent toujours dans leur dossier d’origine.",
     "move_source_unavailable": "Le dossier d’origine est inaccessible.",
     "move_destination_unavailable": "Destination indisponible. Choisissez un autre dossier.",
     "move_interrupted": "Déplacement interrompu. Choisissez le dossier où sont les fichiers.",
@@ -802,6 +802,8 @@
   "torrent_errors": {
     "unknown": "Ce torrent nécessite votre attention.",
     "move_failed": "Échec du déplacement.",
+    "move_source_unavailable": "Échec du déplacement : Le dossier d’origine est inaccessible.",
+    "move_destination_unavailable": "Échec du déplacement : Destination indisponible. Choisissez un autre dossier.",
     "move_interrupted": "Déplacement interrompu : Choisissez le dossier des fichiers et recommencez le déplacement.",
     "move_unfinished": "Déplacement en pause : Décidez de la suite des tâches inachevées.",
     "destination_exists": "Échec du déplacement : Un élément de la destination est en conflit.",

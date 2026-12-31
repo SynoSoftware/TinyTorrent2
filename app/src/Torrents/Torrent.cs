@@ -48,12 +48,10 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
     public long Remaining => Size - Completed;
     public double? Eta =>
         _connected && DownloadRate > 0 && Remaining > 0 ? Remaining / DownloadRate : null;
-    public double Ratio =>
-        Downloaded == 0
-            ? Uploaded == 0
-                ? 0
-                : double.PositiveInfinity
-            : (double)Uploaded / Downloaded;
+    // The engine's ratio limit divides by the same number, so files that were
+    // already on the disk count as downloaded.
+    private long RatioBase => Math.Max(Downloaded, Completed);
+    public double Ratio => RatioBase == 0 ? 0 : (double)Uploaded / RatioBase;
     public TorrentState State { get; private set; }
 
     // Whether the person paused the torrent, or a seeding limit ended it: its
@@ -247,8 +245,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
                     ? strings.Get("notifications", "torrent_stopped")
                     : strings.Format("errors", "torrent_stopped", reason);
             }
-            var message = ErrorCode == "move_destination_unavailable" ? strings.Get("errors", ErrorCode) : strings.Find("torrent_errors", ErrorCode)
-                ?? strings.Get("torrent_errors", "unknown");
+            var message = strings.Find("torrent_errors", ErrorCode) ?? strings.Get("torrent_errors", "unknown");
             return detail.Length == 0
                 ? message
                 : strings.Format("errors", "line", message.TrimEnd('.', '。'), detail);
@@ -257,7 +254,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
     public string SizeText => strings.Bytes(Size);
     public string DownloadedText => strings.Bytes(Downloaded);
     public string UploadedText => strings.Bytes(Uploaded);
-    public string ProgressText => Progress.ToString("P1", CultureInfo.CurrentCulture);
+    public string ProgressText => Strings.Percent(Progress);
     public string DownloadText =>
         OpensConnections ? strings.Rate(DownloadRate) : Strings.NoValue;
     public string UploadText =>
@@ -267,10 +264,7 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
     public string UploadName =>
         strings.Format("units", "detail", strings.Get("columns", "up"), UploadText);
     public string EtaText => Eta is { } seconds ? strings.Duration(seconds) : Strings.NoValue;
-    public string RatioText =>
-        double.IsPositiveInfinity(Ratio)
-            ? "∞"
-            : Ratio.ToString(Downloaded == 0 ? "N0" : "N2", CultureInfo.CurrentCulture);
+    public string RatioText => Ratio.ToString(RatioBase == 0 ? "N0" : "N2", CultureInfo.CurrentCulture);
     public string SeedsText => strings.Format("units", "swarm", SeedCount, SwarmSeedCount);
     public string PeersText => strings.Format("units", "swarm", LeecherCount, SwarmLeecherCount);
     public string SeedsName => strings.Format("inspector", "swarm", SeedCount, SwarmSeedCount);
@@ -420,8 +414,8 @@ public sealed class Torrent(string torrentId, Strings strings, Func<string, stri
         (new(nameof(Remaining)), Fields.Size | Fields.Completed),
         (new(nameof(Eta)), Fields.Connected | Fields.DownloadRate | Fields.Size | Fields.Completed),
         (new(nameof(EtaText)), Fields.Connected | Fields.DownloadRate | Fields.Size | Fields.Completed),
-        (new(nameof(Ratio)), Fields.Downloaded | Fields.Uploaded),
-        (new(nameof(RatioText)), Fields.Downloaded | Fields.Uploaded),
+        (new(nameof(Ratio)), Fields.Downloaded | Fields.Completed | Fields.Uploaded),
+        (new(nameof(RatioText)), Fields.Downloaded | Fields.Completed | Fields.Uploaded),
         (new(nameof(State)), Fields.State),
         (new(nameof(Status)), Fields.State),
         (new(nameof(StatusGlyph)), Fields.State),

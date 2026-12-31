@@ -323,7 +323,8 @@ public sealed partial class PeerMap
             Describe(displayed);
             Invalidate();
         }
-        else if (args.Key == VirtualKey.Escape)
+        // With nothing to clear, Escape stays unhandled and leaves the full-window map.
+        else if (args.Key == VirtualKey.Escape && (_model.Places is not null || _selectedPeers.Count > 0))
         {
             SelectPeers([]);
             Choose(null, displayed);

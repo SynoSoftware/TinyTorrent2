@@ -163,8 +163,8 @@ The check box always gives the size of all the downloaded files, because it
 names the files; a size of only the recyclable part would read "Delete files
 0 B" for files on a network share. Its label is the same in every mode, because
 the line under it says how the files go. A .torrent file that cannot be
-recycled follows the downloaded files: it is deleted permanently only when they
-are.
+recycled stays on disk, because the line under its check box says that it goes
+to the Recycle Bin.
 
 Only Remove
 saves the check boxes for the next removal. Add, Remove torrents, the
@@ -370,7 +370,9 @@ Enter in the folder field commits the typed path and invokes Add through the
 dialog's default button. Add itself asks the engine which torrents use files at
 a folder the person just typed, so it never waits for the once-a-second check.
 When the answer names torrents that the dialog did not show yet, Add stops and
-the dialog names them; the next Add goes through. When the recent-folders list
+the dialog names them; the next Add goes through. Their line stands under both
+sides, above the error bar, because a narrow window hides the folder's side.
+When the recent-folders list
 is open, Enter only selects its folder, so choosing a recent folder does not
 submit the dialog.
 Free-space reads run off the UI thread, including for network paths. An unavailable
@@ -749,7 +751,8 @@ depend on a normal window close.
 With no torrent selected, Peers shows all torrents and Speed shows session
 history. With multiple torrents selected, both sections combine only that
 selection. General, Files, Trackers and Pieces require one torrent and are
-disabled otherwise; leaving one of them for an aggregate scope selects Peers.
+disabled otherwise. When the selection changes to several torrents, the chosen
+section stays, and the pane shows how many torrents are selected.
 Scope normally follows the selection. The toolbar and View menu offer Selected
 connections map (Ctrl+M) and All connections map (Ctrl+Shift+M). Selected is
 available only with a transfer selection on Torrents; All is also available from
@@ -758,8 +761,9 @@ choose Map only and maximise the pane. The selected scope stays on those
 transfers even when a table filter drops their rows; All includes new transfers
 as they arrive. Neither command changes the table's selection or filters.
 Another torrent, selection, scope or place on the map is another list, so the
-peers table shows it at once, from its first row and without animation. A
-torrent that joins or leaves the scope by itself changes the rows in place,
+peers table shows it at once, from its first row and without animation. When the
+window has the peers of only some of the chosen torrents, the table starts with
+those, and the others join as they arrive. A torrent that joins or leaves the scope by itself changes the rows in place,
 because a jump to the first row would then come from nothing the person did.
 The window layout remembers an open map and its scope, so a window closed on
 the map opens on it again, over the restored workspace that Back returns to.
@@ -767,7 +771,9 @@ A new installation, which has no saved window layout, opens on All connections
 map, because the world map makes a better first view than an empty table; the
 menu bar keeps Add, and a drop anywhere on the window adds a torrent.
 One temporary entry in window navigation restores the caller's workspace,
-filter pane and inspector presentation through Back, Alt+Left or Escape. Choosing
+filter pane and inspector presentation through Back, Alt+Left or Escape. With
+focus on the map, Escape first cancels a drag or clears a choice in the map.
+Choosing
 another map scope retains that original return point. An explicit layout change,
 including filters, toolbar, inspector open/close, compact/restore, section or peer
 view, discards the return point and continues with the chosen layout, because
@@ -824,8 +830,8 @@ Files, Peers and Trackers have no extra horizontal table padding: TableView owns
 their row and header spacing. A table directly below the pane header has an
 eight-pixel top gap, so its header stays distinct from the pane divider.
 Toolbars and non-table content keep their content insets. Edit and Reannounce
-sit above the table at the right, with equal widths and twelve-pixel spacing
-between buttons and above and below the command row. They are immediate table
+sit above the table at the right, with equal widths, eight pixels between the
+buttons, and twelve above and below the command row. They are immediate table
 commands, not dialog completion actions.
 
 Apply individual choices and explicit file commands through the same commit
@@ -1148,10 +1154,13 @@ rule below preserve its visual language. Change that design only with
   square, which a click and the arrow keys, Home, and End set; the first arrow
   key selects the first square, and Up and Down stay put at the first and last
   rows, as a Fluent grid does. The selection stays on the same pieces when a
-  resize regroups the squares; leaving the view or choosing another torrent
-  clears it with the map's data. The selected square keeps its accent outline,
-  as Fluent marks selection, when the map loses focus, because the detail line
-  can still describe it. Pointing at a square gives it a thinner outline without
+  resize regroups the squares, and when the person opens another section of the
+  inspector and comes back. It is cleared with the map's data: when the
+  inspector closes, another page opens, several torrents are selected, or a
+  torrent with another number of pieces is chosen. The selected square keeps its
+  accent outline, as Fluent marks selection, when the map loses focus, because
+  the detail line can still describe it. Pointing at a square gives it a thinner
+  outline without
   moving the selection, because a pointer passing over the map must not move the
   keyboard's place. A key press is the latest input, so it shows the selected
   square until the pointer moves again. The selected square's detail line is the

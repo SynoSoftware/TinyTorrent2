@@ -682,7 +682,7 @@
     "destination_in_use": "Another torrent uses files in this folder. Choose another folder.",
     "destination_exists": "A destination file has a different size. Both copies were kept.",
     "same_location": "The files are already there, under another path.",
-    "move_failed": "Couldn't move the files. They're still in their original folder.",
+    "move_failed": "The files are still in their original folder.",
     "move_source_unavailable": "The original folder can't be reached.",
     "move_destination_unavailable": "Destination unavailable. Choose another folder.",
     "move_interrupted": "The move was interrupted. Choose the folder that has the files now.",
@@ -799,6 +799,8 @@
   "torrent_errors": {
     "unknown": "This torrent needs attention.",
     "move_failed": "Move failed.",
+    "move_source_unavailable": "Move failed: The original folder can't be reached.",
+    "move_destination_unavailable": "Move failed: Destination unavailable. Choose another folder.",
     "move_interrupted": "Move interrupted: Choose the folder holding the files and try Move again.",
     "move_unfinished": "Move paused: Choose whether to continue unfinished tasks.",
     "destination_exists": "Move failed: The destination contains a conflicting file or folder.",

@@ -72,7 +72,9 @@ public sealed class Pieces
             cancellation.ThrowIfCancellationRequested();
             if (Verified[index])
                 states[index] = PieceKind.Verified;
-            else if (Downloading.ContainsKey(index))
+            // libtorrent keeps a partly received piece in its queue after its last source left.
+            else if (Downloading.TryGetValue(index, out var received)
+                && (received >= 1 || PeerCount == 0 || Availability[index] > 0))
                 states[index] = PieceKind.Downloading;
             else if (PeerCount == 0)
                 states[index] = PieceKind.Missing;

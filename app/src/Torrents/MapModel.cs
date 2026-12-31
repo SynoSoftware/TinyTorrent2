@@ -17,7 +17,6 @@ internal sealed class MapModel(Inspector owner) : INotifyPropertyChanged
     private string? _language;
     internal object Subject => owner.PeerSubject;
     internal int PeerVersion => owner.PeerVersion;
-    internal Dictionary<string, Group> Countries { get; private set; } = [];
     internal List<Destination> Destinations { get; private set; } = [];
     internal Location? Origin { get; private set; }
     internal GeoPoint? OriginPoint { get; private set; }
@@ -264,7 +263,6 @@ internal sealed class MapModel(Inspector owner) : INotifyPropertyChanged
 
     internal void Apply(Presentation presentation)
     {
-        Countries = presentation.Countries;
         Destinations = presentation.Destinations;
         OriginPoint = presentation.Origin;
     }
@@ -377,9 +375,6 @@ internal sealed class MapModel(Inspector owner) : INotifyPropertyChanged
         internal int Active { get; private set; }
         internal double Down { get; private set; }
         internal double Up { get; private set; }
-
-        /// <summary>Whether it downloads at least as much as it uploads, which sets an estimated country's glow colour.</summary>
-        internal bool Downloads => Down >= Up;
 
         /// <summary>
         /// The regions its estimated distribution places peers in, most populous

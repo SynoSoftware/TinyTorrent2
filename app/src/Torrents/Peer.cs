@@ -31,7 +31,7 @@ public sealed class Peer : INotifyPropertyChanged
     public string ProgressText =>
         State == PeerState.Known
             ? Strings.NoValue
-            : Progress.ToString("P1", CultureInfo.CurrentCulture);
+            : Strings.Percent(Progress);
     public string DownloadText =>
         State is PeerState.Known or PeerState.Unknown ? Strings.NoValue : _text.Rate(DownloadRate);
     public string UploadText =>

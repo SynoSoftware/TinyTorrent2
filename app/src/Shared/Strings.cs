@@ -274,6 +274,10 @@ public sealed class Strings
     public string RateUnit(RateScale scale) =>
         Get("units", scale == RateScale.KibPerSecond ? "kib_per_second" : "mb_per_second");
 
+    /// <summary>A progress from 0 to 1 as a percentage, which reads 100% only when it is complete.</summary>
+    internal static string Percent(double progress) =>
+        (progress < 1 ? Math.Min(progress, .999) : progress).ToString("P1", CultureInfo.CurrentCulture);
+
     // A speed limit in bytes per second, or NoValue while it is not known.
     public string SpeedLimit(double? bytes)
     {

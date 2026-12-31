@@ -397,8 +397,13 @@ public sealed partial class InspectorPane : UserControl
         }
         if (_library is not null || sender.SelectedItem is not { Tag: InspectorSection section })
             return;
-        Refresh();
-        await Model.Navigate(section);
+        var navigation = Model.Navigate(section);
+        // The old tab stays marked while an unfinished edit decides whether the person can leave.
+        if (Model.Section != section)
+        {
+            Refresh();
+        }
+        await navigation;
     }
 
     private void Refresh(bool workspace = false)

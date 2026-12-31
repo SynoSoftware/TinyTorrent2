@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Text.Json;
 using Syno.TinyTorrent.Shared;
 
@@ -808,7 +807,7 @@ public sealed class FileNode : INotifyPropertyChanged
         : Math.Clamp((double)downloaded / _size, 0, 1);
     public string ProgressText =>
         _missing ? _owner.Text.Get("files", "missing")
-        : Progress?.ToString("P1", CultureInfo.CurrentCulture) ?? Strings.NoValue;
+        : Progress is { } progress ? Strings.Percent(progress) : Strings.NoValue;
     public double ProgressValue => Progress ?? 0;
     public bool IsIndeterminate => Progress is null;
     public bool IsComplete => Progress is >= 1;

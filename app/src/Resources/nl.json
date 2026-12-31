@@ -682,7 +682,7 @@
     "destination_in_use": "Een andere torrent gebruikt bestanden in deze map. Kies een andere map.",
     "destination_exists": "Een doelbestand heeft een andere grootte. Beide kopieën zijn behouden.",
     "same_location": "De bestanden staan daar al, onder een ander pad.",
-    "move_failed": "De bestanden konden niet worden verplaatst. Ze staan nog in hun oorspronkelijke map.",
+    "move_failed": "De bestanden staan nog in hun oorspronkelijke map.",
     "move_source_unavailable": "De oorspronkelijke map is onbereikbaar.",
     "move_destination_unavailable": "Doelmap niet beschikbaar. Kies een andere map.",
     "move_interrupted": "Het verplaatsen is onderbroken. Kies de map waar de bestanden nu staan.",
@@ -799,6 +799,8 @@
   "torrent_errors": {
     "unknown": "Deze torrent heeft aandacht nodig.",
     "move_failed": "Verplaatsen mislukt.",
+    "move_source_unavailable": "Verplaatsen mislukt: De oorspronkelijke map is onbereikbaar.",
+    "move_destination_unavailable": "Verplaatsen mislukt: Doelmap niet beschikbaar. Kies een andere map.",
     "move_interrupted": "Verplaatsen onderbroken: Kies de map met de bestanden en verplaats opnieuw.",
     "move_unfinished": "Verplaatsen gepauzeerd: Kies of je onvoltooide taken wilt voortzetten.",
     "destination_exists": "Verplaatsen mislukt: De bestemming bevat een conflicterend item.",

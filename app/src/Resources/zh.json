@@ -682,7 +682,7 @@
     "destination_in_use": "其他种子正在使用此文件夹中的文件。请选择其他文件夹。",
     "destination_exists": "目标位置的某个文件大小不同。两份文件均已保留。",
     "same_location": "文件已在该位置，只是路径不同。",
-    "move_failed": "无法移动文件。文件仍在原文件夹中。",
+    "move_failed": "文件仍在原文件夹中。",
     "move_source_unavailable": "原文件夹无法访问。",
     "move_destination_unavailable": "目标位置不可用。请选择其他文件夹。",
     "move_interrupted": "移动已中断。请选择文件当前所在的文件夹。",
@@ -802,6 +802,8 @@
   "torrent_errors": {
     "unknown": "此种子需要处理。",
     "move_failed": "移动失败。",
+    "move_source_unavailable": "移动失败：原文件夹无法访问。",
+    "move_destination_unavailable": "移动失败：目标位置不可用。请选择其他文件夹。",
     "move_interrupted": "移动已中断：请选择存放文件的文件夹，然后重试移动。",
     "move_unfinished": "移动已暂停：请选择是否继续未完成的任务。",
     "destination_exists": "移动失败：目标位置包含冲突的文件或文件夹。",
