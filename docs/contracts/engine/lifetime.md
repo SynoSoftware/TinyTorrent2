@@ -378,10 +378,14 @@ The final save also starts when the window's process has ended, or when the
 window has not responded to `close` within 5 seconds, because a frozen window
 must not cost the engine its final save. The window sends `close_reply` with
 `waiting` as soon as it starts to close, so only a frozen one stays silent. It
-has until 1 second before the limit to end by itself. Once everything is saved,
-the engine ends it then and uses that second to wait until Windows has removed
-it, because `--exit` reports a window that still runs, and Setup stops there.
-When the limit itself ends Exit, nothing waits for that.
+cannot hide itself either, so the engine ends it after those 5 seconds.
+
+A window that answered, or that the person closed before Exit and that still
+saves its state, has until 1 second before the limit to end by itself.
+Once everything is saved, the engine ends it then and uses that second to wait
+until Windows has removed it, because `--exit` reports a window that still
+runs, and Setup stops there. When the limit itself ends Exit, nothing waits for
+that.
 
 Exit ends a window that has not appeared yet at once and saves without waiting
 for it. Such a window has not sent `ready` and is not on screen, so the person
@@ -421,9 +425,9 @@ replaced its torrent's handle stops: once Exit starts, its end leaves the old
 handle in place, which Exit pauses and saves. From the probe or check that
 finds lost files until a reload succeeds, each save of the torrent leaves out
 the pieces of those files, so the next start downloads only those files again instead of checking
-every file. Pending priority edits, the torrents' pauses and the final
-transfer sample get 2 seconds each; one that times out is logged and Exit
-continues, because the resume data still records what each torrent has.
+every file. Pending priority edits and the torrents' pauses get 2 seconds
+each; one that times out is logged and Exit continues, because the resume data
+still records what each torrent has.
 
 After the final save, the work that still runs gets 1 second to end: a job on
 a drive's worker, such as a rename to a final name, a mark of the web or a

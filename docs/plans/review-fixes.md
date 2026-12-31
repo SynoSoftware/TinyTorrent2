@@ -19,7 +19,7 @@ Another session then attacked the whole list, and this session checked its main 
 
 On 30 December 2026, 102 items are fixed, 14 are dropped, 39 are postponed in [review-later.md](review-later.md), and 5 are open: 245, 248, 268, 269 and 270. Other reviewers challenged every fix. Those fixes are committed.
 
-On 31 December 2026 a second review read only the engine's Exit code. It gave items 271 to 278, all open. One reader found 11 points, another reviewer challenged each of them in the code and in 261 logged Exits and added 3, and the reader checked the reviewer's claims again. The result is 8 items, 2 uncertain points and 4 refusals; the third uncertain point and the fifth refusal came out of the challenge. Nothing was built or run for it.
+On 31 December 2026 a second review read only the engine's Exit code. It gave items 271 to 278, all fixed on the same day. One reader found 11 points, another reviewer challenged each of them in the code and in 261 logged Exits and added 3, and the reader checked the reviewer's claims again. The result is 8 items, 2 uncertain points and 4 refusals; the third uncertain point and the fifth refusal came out of the challenge. Another reviewer then looked for regressions in the fixes and found one, a window that was closed just before Exit, which is corrected.
 
 None of the listed faults comes from the fixes of items 1 to 110. Nobody has used the app with those fixes yet.
 
@@ -33,7 +33,7 @@ The items that nobody is sure about, 39 of them, are in [review-later.md](review
 | B | Fluent 2 names a gap by its size (`Size80`). Keep our names that say what the gap is (`ButtonSpacing`)? | Yes, as an exception to the token rule. `Size80` says no more than 8, and the owner's pharmacy app uses the same names. | | item 194 |
 | C | With a proxy or adapter set, may Setup download a missing Microsoft runtime directly? | No. The owner's route ruling forbids a bypass. The person installs the runtime by hand, in the rare release that needs a newer one. | No, already given by the ruling "Network route" | item 135 |
 | G | When several torrents are selected, may the details pane stay on General and say how many are selected? Today the third selected torrent moves it to Peers, and a contract sentence asks for that. | Yes. The person did not choose another section, and the second selected torrent does not move it either. | Decided as recommended, as for A. | item 146 |
-| H | A window that does not answer Exit for 5 seconds: may the engine end it then, instead of after 9 seconds? Input that was not saved in that window is lost in both cases, unless the window recovers in those 4 seconds. | Yes. The owner said on 31 December 2026 that a delay is worse than losing some data. | | item 271 |
+| H | A window that does not answer Exit for 5 seconds: may the engine end it then, instead of after 9 seconds? Input that was not saved in that window is lost in both cases, unless the window recovers in those 4 seconds. | Yes. The owner said on 31 December 2026 that a delay is worse than losing some data. | Decided as recommended. | item 271 |
 
 If an answer differs:
 - H, no: item 271 is dropped.
@@ -384,14 +384,15 @@ Settled in the reviews, and not open:
 - **Conditions:** the owner ruling "Delete files never waits for other work" in `docs/contracts/engine/files.md`.
 
 ### 271. A window that stopped responding stays about 4 seconds longer than Exit needs it
-- **State:** open. Review of the Exit code, 31 December 2026. It waits for decision H.
+- **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
 - **Where:** `engine/src/Desktop/Window.cpp`, `OnTimer` 623-630 and `OnCloseReply` 480-503; `engine/src/Desktop/Application.cpp`, `EndWindow`
 - **What happens:** The window hides itself, so one that stopped responding stays on screen after Exit. After 5 seconds the engine gives up on it and saves, which takes about a second. Then the engine still waits for that window until 9 seconds. The tray icon is already gone, and the dead window is still there.
 - **From the check:** True. `lifetime.md` states this wait on purpose, but not as an Owner ruling. How often a window stops responding at Exit is not measured.
 - **Fix:** When the 5 seconds pass, end the window's process and save, as `Window::Close` does for a window that has not appeared.
 - **Conditions:**
-  - A window that answered `closing` keeps its time until 9 seconds, because it saves its last file then. `OnCloseReply` does not clear the deadline for `closing` today, only for `waiting`, so it must clear it there too. This session found that after the challenge, so nobody challenged it.
+  - A window that answered `closing` keeps its time until 9 seconds, because it saves its last file then. `OnCloseReply` does not clear the deadline for `closing` today, only for `waiting`, so it must clear it there too.
   - A window that answered `waiting` asks the person something and keeps today's behavior.
+  - A window that the person closed before Exit is hidden, has no connection and may still save its layout, so it keeps its time too. The check for regressions found this case.
   - A headless engine has no right to end the window. That call then fails, and today's wait stays.
   - The contract paragraph "It has until 1 second before the limit to end by itself" changes with it.
 
@@ -1108,7 +1109,7 @@ Settled in the reviews, and not open:
 - **Conditions:** No plural library. Some `_one` messages in French and Portuguese have no number (for example `remove.title_one`). They are asked for only with a count of one or more; check this for each caller that can pass 0. The engine's counted messages start at one and do not change.
 
 ### 272. Exit waits up to 2 seconds for torrents that are still loading
-- **State:** open. Review of the Exit code, 31 December 2026.
+- **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
 - **Where:** `engine/src/Engine/Shutdown.cpp`, `ContinueShutdown` 226-236
 - **What happens:** Exit waits until each running torrent confirms its pause, 2 seconds at most. It leaves out torrents that check their files, but not those whose resume data libtorrent still checks right after the start. One Exit 2 seconds after the start waited 3 seconds, with 16 lines `pause_timeout` in the log.
 - **From the check:** True and safe. `docs/contracts/engine/libtorrent.md` already says that Exit does not wait for a torrent that checks, and `Checks()` in `engine/src/Completion.cpp` covers both states. libtorrent saves the untouched pieces in that state.
@@ -1116,7 +1117,7 @@ Settled in the reviews, and not open:
 - **Conditions:** none
 
 ### 273. During Exit, the engine can still open a popup and start other work
-- **State:** open. Review of the Exit code, 31 December 2026.
+- **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
 - **Where:** `engine/src/Desktop/Application.cpp`, `Tick` 660-712
 - **What happens:** `engine_->Tick()` can report the end of Exit, which closes the popup and removes the tray icon. The same `Tick` then goes on and calls `toasts_->Notify()`. A popup that is due opens after the tray icon is gone, and it does not respond while the engine waits for the window. `CheckPrograms` can also start a lookup on a drive that the engine's end waits for.
 - **From the check:** True, and worse than first described. How often a popup is due during Exit is not measured.
@@ -1124,7 +1125,7 @@ Settled in the reviews, and not open:
 - **Conditions:** Return before `TakeToasts()`, so that a cancelled Exit still shows its toasts. The two tests for Exit in `AddSources` then go, because only `Tick` calls it.
 
 ### 274. The time limits inside Exit run up to a second late
-- **State:** open. Review of the Exit code, 31 December 2026.
+- **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
 - **Where:** `engine/src/Desktop/Application.cpp`, `tickInterval` 47 and `Shutdown`
 - **What happens:** When nothing wakes the engine, only its 1-second timer looks at the limits of 1 and 2 seconds. A limit of 2 seconds can take 3.
 - **From the check:** True, low value. Since 9 December, 1 of 164 Exits needed 3 seconds before the save, and that is the case of item 272.
@@ -1386,14 +1387,14 @@ Settled in the reviews, and not open:
 - **Conditions:** Delete each message in all six catalogues, because they must hold the same keys.
 
 ### 275. Exit has a separate step, with its own time limit, for the transfer totals
-- **State:** open. Review of the Exit code, 31 December 2026. The reviewer proposed the removal; the order in libtorrent was read afterwards, so nobody challenged this form.
+- **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
 - **Where:** `engine/src/Engine/Shutdown.cpp` 260-280; `engine/src/Engine/Alerts.cpp` 126-130 and 694-695; `engine/inc/Engine/State.h` 572 and `ShutdownPhase::Sampling`; `docs/contracts/engine.md` 256-257
 - **What happens:** After the pause, Exit asks libtorrent for the final totals, waits up to 2 seconds for them, saves the whole settings document, and only then saves the torrents. The last save of Exit writes the same totals again. That is a phase, a limit, a field and two branches for one number.
 - **Fix:** Call `post_session_stats()` right after `session->pause()` and do not wait for the answer. libtorrent handles both calls in this order (`session_handle.cpp` 180 and 524), so the totals are still taken after the pause. The answer sets `transferred`, and the last `SaveDocument` writes it. Remove the phase, its limit, `transfersRequested`, the `SaveTransfers()` call and the repeat after dropped alerts. About 25 lines go.
 - **Conditions:** The contract keeps "samples after transfers have paused" and loses the sentence about a missing final sample. What can be lost: the last moments of the lifetime totals, when libtorrent drops that one answer.
 
 ### 276. `StartFinalSave` is left over from a retry that no longer exists
-- **State:** open. Review of the Exit code, 31 December 2026.
+- **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
 - **Where:** `engine/src/Engine/Shutdown.cpp` 100-113; `engine/inc/Engine/State.h` 1865
 - **What happens:** An earlier version could repeat the final save, and this function prepared each attempt. Now `Shutdown` calls it once, so its two `reset()` calls do nothing, and its comment speaks of "this attempt".
 - **From the check:** True. Commit 0e64a619 still had the retry.
@@ -1401,7 +1402,7 @@ Settled in the reviews, and not open:
 - **Conditions:** The phase is still set before the loop, because a refused hash save must count as a failed final save.
 
 ### 277. The desktop host tests twice whether Exit runs
-- **State:** open. Review of the Exit code, 31 December 2026. Do it together with item 273.
+- **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
 - **Where:** `engine/src/Desktop/Application.cpp` 736, 774 and 788
 - **What happens:** These lines test `IsExiting() || engine_->IsShuttingDown()`. Every way to the engine's shutdown sets `Exiting` or `SessionEnding` first, so the first test is enough.
 - **From the check:** True.
@@ -1693,7 +1694,7 @@ Settled in the reviews, and not open:
 - **Fix:** not known. Find first whether the request reaches the table.
 
 ### 278. Four texts about Exit describe something that the code does not do
-- **State:** open. Review of the Exit code, 31 December 2026.
+- **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
 - **Where and fix:**
   - `engine/inc/Desktop/Application.h`, the comments on `EndWindow` and `Watch`: the window is ended 1 second before the limit, not at it.
   - `engine/src/Desktop/Window.cpp` 625 and `engine/inc/Desktop/Window.h` 107: they say that the watchdog ends a frozen window. `EndWindow` normally does.

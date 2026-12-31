@@ -569,7 +569,6 @@ public:
     TransferTotals previousTransfers;
     TransferTotals savedTransfers;
     bool transfersPending = false;
-    lt::time_point transfersRequested{};
     std::string externalIpv4;
     std::string externalIpv6;
     Settings settings = Defaults();
@@ -1862,7 +1861,6 @@ public:
     // Cancels the moves, keeping what they placed, and stops the deletions,
     // so that the tasks Exit saves continue at the next start.
     void CancelFileWork();
-    void StartFinalSave();
     // Saves the document as it stands during Exit and calls `saved` once it
     // is written; a failure fails the final save.
     void SaveDocument(std::function<void()> saved = nullptr);

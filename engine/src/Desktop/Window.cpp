@@ -488,9 +488,11 @@ void Window::OnCloseReply(std::shared_ptr<Pipe::Connection> const& client, Close
         return;
     }
     reply(Success());
+    // A window that answers has not stopped responding, and after `closing`
+    // it may still save its last file.
+    wait_->deadline.reset();
     if (state == CloseState::Waiting)
     {
-        wait_->deadline.reset();
         splash_.Close();
         return;
     }
@@ -622,8 +624,12 @@ void Window::OnTimer()
     }
     if (IsClosing())
     {
-        // The final save starts without the frozen window, which Exit's
-        // watchdog ends.
+        // A frozen window cannot hide itself. One that is hidden without a
+        // connection was closed before Exit and may still save its state. The
+        // window of a headless engine is a test's own process, which this
+        // handle has no right to end.
+        if (client_ || Shown())
+            TerminateProcess(process_.get(), 2);
         wait_->deadline.reset();
         commands_.shutdown();
         return;

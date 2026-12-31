@@ -52,10 +52,10 @@ private:
     void BeginExit();
     void StartWatchdog();
     // Ends both processes at `deadline`, this one with `code`. Before the
-    // Exit limit, the window still gets the time until then.
+    // Exit limit, the window still gets the time until shortly before it.
     void Watch(std::chrono::steady_clock::time_point deadline, UINT code);
     // Exit's last wait, which closes the pipe: the window's process ends by
-    // itself, or is ended at the Exit limit.
+    // itself, or is ended shortly before the Exit limit.
     void EndWindow();
     void Shutdown();
     bool IsExiting() const;

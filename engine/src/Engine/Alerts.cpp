@@ -123,11 +123,6 @@ void Engine::State::On(lt::session_stats_alert const& alert)
     auto values = alert.counters();
     transferred = {values[received], values[sent]};
     ObserveConnectionTest(alert);
-    if (shutdownPhase == ShutdownPhase::Sampling && alert.timestamp() >= transfersRequested)
-    {
-        shutdownPhase = ShutdownPhase::Saving;
-        SaveTransfers();
-    }
 }
 
 void Engine::State::On(lt::external_ip_alert const& alert)
@@ -691,8 +686,6 @@ void Engine::State::On(lt::file_error_alert const& alert)
 // write already belongs to Store, which still completes it.
 void Engine::State::On(lt::alerts_dropped_alert const& alert)
 {
-    if (shutdownPhase == ShutdownPhase::Sampling && alert.dropped_alerts[lt::session_stats_alert::alert_type])
-        session->post_session_stats();
     bool statusLost = alert.dropped_alerts[lt::state_update_alert::alert_type];
     if (statusLost)
     {

@@ -104,8 +104,8 @@ private:
     {
         WindowWait kind;
         // When the engine goes on without a response, as GetTickCount64
-        // counts; none while the window waits for the person, and once
-        // Exit's watchdog alone ends the wait.
+        // counts; none once the window has answered Exit or did not answer
+        // it in time.
         std::optional<ULONGLONG> deadline;
     };
     bool IsClosing() const;

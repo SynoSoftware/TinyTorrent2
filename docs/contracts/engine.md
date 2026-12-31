@@ -253,9 +253,10 @@ Lifetime totals add the current session to the totals loaded at startup. The
 existing document and commit queue save them with settings changes and at the
 30-second checkpoint cadence; an abrupt termination can lose the tail since the
 last successful checkpoint. Clean shutdown samples after transfers have paused
-and waits for the final commit. A missing final sample or failed save uses the
-existing shutdown failure path. Accounting starts when this version first runs;
-older sessions cannot be reconstructed from the remaining torrents.
+and waits for the final commit, not for the sample. When that sample is dropped
+or arrives too late, the totals keep the last one before it. A failed save uses
+the existing shutdown failure path. Accounting starts when this version first
+runs; older sessions cannot be reconstructed from the remaining torrents.
 
 The engine compares each name that Windows compares, such as a path, a file,
 volume or program name, or a registry class, as Windows compares names:
