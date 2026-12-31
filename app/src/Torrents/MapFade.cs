@@ -25,7 +25,7 @@ internal sealed class MapFade
         ? Math.Floor(Math.Min(1, Stopwatch.GetElapsedTime(_started).TotalSeconds / Duration) * _steps) / _steps
         : 1;
 
-    /// <summary>The time until the next step, or null when no fade runs.</summary>
+    /// <summary>The time until the step after <see cref="Shown"/>, zero when it is overdue, or null when no fade runs.</summary>
     internal TimeSpan? NextStep
     {
         get
@@ -33,7 +33,7 @@ internal sealed class MapFade
             if (!IsRunning)
                 return null;
             var elapsed = Stopwatch.GetElapsedTime(_started).TotalSeconds;
-            var step = Math.Floor(elapsed / Duration * _steps) + 1;
+            var step = Math.Round(Shown * _steps) + 1;
             return TimeSpan.FromSeconds(Math.Max(0, step / _steps * Duration - elapsed));
         }
     }

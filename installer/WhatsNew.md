@@ -109,6 +109,7 @@
 - Table columns could cut off the end of their longest text.
 - Arrow keys did not always work in tables.
 - The Tab key stopped at places where nothing was visible.
+- Screen readers could not select a row in tables.
 - A maximized window that you closed while it was minimized did not open maximized again.
 - Warnings in **Settings** and long provider errors were cut off.
 - **Check for updates** kept turning off for a moment.

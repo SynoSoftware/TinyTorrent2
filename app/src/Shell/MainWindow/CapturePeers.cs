@@ -1343,11 +1343,10 @@ public sealed partial class MainWindow
                             }
                         )
                         {
-                            var more = CaptureElements(pane)
-                                .OfType<Button>()
-                                .Single(button =>
-                                    AutomationProperties.GetAutomationId(button) == "PeerMore"
-                                );
+                            var more = await CaptureControl<Button>(
+                                pane,
+                                button => AutomationProperties.GetAutomationId(button) == "PeerMore"
+                            );
                             var menu = (MenuFlyout)more.Flyout;
                             menu.ShowAt(more);
                             await CaptureLayout();
@@ -1821,6 +1820,8 @@ public sealed partial class MainWindow
                 return CaptureDisplay(chooser)?.Inspection
                     ?? throw new InvalidOperationException("The rested map showed no picture.");
             }
+            // The largest grouping merges places of the fixture at the whole-world view.
+            pane.Layout = pane.Layout with { View = pane.Layout.View with { Grouping = MapGrouping.Large } };
             var whole = await Rest(1f, Vector2.Zero);
             var merged = whole.Destinations.FirstOrDefault(choice => choice.Members.Select(member => member.Group.Place).Distinct().Count() > 1)
                 ?? throw new InvalidOperationException("The whole-world map showed no merged destination.");

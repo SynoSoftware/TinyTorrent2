@@ -596,6 +596,19 @@ public sealed partial class MainWindow
         }
     }
 
+    // A page shows its controls, and an invoked button acts, some frames after
+    // the request, so one layout pass can be too early to find a control.
+    private async Task<T> CaptureControl<T>(DependencyObject parent, Func<T, bool> match)
+        where T : Control
+    {
+        T? control = null;
+        await CaptureShown(() =>
+            (control = CaptureElements(parent).OfType<T>().FirstOrDefault(match)) is not null
+        );
+        return control
+            ?? throw new TimeoutException($"The page did not show the expected {typeof(T).Name}.");
+    }
+
     private static async Task CaptureReady(
         INotifyPropertyChanged owner,
         Func<bool> ready,
@@ -2209,7 +2222,7 @@ public sealed partial class MainWindow
         var file = Model
             .Inspector.Files.Roots.SelectMany(root => root.Nodes())
             .First(node => !node.IsFolder);
-        var priority = CaptureElements(InspectorContent).OfType<ComboBox>().First();
+        var priority = await CaptureControl<ComboBox>(InspectorContent, _ => true);
         var originalPriority = priority.SelectedIndex;
         priority.SelectedIndex = 4;
         await CaptureReady(
@@ -2272,10 +2285,10 @@ public sealed partial class MainWindow
             .Select(tracker => (tracker.Url, tracker.Tier))
             .ToHashSet();
         CaptureInvoke(FindButton("EditTrackers"));
-        await CaptureLayout();
-        var editor = CaptureElements(InspectorContent)
-            .OfType<TextBox>()
-            .Single(control => control.Name == "TrackerInput");
+        var editor = await CaptureControl<TextBox>(
+            InspectorContent,
+            control => control.Name == "TrackerInput"
+        );
         var originalInput = editor.Text;
         var populated = new (string Url, int Tier)[]
         {
@@ -2383,7 +2396,10 @@ public sealed partial class MainWindow
             }
         );
         CaptureInvoke(FindButton("EditTrackers"));
-        await CaptureLayout();
+        editor = await CaptureControl<TextBox>(
+            InspectorContent,
+            control => control.Name == "TrackerInput"
+        );
         if (Model.Inspector.HasDraft)
             throw new InvalidOperationException(
                 "Reopening the saved tracker list created an untouched draft."
@@ -2396,9 +2412,6 @@ public sealed partial class MainWindow
                 count = Model.Inspector.Trackers?.Count ?? 0,
             }
         );
-        editor = CaptureElements(InspectorContent)
-            .OfType<TextBox>()
-            .Single(control => control.Name == "TrackerInput");
         editor.Text = originalInput;
         CaptureInvoke(FindButton("SaveTrackers"));
         await CaptureReady(
