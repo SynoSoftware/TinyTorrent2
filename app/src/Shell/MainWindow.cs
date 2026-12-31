@@ -500,13 +500,7 @@ public sealed partial class MainWindow : Window
             string.IsNullOrEmpty(args.PropertyName)
             || args.PropertyName == nameof(MainViewModel.Filter)
         )
-        {
-            _refreshingFilters = true;
-            Filters.SelectedItem = Filters
-                .Items.OfType<FilterChoice>()
-                .FirstOrDefault(choice => choice.Filter == Model.Filter);
-            _refreshingFilters = false;
-        }
+            SelectFilter();
     }
 
     // Raises a map command's change only when CanShowMap's answer changed,

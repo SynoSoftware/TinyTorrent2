@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using DispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority;
 using Microsoft.UI.System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -56,7 +55,6 @@ public sealed partial class SettingsPage : UserControl
 
     public SettingsPage(MainViewModel main)
     {
-        _home = new TurnCallback(DispatcherQueue, DispatcherQueuePriority.Normal, RefreshHome);
         Main = main;
         Model = main.Settings;
         InitializeComponent();
@@ -213,7 +211,7 @@ public sealed partial class SettingsPage : UserControl
         }
     }
 
-    private void OnOverview(object? sender, PropertyChangedEventArgs args) => QueueHome();
+    private void OnOverview(object? sender, PropertyChangedEventArgs args) => RefreshHome();
 
     private void OnProviders(object? sender, PropertyChangedEventArgs args)
     {

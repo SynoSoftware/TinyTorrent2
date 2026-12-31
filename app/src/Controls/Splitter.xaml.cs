@@ -20,6 +20,10 @@ public sealed partial class Splitter : UserControl
     private Orientation _orientation = Orientation.Horizontal;
     private bool _pointed;
     private double _startValue;
+
+    // The value the pointer asks for, also beyond the bounds, so a drag that
+    // left them comes back with the pointer.
+    private double _dragValue;
     public double Value => _value;
     public event EventHandler<double>? ValueChanged;
 
@@ -59,19 +63,17 @@ public sealed partial class Splitter : UserControl
         ApplyOrientation();
         Handle.DragStarted += (_, _) =>
         {
-            _startValue = _value;
+            _startValue = _dragValue = _value;
             Focus(FocusState.Pointer);
         };
         Handle.DragDelta += (_, args) =>
-            SetValue(
-                _value
-                    - (
-                        _orientation == Orientation.Horizontal
-                            ? args.VerticalChange
-                            : args.HorizontalChange
-                    ),
-                commit: false
-            );
+        {
+            _dragValue -=
+                _orientation == Orientation.Horizontal
+                    ? args.VerticalChange
+                    : args.HorizontalChange;
+            SetValue(_dragValue, commit: false);
+        };
         // The grip turns accent while pointed at, and stays so through a drag
         // that leaves the strip.
         PointerEntered += (_, _) => ShowActive(_pointed = true);

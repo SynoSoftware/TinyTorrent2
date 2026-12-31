@@ -48,6 +48,8 @@ public sealed partial class Week : UserControl
     {
         _model = model;
         InitializeComponent();
+        // Keyboard focus would open the empty tooltip.
+        UpdateTip(null);
         Height = Ruler + 7 * RowHeight;
         IsTabStop = true;
         UseSystemFocusVisuals = true;
@@ -449,7 +451,6 @@ public sealed partial class Week : UserControl
             )
         );
         AutomationProperties.SetHelpText(this, Hint);
-        UpdateTip(description);
         if (_drag is { HasMoved: true } active && preview is not null)
         {
             // A new period's tip sits above its first day, clear of the
@@ -739,7 +740,7 @@ public sealed partial class Week : UserControl
     {
         base.OnPointerExited(args);
         _hoverDay = null;
-        HoverTip.IsOpen = false;
+        UpdateTip(null);
         if (_drag is null)
             Invalidate();
     }

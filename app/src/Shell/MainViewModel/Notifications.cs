@@ -111,6 +111,13 @@ public sealed partial class MainViewModel
         Changed(nameof(HasResumeToast));
     }
 
+    // Leaves only these torrents in the toast, which closes with the last one.
+    private void KeepWaiting(IEnumerable<Torrent> torrents)
+    {
+        Torrent[] waiting = [.. torrents];
+        _waiting = waiting.Length > 0 ? waiting : null;
+    }
+
     // Says when the resumed torrents start, so the person knows the resume took
     // effect although the rows stay paused.
     private string Waiting(Torrent[] torrents)

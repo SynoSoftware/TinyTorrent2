@@ -758,6 +758,7 @@
             </Grid>
             <ContentControl
               x:Name="LibraryContent"
+              IsTabStop="False"
               Grid.Row="0"
               Visibility="Collapsed"
               HorizontalContentAlignment="Stretch"
@@ -768,6 +769,7 @@
           <Grid x:Name="InspectorSurface" Grid.Row="3" Visibility="Collapsed">
             <ContentControl
               x:Name="InspectorContent"
+              IsTabStop="False"
               HorizontalContentAlignment="Stretch"
               VerticalContentAlignment="Stretch"
             />
@@ -1308,6 +1310,7 @@
         </StackPanel>
         <StackPanel
           x:Name="CheckRate"
+          Background="Transparent"
           Orientation="Horizontal"
           Spacing="6"
           VerticalAlignment="Center"

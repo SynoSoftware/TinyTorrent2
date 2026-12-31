@@ -216,7 +216,7 @@ public sealed partial class MainWindow
             about ? uploadTip : content.UploadStatusTip
         );
         SetStatus(MoveLabel, content.MoveSpeed, content.MoveTip, MoveRate);
-        SetStatus(CheckLabel, content.CheckSpeed, content.CheckTip);
+        SetStatus(CheckLabel, content.CheckSpeed, content.CheckTip, CheckRate);
         SetStatus(
             TransferLabel,
             about

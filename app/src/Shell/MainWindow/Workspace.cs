@@ -57,10 +57,7 @@ public sealed partial class MainWindow
     // at the sort settle, and a search that hides one is cleared.
     private async Task<bool> RevealTorrents(Torrent[] torrents, bool keepsBack)
     {
-        while (_interaction is { } interaction)
-        {
-            await interaction.Completion.Task;
-        }
+        await DialogsClosed();
         if (!await ShowTorrents(keepsBack))
             return false;
         if (!torrents.All(torrent => Model.VisibleTorrents.Contains(torrent)))
@@ -220,8 +217,11 @@ public sealed partial class MainWindow
         );
     }
 
+    // A message above an open dialog can ask for Settings, so the page opens
+    // once the dialog closes.
     private async Task ShowSettings(SettingTarget target)
     {
+        await DialogsClosed();
         if (target.Category is null && Model.SettingsHome is { } home)
             target = new(home);
         await GetSettingsPage().Open(target);
@@ -489,10 +489,25 @@ public sealed partial class MainWindow
         FocusRows(FocusState.Keyboard);
     }
 
+    // Ctrl with a click or Space deselects the chosen filter, but one filter
+    // always applies, so it is selected again.
     private void OnFilterChanged(object sender, SelectionChangedEventArgs args)
     {
-        if (!_refreshingFilters && Filters.SelectedItem is FilterChoice choice)
+        if (_refreshingFilters)
+            return;
+        if (Filters.SelectedItem is FilterChoice choice)
             Model.Filter = choice.Filter;
+        else
+            SelectFilter();
+    }
+
+    private void SelectFilter()
+    {
+        _refreshingFilters = true;
+        Filters.SelectedItem = Filters
+            .Items.OfType<FilterChoice>()
+            .FirstOrDefault(choice => choice.Filter == Model.Filter);
+        _refreshingFilters = false;
     }
 
     private string SearchPlaceholder =>

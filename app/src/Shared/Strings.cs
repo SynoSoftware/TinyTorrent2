@@ -218,8 +218,13 @@ public sealed class Strings
             ? string.Format(CultureInfo.CurrentCulture, format, values)
             : Get(group, key);
 
+    // French and Portuguese write zero in the singular.
     internal string FormatCount(string group, string key, long count, params object[] values) =>
-        Format(group, key + (count == 1 ? "_one" : "_other"), [count, .. values]);
+        Format(
+            group,
+            key + (count == 1 || count == 0 && Language is "fr" or "pt" ? "_one" : "_other"),
+            [count, .. values]
+        );
 
     public string Error(string code, string? detail)
     {

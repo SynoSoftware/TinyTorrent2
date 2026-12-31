@@ -29,7 +29,7 @@
       <FontIcon
         FontFamily="{x:Bind icons:Segoe.Font}"
         Glyph="{x:Bind icons:Segoe.TriangleAlert}"
-        FontSize="{StaticResource TinyTorrentStatisticIconSize}"
+        FontSize="{StaticResource TinyTorrentButtonIconSize}"
         Foreground="{ThemeResource SystemFillColorCautionBrush}"
       />
       <Button.Flyout>

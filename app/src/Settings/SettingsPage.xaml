@@ -652,6 +652,7 @@
                     </controls:SettingsSection>
                     <ContentControl
                       x:Name="SubtitlesContent"
+                      IsTabStop="False"
                       HorizontalContentAlignment="Stretch"
                     />
                     <controls:SettingsSection
@@ -677,7 +678,7 @@
                           Header="{x:Bind Model.Text.Get('request_protection', 'reset'), Mode=OneWay}"
                           Description="{x:Bind Model.Text.Get('request_protection', 'reset_summary'), Mode=OneWay}"
                         >
-                          <StackPanel Orientation="Horizontal" Spacing="12">
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource ButtonSpacing}">
                             <ComboBox
                               Width="260"
                               ItemsSource="{x:Bind Main.ProtectionScopes, Mode=OneWay}"
@@ -1249,6 +1250,7 @@
                     </controls:SettingsSection>
                     <controls:SettingsSection
                       Header="{x:Bind Model.Text.Get('settings', 'file_selection'), Mode=OneWay}"
+                      Summary="{x:Bind Model.ExcludeSummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.ListChecks}"
                       IsAdvanced="True"
                     >
@@ -1412,6 +1414,7 @@
                     <controls:SettingsSection
                       x:Name="EncryptionSection"
                       Header="{x:Bind Model.Encryption.Label, Mode=OneWay}"
+                      Summary="{x:Bind Model.EncryptionSummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.Shield}"
                       IsAdvanced="True"
                     >
@@ -1630,6 +1633,7 @@
                   <StackPanel x:Name="Advanced" x:Load="False" Spacing="8" Visibility="Collapsed">
                     <controls:SettingsSection
                       Header="{x:Bind Model.Text.Get('settings', 'interface'), Mode=OneWay}"
+                      Summary="{x:Bind Model.RefreshIntervalSummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.RefreshCw}"
                     >
                       <StackPanel>
@@ -1644,6 +1648,7 @@
                     </controls:SettingsSection>
                     <controls:SettingsSection
                       Header="{x:Bind Model.Text.Get('settings', 'memory'), Mode=OneWay}"
+                      Summary="{x:Bind Model.MemorySummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.Gauge}"
                     >
                       <StackPanel>
@@ -1885,6 +1890,7 @@
         </Grid>
         <ContentControl
           x:Name="ChildContent"
+          IsTabStop="False"
           HorizontalContentAlignment="Stretch"
           VerticalContentAlignment="Stretch"
           Visibility="Collapsed"

@@ -21,11 +21,7 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
     <StackPanel Margin="24,12,24,24" MaxWidth="900" Spacing="12">
-      <BreadcrumbBar
-        x:Name="Hierarchy"
-        ItemClicked="OnHierarchy"
-        FontSize="{StaticResource TitleTextBlockFontSize}"
-      />
+      <BreadcrumbBar x:Name="Hierarchy" ItemClicked="OnHierarchy" />
       <TextBlock
         x:Name="Introduction"
         TextWrapping="Wrap"

@@ -65,6 +65,15 @@ public sealed partial class MainWindow
         return completed;
     }
 
+    // Completes at once while no dialog is open.
+    private async Task DialogsClosed()
+    {
+        while (_interaction is { } interaction)
+        {
+            await interaction.Completion.Task;
+        }
+    }
+
     // The engine holds the unfinished work until it is answered, so this dialog
     // opens as soon as the window can show it, before the Add draft.
     private void ShowDeferredUnfinished()

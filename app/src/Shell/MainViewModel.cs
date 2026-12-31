@@ -203,10 +203,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
     public ICommand SwitchToolbar { get; }
 
-    private string Rate(double rate) =>
-        IsRunning && Torrents.Any(torrent => torrent.OpensConnections)
-            ? Text.Rate(rate)
-            : Strings.NoValue;
+    // The rates show no value while no torrent can transfer.
+    private bool HasRates => IsRunning && Torrents.Any(torrent => torrent.OpensConnections);
+
+    private string Rate(double rate) => HasRates ? Text.Rate(rate) : Strings.NoValue;
 
 #if CAPTURE
     private Status? _presentedStatus;
@@ -278,7 +278,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         };
         // Settings watches the setup from its constructor.
         GozlerSetup = new GozlerSetup(this, _providerHttp);
-        Settings = new Editor(this, _client);
+        Settings = new Editor(this, _client, dispatcher);
         AddDraft = new AddDraft(this, _client, strings);
         MoveDraft = new MoveDraft(this, _client);
         RemovalDraft = new RemovalDraft(this, _client);
@@ -541,7 +541,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             () =>
             {
                 Filter = TorrentFilter.Errors;
-                ShowsFilters = true;
+                IsFilterOpen = true;
                 ShowTorrents.Execute(null);
             },
             () => true
@@ -704,7 +704,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             Settings.Proxy.Route
         );
         var previousIp = (_externalIpv4, _externalIpv6);
-        var previousRates = (_downloadRate, _uploadRate, _moveRate, _checkRate);
+        var previousRates = (HasRates, _downloadRate, _uploadRate, _moveRate, _checkRate);
         var previousTotals = (SessionTotals, LifetimeTotals);
         var previousCount = Torrents.Count;
         var previousSelection = _selected.Length;
@@ -827,6 +827,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 filtersChanged = true;
             }
             _selected = _selected.Where(row => _listed.Contains(row.TorrentId)).ToArray();
+            if (_waiting is { Length: > 0 })
+                KeepWaiting(_waiting.Where(row => _listed.Contains(row.TorrentId)));
         }
         if (_current is not null && !_listed.Contains(_current.TorrentId))
             _current = null;
@@ -898,7 +900,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (limitsChanged || minute != _limitsMinute)
                 RefreshLimits();
             _limitsMinute = minute;
-            if (limitsChanged || previousRates != (_downloadRate, _uploadRate, _moveRate, _checkRate))
+            if (
+                limitsChanged
+                || previousRates != (HasRates, _downloadRate, _uploadRate, _moveRate, _checkRate)
+            )
                 RefreshRates();
             if (
                 previousIncoming
@@ -1026,12 +1031,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await _client.Send(command, new { torrent_ids = torrentIds }, Requester.Person);
             var starts = command is "resume" or "force";
             if (starts)
-                _waiting = IsSessionPaused ? torrents : null;
+                _waiting =
+                    !IsSessionPaused ? null
+                    : _waiting is [] ? _waiting
+                    : [.. (_waiting ?? []).Union(torrents)];
             else if (command == "pause" && _waiting is { Length: > 0 })
-            {
-                var waiting = _waiting.Except(torrents).ToArray();
-                _waiting = waiting.Length > 0 ? waiting : null;
-            }
+                KeepWaiting(_waiting.Except(torrents));
             Changed(nameof(HasResumeToast));
             if (starts && HasResumeToast)
                 Notifications.Announce(ResumeMessage);
@@ -1313,6 +1318,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (!ReferenceEquals(previous?.Subtitles, state.Subtitles))
         {
             Changed(nameof(Subtitles));
+            Changed(nameof(CanResetProtection));
             RefreshProtectionScopes();
         }
         if (previous?.LookupLimit != state.LookupLimit)
@@ -1334,7 +1340,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private void RefreshIncoming()
     {
-        Changed(nameof(HasIncoming));
         Changed(nameof(MissingAdapter));
         Changed(nameof(Incoming));
         Changed(nameof(IncomingStatus));
@@ -1352,19 +1357,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         Changed(nameof(LimitsIndex));
         Changed(nameof(HasStandardLimits));
         Changed(nameof(HasAlternativeLimits));
-        Changed(nameof(IsPausedByChoice));
         Changed(nameof(HasRestriction));
         Changed(nameof(RestrictionStatus));
         Changed(nameof(RestrictionTip));
         Changed(nameof(ShowsAlternativeLimits));
         Changed(nameof(HasCaps));
-        Changed(nameof(AlternativeTip));
         Changed(nameof(LimitsHeading));
         Changed(nameof(LimitsSummary));
         Changed(nameof(ScheduleSummary));
-        Changed(nameof(DownloadCap));
-        Changed(nameof(UploadCap));
-        Changed(nameof(PauseStatus));
         Changed(nameof(LimitsNow));
     }
 

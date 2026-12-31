@@ -119,21 +119,8 @@
         x:Name="Hierarchy"
         ItemsSource="{x:Bind Model.Hierarchy, Mode=OneWay}"
         ItemClicked="OnHierarchy"
-        VerticalAlignment="Center"
-        IsTabStop="True"
-        AutomationProperties.HeadingLevel="Level1"
         AutomationProperties.Name="{x:Bind Model.Text.Get('connection_setup', 'title'), Mode=OneWay}"
-      >
-        <BreadcrumbBar.Resources>
-          <Thickness x:Key="BreadcrumbBarChevronPadding">8,0</Thickness>
-          <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
-        </BreadcrumbBar.Resources>
-        <BreadcrumbBar.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding}" Style="{StaticResource TinyTorrentPageTitleTextStyle}" />
-          </DataTemplate>
-        </BreadcrumbBar.ItemTemplate>
-      </BreadcrumbBar>
+      />
       <settings:Header
         x:Name="PageHeader"
         Artwork="ms-appx:///Assets/Settings/setup.png"
