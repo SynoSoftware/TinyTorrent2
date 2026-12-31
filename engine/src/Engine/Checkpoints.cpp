@@ -55,8 +55,12 @@ void Engine::State::CheckpointUnsaved()
             torrent.checkpointPhase == CheckpointPhase::Idle && now >= torrent.retryAt)
         {
             torrent.Checkpoint(IsShuttingDown());
-            ++outstanding;
             checkpointCursor = id;
+            // A torrent that still waits to be added has nothing to save and
+            // takes no slot. No completion would free that slot, so Exit
+            // would save only a few torrents at each timer tick.
+            if (torrent.checkpointPhase != CheckpointPhase::Idle)
+                ++outstanding;
         }
     }
 }

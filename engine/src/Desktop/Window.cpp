@@ -218,6 +218,7 @@ bool Window::Open()
     }
     CloseHandle(process.hThread);
     process_.reset(process.hProcess);
+    starting_ = true;
     AllowForeground(process.dwProcessId);
     return true;
 }
@@ -283,6 +284,14 @@ bool Window::Close()
     splash_.Close();
     if (!client_ && !IsRunning())
     {
+        wait_.reset();
+        return false;
+    }
+    // A window that has not appeared holds nothing the person entered, and
+    // it can take many seconds to start, so Exit does not wait for it.
+    if (starting_ && !Shown())
+    {
+        TerminateProcess(process_.get(), 0);
         wait_.reset();
         return false;
     }
@@ -377,6 +386,7 @@ void Window::OnReady(std::shared_ptr<Pipe::Connection> const& client, Reply cons
         return;
     }
     client_ = client;
+    starting_ = false;
     if (auto processId = client->processId)
     {
         // The window of a headless engine is a test's own process, which Exit

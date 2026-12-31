@@ -41,6 +41,7 @@
 
 - After a long session, Exit could end before everything was saved.
 - Exit never finished when the window was frozen.
+- Exit could take many seconds when the window was still opening.
 - Read-only files could not move to another drive.
 - Torrents got stuck when a drive disconnected during a move.
 - After you moved a large library, files showed as missing although they were in the new folder.

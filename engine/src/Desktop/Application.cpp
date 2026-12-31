@@ -50,6 +50,10 @@ constexpr ULONGLONG sessionEndTimeout = 4000;
 // How long Exit may take before the watchdog ends the process. A normal Exit
 // ends well within it.
 constexpr auto exitLimit = std::chrono::seconds(10);
+// How long before that limit Exit ends a window that still runs. Windows
+// takes a moment to remove an ended process, and `--exit` reports a window
+// that is still there.
+constexpr auto windowEndTime = std::chrono::seconds(1);
 // How long libtorrent's teardown and the engine's end may take after the
 // final save. The teardown waits up to a second for trackers; one that takes
 // longer waits on a drive that stopped responding.
@@ -84,18 +88,23 @@ LRESULT CALLBACK Broadcast(HWND window, UINT message, WPARAM first, LPARAM secon
     return DefWindowProcW(window, message, first, second);
 }
 
-// Waits for the process until `limit` and then ends it, whatever it still
-// does.
+// Returns once the process has ended, at `limit` at the latest. Ends it
+// `windowEndTime` before that, whatever it still does.
 void EndProcess(HANDLE process, std::chrono::steady_clock::time_point limit)
 {
     if (!process)
     {
         return;
     }
-    auto left = std::chrono::ceil<std::chrono::milliseconds>(limit - std::chrono::steady_clock::now()).count();
-    if (WaitForSingleObject(process, left > 0 ? static_cast<DWORD>(left) : 0) != WAIT_OBJECT_0)
+    auto ends = [process](std::chrono::steady_clock::time_point until)
+    {
+        auto left = std::chrono::ceil<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count();
+        return WaitForSingleObject(process, left > 0 ? static_cast<DWORD>(left) : 0) == WAIT_OBJECT_0;
+    };
+    if (!ends(limit - windowEndTime))
     {
         TerminateProcess(process, 2);
+        ends(limit);
     }
 }
 }

@@ -378,7 +378,15 @@ The final save also starts when the window's process has ended, or when the
 window has not responded to `close` within 5 seconds, because a frozen window
 must not cost the engine its final save. The window sends `close_reply` with
 `waiting` as soon as it starts to close, so only a frozen one stays silent. It
-has the rest of the 10 seconds to end by itself.
+has until 1 second before the limit to end by itself. Once everything is saved,
+the engine ends it then and uses that second to wait until Windows has removed
+it, because `--exit` reports a window that still runs, and Setup stops there.
+When the limit itself ends Exit, nothing waits for that.
+
+Exit ends a window that has not appeared yet at once and saves without waiting
+for it. Such a window has not sent `ready` and is not on screen, so the person
+entered nothing in it, and on a busy computer it can take longer to start than
+Exit has. One that is on screen without a connection keeps the 5 seconds.
 
 At 10 seconds the engine and the window are both ended, whatever they still do,
 even when unsaved work is lost: a window that stopped responding, a prompt that
@@ -489,7 +497,7 @@ cannot use; resuming it finds peers through trackers, DHT and local
 discovery. Session pause, the schedule and temporary holds keep peers, because
 they end by themselves.
 
-A hung window never cancels Exit. It is ended at the 10 seconds, and its
+A hung window never cancels Exit. It is ended within the 10 seconds, and its
 unfinished input is lost, because a person who chose Exit must not have to end
 a program that does not respond. Windows logoff/shutdown uses a bounded persistence path
 that does not depend on an interactive confirmation, and closes an open Exit
