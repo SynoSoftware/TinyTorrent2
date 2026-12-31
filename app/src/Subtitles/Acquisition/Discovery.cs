@@ -70,6 +70,7 @@ internal sealed partial class Acquisition
             await _operation.WaitAsync(cancellation).ConfigureAwait(false);
             try
             {
+                await Clean().ConfigureAwait(false);
                 await RefreshCounts().ConfigureAwait(false);
             }
             finally
@@ -174,6 +175,7 @@ internal sealed partial class Acquisition
                         .ToHashSet();
                     var result = await Scan(run, movies, accepted, cancellation)
                         .ConfigureAwait(false);
+                    await Clean().ConfigureAwait(false);
                     await RefreshCounts().ConfigureAwait(false);
                     return result with { Unreadable = result.Unreadable + unreadable };
                 }
@@ -586,10 +588,6 @@ internal sealed partial class Acquisition
                                     );
                                 recorded = true;
                             }
-                            if (recorded)
-                            {
-                                Execute(connection, Database.Cleanup);
-                            }
                             return recorded;
                         },
                         cancellation
@@ -617,6 +615,19 @@ internal sealed partial class Acquisition
                 LanguagesChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+
+    // Deletes the records of files and subtitles that no movie has any more. It
+    // reads the whole library, so a scan of many folders is cleaned up after
+    // once. Callers hold _operation.
+    private Task Clean() =>
+        Run(
+            connection =>
+            {
+                Execute(connection, Database.Cleanup);
+                return true;
+            },
+            _lifetime.Token
+        );
 
     // The locations in the folder that $low and $high bound: at any depth when
     // $recursive, otherwise directly in it, the way a folder is listed.

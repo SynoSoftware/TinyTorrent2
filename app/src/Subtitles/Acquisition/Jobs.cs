@@ -305,6 +305,7 @@ internal sealed partial class Acquisition
             DropReferences(connection);
         }
         MakeDue(connection, SubtitleOutcome.Blocked);
+        MakeDue(connection, SubtitleOutcome.Pending);
     }
 
     // References cannot cross suppliers; extra jobs only download their

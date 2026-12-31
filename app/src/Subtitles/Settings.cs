@@ -342,6 +342,10 @@ internal sealed class Settings : UserControl
         _filesTab.Text = T("existing_files");
         AutomationProperties.SetName(_tasks, _section.Header);
         _automatic.Refresh();
+        // The box keeps the text its item had when it was selected.
+        _refreshing = true;
+        var extras = _extras.SelectedItem;
+        _extras.SelectedItem = null;
         foreach (ComboBoxItem item in _extras.Items)
             item.Content = (int)item.Tag switch
             {
@@ -349,6 +353,8 @@ internal sealed class Settings : UserControl
                 1 => T("extras_one"),
                 var count => F("extras_count", count),
             };
+        _extras.SelectedItem = extras;
+        _refreshing = false;
         _extrasRow.Header = T("extras");
         _extrasRow.Description = T("extras_hint");
         _supplierRow.Header = T("supplier");

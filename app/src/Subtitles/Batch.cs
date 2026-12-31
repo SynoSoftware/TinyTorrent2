@@ -124,7 +124,11 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
     internal void ShowSettings(ActionButton action)
     {
         _scope.Width = _download.Width = 260;
-        var choices = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        var choices = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = (double)Application.Current.Resources["ButtonSpacing"],
+        };
         choices.Children.Add(_download);
         choices.Children.Add(action);
         _scopeRow.Content = _scope;

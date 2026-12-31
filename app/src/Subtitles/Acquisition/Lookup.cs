@@ -68,8 +68,9 @@ internal sealed partial class Acquisition
                 )
                     throw new RequestBlockedException(block);
             }
-            var answer = await supplier
-                .Candidates(http, _account, question, cancellation)
+            var answer = await RecordFailure(
+                    () => supplier.Candidates(http, _account, question, cancellation)
+                )
                 .ConfigureAwait(false);
             await Run(
                     connection =>

@@ -55,7 +55,7 @@
     "cancel": "Annuler {0}",
     "waiting": "{0} · en attente",
     "cancelling": "{0} · annulation en cours",
-    "retry_at": "{0} · nouvel essai à {1:t}",
+    "retry_at": "{0} · nouvel essai à {1}",
     "fraction": "{0}/{1}",
     "processed": "{0} sur {1} traités",
     "folders": "{0} dossiers sur {1}",

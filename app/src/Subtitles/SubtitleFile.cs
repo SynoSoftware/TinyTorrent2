@@ -201,7 +201,8 @@ internal static partial class SubtitleFile
         foreach (var name in new[] { culture.Name, culture.EnglishName, culture.NativeName })
             names.TryAdd(name, culture.Name);
         // Subtitle names also use the ISO 639-2 bibliographic codes, as
-        // Movie.ger.srt, which .NET does not list.
+        // Movie.ger.srt, and .NET lists neither these nor Tagalog, Kurdish,
+        // Cantonese and Dari, which the suppliers offer.
         foreach (
             var (code, language) in new[]
             {
@@ -225,6 +226,12 @@ internal static partial class SubtitleFile
                 ("slo", "sk"),
                 ("tib", "bo"),
                 ("wel", "cy"),
+                ("tl", "tl"),
+                ("tgl", "tl"),
+                ("ku", "ku"),
+                ("kur", "ku"),
+                ("yue", "yue"),
+                ("prs", "prs"),
             }
         )
             names.TryAdd(code, language);

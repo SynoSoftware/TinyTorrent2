@@ -55,7 +55,7 @@
     "cancel": "Cancelar {0}",
     "waiting": "{0} · aguardando",
     "cancelling": "{0} · cancelando",
-    "retry_at": "{0} · tentar novamente às {1:t}",
+    "retry_at": "{0} · tentar novamente às {1}",
     "fraction": "{0}/{1}",
     "processed": "{0} de {1} processados",
     "folders": "{0} de {1} pastas",

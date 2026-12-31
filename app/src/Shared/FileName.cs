@@ -302,11 +302,19 @@ internal static partial class FileName
     [GeneratedRegex(@"[0-9]{1,3}", RegexOptions.CultureInvariant)]
     private static partial Regex EpisodeNumber();
 
-    [GeneratedRegex(@"(?<![0-9])((?:19|20)[0-9]{2})(?![0-9])", RegexOptions.CultureInvariant)]
+    // A title can end with a year, as in Blade.Runner.2049.2017, so of two years
+    // in a row the last is the release's, unless a new edition's name follows it,
+    // as in Blade.Runner.1982.2007.Final.Cut. A number of a picture size, such as
+    // 1920x1080, is no year.
+    [GeneratedRegex(
+        @"(?<![0-9]|[0-9]{3}(?:[xX×]| [xX×] ))((?:19|20)[0-9]{2})(?![0-9]|(?:[xX×]| [xX×] )(?!26[45](?![0-9]))[0-9])"
+            + @"(?![ ._]+[(\[]?(?:19|20)[0-9]{2}(?![0-9A-Za-z×]| [xX×] |[ ._-]+(?i:final[ ._-]?cut|director|remaster|restor|reconstruct|redux|recut|re-?release|reissue|extended|special[ ._-]edition|[0-9]+(?:st|nd|rd|th)[ ._-]anniversary|anniversary)))",
+        RegexOptions.CultureInvariant
+    )]
     private static partial Regex Year();
 
     [GeneratedRegex(
-        @"(?i)(?<![a-z0-9])(?:480p|576p|720p|1080[pi]|2160p|4320p|bluray|blu-ray|bdrip|brrip|webrip|web-dl|hdtv|dvdrip|x264|x265|h264|h265|hevc)(?![a-z0-9])",
+        @"(?i)(?<![a-z0-9])(?:[0-9]{3,4}(?:[x×]| [x×] )[0-9]{3,4}|480p|576p|720p|1080[pi]|2160p|4320p|bluray|blu-ray|bdrip|brrip|webrip|web-dl|hdtv|dvdrip|x264|x265|h264|h265|hevc)(?![a-z0-9])",
         RegexOptions.CultureInvariant
     )]
     private static partial Regex Technical();

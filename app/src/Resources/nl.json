@@ -55,7 +55,7 @@
     "cancel": "{0} annuleren",
     "waiting": "{0} · wachten",
     "cancelling": "{0} · annuleren",
-    "retry_at": "{0} · opnieuw proberen om {1:t}",
+    "retry_at": "{0} · opnieuw proberen om {1}",
     "fraction": "{0}/{1}",
     "processed": "{0} van {1} verwerkt",
     "folders": "{0} van {1} mappen",

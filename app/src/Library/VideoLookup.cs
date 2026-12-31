@@ -363,7 +363,7 @@ internal sealed partial class VideoLookup(
                 && _failure is not { RetryAt: null }
             )
                 sources.Add(option);
-            if (Local is { } local && !_dataFailed)
+            if (connected && Local is { } local && !_dataFailed)
                 sources.Add(local);
             if (sources.Count == 0 || _changes.CurrentCount == 0)
             {

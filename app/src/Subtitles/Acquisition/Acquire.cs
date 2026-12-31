@@ -284,8 +284,6 @@ internal sealed partial class Acquisition
         }
         catch (RequestBlockedException error)
         {
-            if (error.Block.Kind == RequestBlockKind.Attention)
-                Answered(SubtitleFailure.Authentication);
             await SetOutcome(
                     target,
                     error.Block.Kind == RequestBlockKind.Attention ? SubtitleOutcome.Unavailable
@@ -298,7 +296,6 @@ internal sealed partial class Acquisition
         }
         catch (SubtitleException error)
         {
-            Answered(error.Reason);
             if (error.Reason == SubtitleFailure.Format)
                 ReportFile(target.Path, error.Reason);
             var outcome =
@@ -507,8 +504,10 @@ internal sealed partial class Acquisition
         byte[] bytes;
         try
         {
-            bytes = await RequireSupplier(SupplierId)
-                .Download(http, _account, lookup, candidate, cancellation)
+            var supplier = RequireSupplier(SupplierId);
+            bytes = await RecordFailure(
+                    () => supplier.Download(http, _account, lookup, candidate, cancellation)
+                )
                 .ConfigureAwait(false);
         }
         catch (SubtitleException error) when (error.Reason == SubtitleFailure.Format)
