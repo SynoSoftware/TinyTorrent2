@@ -38,6 +38,8 @@ Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
 RestartApplications=no
+; Cancelling between two files would leave the files of two releases together.
+AllowCancelDuringInstall=no
 ChangesAssociations=yes
 #ifdef Signed
 SignTool=TinyTorrent
@@ -121,6 +123,8 @@ english.RuntimeFailed=%1 could not be installed. Please try again. If Windows as
 spanish.RuntimeFailed=No se pudo instalar %1. Inténtalo de nuevo. Si Windows solicita permisos de administrador, permite el instalador de Microsoft. Error: %2
 english.RuntimeRestart=Restart Windows to finish installing %1, then run TinyTorrent Setup again.
 spanish.RuntimeRestart=Reinicia Windows para terminar de instalar %1 y vuelve a ejecutar el instalador de TinyTorrent.
+english.RuntimeMissing=The update needs Microsoft components that are missing on this PC. TinyTorrent uses a proxy or a network adapter, so Setup did not download them. Download and install them, then update TinyTorrent again:
+spanish.RuntimeMissing=La actualización necesita componentes de Microsoft que faltan en este PC. TinyTorrent usa un proxy o un adaptador de red, por lo que el instalador no los ha descargado. Descárgalos, instálalos y vuelve a actualizar TinyTorrent:
 english.CheckFailed=The required components could not be checked. Please try again or contact support.
 spanish.CheckFailed=No se pudieron comprobar los componentes necesarios. Inténtalo de nuevo o contacta con soporte.
 english.CloseFailed=TinyTorrent is still running. Finish any open prompt or operation, or choose Exit and stop transfers, then try again.
@@ -621,6 +625,13 @@ begin
   Result := ExpandConstant('{param:OPEN|0}') = '1';
 end;
 
+// Help > Update passes /OFFLINE=1 while a proxy or a network adapter is set,
+// because Setup's own downloads would not go through it.
+function DownloadsRuntimes: Boolean;
+begin
+  Result := ExpandConstant('{param:OFFLINE|0}') <> '1';
+end;
+
 // An update restarts a running TinyTorrent in the tray, and this checkbox
 // opens its window. Help > Update has restarted the window already.
 function OfferLaunch: Boolean;
@@ -644,7 +655,12 @@ begin
   UnpackVersionComponents(Minimum, MinimumMajor, MinimumMinor, Revision, Build);
   if not RegQueryStringValue(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64',
     'InstallLocation', Location) then
+  begin
     Location := ExpandConstant('{commonpf64}\dotnet');
+    // On ARM64 this folder holds the ARM64 runtime, and x64 has its own in it.
+    if IsArm64 then
+      Location := Location + '\x64';
+  end;
   if FindFirst(AddBackslash(Location) + 'shared\Microsoft.NETCore.App\*', Search) then
   try
     repeat
@@ -735,6 +751,8 @@ begin
 end;
 
 procedure InitializeWizard;
+var
+  SetupType: Integer;
 begin
   if not WizardSilent and not FirstInstall then
   begin
@@ -760,9 +778,16 @@ begin
   KeepGozler;
   if not FirstInstall then
   begin
+    // Changing the texts clears the selection. Inno has selected the first
+    // type, or the custom type for /COMPONENTS.
+    SetupType := WizardForm.TypesCombo.ItemIndex;
     WizardForm.TypesCombo.Items.Strings[0] := CustomMessage('Update');
     WizardForm.TypesCombo.Items.Strings[1] := CustomMessage('UpdateCustom');
-    WizardForm.TypesCombo.ItemIndex := 0;
+    WizardForm.TypesCombo.ItemIndex := SetupType;
+    // Inno checks the first type's boxes for /TYPE=custom, which would turn
+    // off the installed plugins.
+    if (WizardSetupType(False) = 'custom') and (ExpandConstant('{param:COMPONENTS|}') = '') then
+      SelectInstalledPlugins;
   end;
   SelectTypicalPlugins;
   ShowPluginSizes;
@@ -843,7 +868,8 @@ begin
   end;
   if IsUninstaller then
   begin
-    Result := not FileExists(Filename);
+    // A program file that cannot start must not keep TinyTorrent installed.
+    Result := not FileExists(Filename) or not EngineRunning;
     exit;
   end;
   Log(Format('Installed engine could not start (%d); using the bundled engine.', [Code]));
@@ -855,6 +881,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   DotNet, Windows: Boolean;
+  Missing: String;
 begin
   Result := '';
   Status.Show;
@@ -863,6 +890,15 @@ begin
       ShowStatus(CustomMessage('Checking'));
       DotNet := not DotNetReady;
       Windows := not WindowsReadyAtStart;
+      if (DotNet or Windows) and not DownloadsRuntimes then
+      begin
+        Missing := CustomMessage('RuntimeMissing');
+        if DotNet then
+          Missing := Missing + #13#10#13#10 + CustomMessage('DotNet') + #13#10 + '{#DotNetUrl}';
+        if Windows then
+          Missing := Missing + #13#10#13#10 + CustomMessage('Windows') + #13#10 + '{#WindowsUrl}';
+        RaiseException(Missing);
+      end;
       Downloads.Clear;
       if DotNet then
         Downloads.Add('{#DotNetUrl}', 'DotNet.exe', '{#DotNetHash}');
@@ -945,13 +981,16 @@ begin
   Result := RebootNeeded;
 end;
 
-function InitializeUninstall: Boolean;
+// This is the first step after the person agreed to remove TinyTorrent, and
+// the last one that can still end the uninstall before a file goes.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  Result := StopEngine(ExpandConstant('{app}\{#EngineName}.exe'));
-  if not Result then
+  if CurUninstallStep <> usAppMutexCheck then
+    exit;
+  if not StopEngine(ExpandConstant('{app}\{#EngineName}.exe')) then
   begin
     SuppressibleMsgBox(CustomMessage('CloseFailed'), mbError, MB_OK, IDOK);
-    exit;
+    Abort;
   end;
   Registration('unregister_handlers');
   Registration('disable_startup');

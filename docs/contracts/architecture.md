@@ -854,8 +854,8 @@ Updating TinyTorrent does not redownload an already compatible runtime.
 First installation offers opening torrents with TinyTorrent, selected by
 default, and starting at sign-in, not selected by default, because people do not
 expect a torrent client to start and upload at sign-in unless they asked for it.
-Setup performs the registration and, when
-Windows requires the person's default-app choice, takes them to that choice.
+Setup performs the registration, which
+[works at once](engine/lifetime.md#windows-registration).
 Declining it leaves the application installed and usable. The installer calls
 the engine's [registration actions](engine/lifetime.md#windows-registration);
 Settings calls the same owner. Upgrades preserve disabled registrations and
@@ -908,9 +908,10 @@ and a cleared download deletes its data. A box the person leaves alone changes
 nothing, so no setting returns to its default. Torrent-file handling and
 sign-in startup are offered only on the first installation.
 
-Uninstall requests coordinated Exit, attempts both registration cleanups, and
-removes its program files. Missing program files and failed optional cleanup do
-not trap the user in an installation they cannot remove. It leaves downloads,
+Once the person confirms, Uninstall requests coordinated Exit, attempts both
+registration cleanups, and removes its program files. Missing or damaged program
+files and failed optional cleanup do not trap the user in an installation they
+cannot remove. It leaves downloads,
 saved engine data, and shared runtimes intact.
 
 The installer does not silently add firewall rules or change network profiles.
@@ -929,9 +930,10 @@ except one that needs a restart, and except when Update reopened the window.
 A second start brings the running window to the front. If the installed executable cannot start,
 Setup uses the bundled engine to request Exit; a running application's refused
 Exit still stops replacement to protect unfinished input. Windows Restart Manager
-handles remaining file locks. Stage and validate a complete release
-before replacing it; never launch an engine/window pair from different releases.
-Keep an interrupted update recoverable without modifying downloads.
+handles remaining file locks. Setup replaces the files in place, so it cannot be
+cancelled while it copies them. A Setup that fails there says why, starts
+nothing, because the folder can hold files of two releases, and must be run
+again. It never modifies downloads.
 
 Without an update check, most installations keep an old libtorrent and its known
 network-facing defects. When the window opens, WinUI asks the project's release
@@ -951,8 +953,13 @@ installer with a trusted signature from the same publisher, so an unsigned
 installer never replaces a signed installation. Any other TinyTorrent requires
 the SHA-256 that the release publishes beside the installer. Signature checks fetch no revocation
 or certificate data, because Windows would send those requests outside the
-saved route. A failed download, check or setup leaves the current version
-running and says why. There is no silent update, resident updater, or check
+saved route. A failed download or check leaves the current version running and
+says why. Setup shows its own errors, because it closes the window before it
+replaces files. While a proxy or a network adapter is set, Update passes
+`/OFFLINE=1`: Setup then downloads no missing Microsoft runtime, because its
+download would bypass that route. It names the runtime and its address and stops
+before it closes TinyTorrent. There is no silent update, resident updater, or
+check
 while the window is closed.
 
 WinUI stores the last attempt and known release version in `updates.json`

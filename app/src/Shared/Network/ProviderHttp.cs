@@ -20,6 +20,21 @@ internal sealed partial class ProviderHttp : IDisposable
     private CancellationTokenSource? _lifetime;
     private bool _disposed;
 
+    /// <summary>
+    /// Whether the confirmed route uses neither a proxy nor a chosen adapter;
+    /// false while no route is confirmed.
+    /// </summary>
+    internal bool IsDirect
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _route is { Type: ProxyType.None, Adapter.Length: 0 };
+            }
+        }
+    }
+
     internal void Configure(HttpRoute route)
     {
         lock (_sync)

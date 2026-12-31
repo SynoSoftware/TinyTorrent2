@@ -201,8 +201,9 @@ failed changes truthfully.
 - Register per-user handlers for `.torrent` and `magnet:`, with the entries
   Windows needs to list TinyTorrent in Default apps. Handler commands enter the
   engine's ordinary activation path and treat the opened file or URI as input,
-  never as engine maintenance options. Unregister only TinyTorrent's entries;
-  leave shared keys and other applications untouched.
+  never as engine maintenance options. Unregister only TinyTorrent's entries,
+  the direct `.torrent` association and `magnet` command included while they are
+  TinyTorrent's; leave shared keys and other applications untouched.
 - Start at sign-in uses one per-user
   [Run entry](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys),
   which starts the engine with WinUI closed. Windows may delay or disable it.
@@ -295,7 +296,7 @@ must not take them from the installed copy and leave them broken when that
 copy is deleted. Switch in Settings moves an entry to
 this copy. A copy that is not on a fixed local drive counts as existing,
 because checking a network path can stall the engine and a removable drive
-can return. Handler entries without the recorded request are the remains of a
+can return. The direct `magnet` command counts as a handler entry. Handler entries without the recorded request are the remains of a
 partial change and are removed; a start never re-registers what the person
 turned off. An engine started with its own store (`--data`), such as a
 test's, is not the person's copy and leaves the entries alone. Observation

@@ -280,13 +280,15 @@ internal sealed class Updates
                 )
             );
             // OPEN tells Setup to open the window again, not only the engine.
+            // OFFLINE stops its own downloads, which would not use the chosen
+            // route. Setup shows its errors itself, because it closes this
+            // window before it replaces the files.
+            var options = "/SILENT /NORESTART /OPEN=1";
+            if (!_http.IsDirect)
+                options += " /OFFLINE=1";
             using var setup =
-                Process.Start(
-                    new ProcessStartInfo(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /OPEN=1")
-                    {
-                        UseShellExecute = false,
-                    }
-                ) ?? throw new UpdateException(UpdateFailure.Setup);
+                Process.Start(new ProcessStartInfo(path, options) { UseShellExecute = false })
+                ?? throw new UpdateException(UpdateFailure.Setup);
             await setup.WaitForExitAsync(CancellationToken.None);
             if (setup.ExitCode != 0)
             {
