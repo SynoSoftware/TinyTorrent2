@@ -14,12 +14,12 @@ connected-server scopes in this local product.
 not to offer this setting, so later work does not add it back. New downloads use
 libtorrent's default sparse files.
 
-**Owner ruling: the Settings page background is the window's acrylic with two
+**Owner ruling: the Settings page background is the window's background with two
 translucent gear marks.** The page sets no background of its own, so the
-window's background, acrylic by default, shows between and around the cards. Two large Segoe Cog glyphs
-in the accent colour overhang the top-left and bottom-right corners behind the
-content, at 4% opacity in the light theme and 3% in the dark theme, and hidden
-in High Contrast. They take no input and screen readers skip them. This is the
+background that the person chose in Settings shows between and around the cards.
+Two large Segoe Cog glyphs in the accent colour overhang the top-left and
+bottom-right corners behind the content, at 4% opacity in the light theme and 3%
+in the dark theme, and hidden in High Contrast. They take no input and screen readers skip them. This is the
 owner's chosen look for the page, and nothing in the layout depends on it, so a
 redesign that does not know about it deletes it. A change to the page keeps
 both; only the owner removes them.

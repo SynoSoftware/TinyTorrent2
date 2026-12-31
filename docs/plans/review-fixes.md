@@ -17,20 +17,20 @@ Another session then attacked the whole list, and this session checked its main 
 
 ## Where it stands
 
-On 30 December 2026, 102 items are fixed, 14 are dropped, 39 are postponed in [review-later.md](review-later.md), and 5 are open: 245, 248, 268, 269 and 270. Other reviewers challenged every fix. Those fixes are committed.
+On 30 December 2026, 102 items are fixed, 14 are dropped, 37 are postponed in [review-later.md](review-later.md), and items 245, 248, 268, 269 and 270 were fixed on 31 December 2026. That day the owner also refused item 122 and answered item 260. Other reviewers challenged every fix. Those fixes are committed.
 
 On 31 December 2026 a second review read only the engine's Exit code. It gave items 271 to 278, all fixed on the same day. One reader found 11 points, another reviewer challenged each of them in the code and in 261 logged Exits and added 3, and the reader checked the reviewer's claims again. The result is 8 items, 2 uncertain points and 4 refusals; the third uncertain point and the fifth refusal came out of the challenge. Another reviewer then looked for regressions in the fixes and found one, a window that was closed just before Exit, which is corrected.
 
 None of the listed faults comes from the fixes of items 1 to 110. Nobody has used the app with those fixes yet.
 
-The items that nobody is sure about, 39 of them, are in [review-later.md](review-later.md): the postponed ones, and two that change the words of an owner ruling. The owner asked for every other open item to be fixed.
+The items that nobody is sure about, 37 of them, are in [review-later.md](review-later.md): the postponed ones, and one that needs an owner ruling. The owner asked for every other open item to be fixed.
 
 ## Decisions for the owner
 
 | | Question | Recommended answer | Owner's answer | Item |
 |---|---|---|---|---|
 | A | May the Add dialog's warning "other torrents also use these files" move to its own line above the error bar? It is hidden in a narrow window now. | Yes. The sketch is in the item. | Decided as recommended. The owner asked for every real problem to be fixed. | item 125 |
-| B | Fluent 2 names a gap by its size (`Size80`). Keep our names that say what the gap is (`ButtonSpacing`)? | Yes, as an exception to the token rule. `Size80` says no more than 8, and the owner's pharmacy app uses the same names. | | item 194 |
+| B | Fluent 2 names a gap by its size (`Size80`). Keep our names that say what the gap is (`ButtonSpacing`)? | Yes, as an exception to the token rule. `Size80` says no more than 8, and the owner's pharmacy app uses the same names. | No. On 31 December 2026 the owner asked for the tokens that the Fluent standard defines, defined once for the whole app. | item 194 |
 | C | With a proxy or adapter set, may Setup download a missing Microsoft runtime directly? | No. The owner's route ruling forbids a bypass. The person installs the runtime by hand, in the rare release that needs a newer one. | No, already given by the ruling "Network route" | item 135 |
 | G | When several torrents are selected, may the details pane stay on General and say how many are selected? Today the third selected torrent moves it to Peers, and a contract sentence asks for that. | Yes. The person did not choose another section, and the second selected torrent does not move it either. | Decided as recommended, as for A. | item 146 |
 | H | A window that does not answer Exit for 5 seconds: may the engine end it then, instead of after 9 seconds? Input that was not saved in that window is lost in both cases, unless the window recovers in those 4 seconds. | Yes. The owner said on 31 December 2026 that a delay is worse than losing some data. | Decided as recommended. | item 271 |
@@ -38,7 +38,7 @@ The items that nobody is sure about, 39 of them, are in [review-later.md](review
 If an answer differs:
 - H, no: item 271 is dropped.
 - A, no: item 125 opens the left side of the dialog by itself, which moves the file list while the person reads it.
-- B, no: item 194 uses `Size20` to `Size320`, changes two contracts, and needs a commit in TableView and a new pin.
+- B, no: item 194 uses `Size20` to `Size320`, changes two contracts, and needs a commit in TableView and a new pin. Done on 31 December 2026 for every spacing number, except the maps' own drawing measures. Item 193 does the same for the icon sizes and is still postponed.
 - C, yes: item 135 is dropped, and the route ruling in `docs/contracts/architecture.md` gets this exception.
 
 Settled in the reviews, and not open:
@@ -373,14 +373,15 @@ Settled in the reviews, and not open:
 - **Settled by:** a capture of the pointer over a busy map, counting the "draw H" entries, would show how often it happens. The fix does not need it.
 
 ### 268. A torrent that is deleted with its files while its first check runs leaves the files on the disk
-- **State:** open. Found on 30 December 2026 while the fixes were tested. It is older than them: the installed version does the same.
-- **Where:** not known yet. `engine/src/Engine/Removal.cpp`, `RemoveDeferred`, `ContinueDeletion` and `Held`, or the end of a check of a removed torrent in libtorrent.
+- **State:** fixed on 31 December 2026. Tried with two pieces of 16 MB each: the installed version left the files behind in 4 of 6 deletions, the new engine in none of 6.
+- **Where:** `engine/src/Engine/Alerts.cpp`, `On(lt::state_update_alert)`; `engine/src/Engine/Removal.cpp`, `CanRemove`
 - **What happens:**
   1. The person adds a torrent whose files exist already, so TinyTorrent checks them.
   2. Within the first second the person chooses Delete files.
   3. The row goes, but the files stay. They were still there after 150 seconds. After 120 seconds `engine.log` says `verify <id> drive_stalled`. The deletion stays saved in `settings.json` as a task.
 - **From the check:** seen in 4 of 4 runs with files of 32 MB, twice on the new engine and twice on the installed one. Four seconds after the add, when the check has ended, the same deletion takes 0.1 seconds. Whether the files go at the next start was not looked at.
-- **Fix:** not known. Find first what the deletion waits for.
+- **Cause:** the deletion pauses the torrent and waits until the reads of its check have ended. When every remaining piece is already being read, libtorrent finishes the check and posts no `torrent_paused_alert` (`torrent.cpp`, `on_piece_hashed`). For a listed torrent the next status shows the end. A removed torrent was left out of that status, so its deletion waited for ever.
+- **Fix:** the status that shows the end of a check also counts for a removed torrent.
 - **Conditions:** the owner ruling "Delete files never waits for other work" in `docs/contracts/engine/files.md`.
 
 ### 271. A window that stopped responding stays about 4 seconds longer than Exit needs it
@@ -1512,7 +1513,7 @@ Settled in the reviews, and not open:
 - **Conditions:** None.
 
 ### 245. The TableView flip plan is finished work that says it is not built
-- **State:** open. The plan stays until a TableView commit takes over its three WinUI facts. Its head no longer says that the work is not built.
+- **State:** fixed on 31 December 2026, in the working tree. The three WinUI facts stand in `lib/TableView/docs/tableview-implementation.md`, and the plan is deleted. Its questions 5, 6, 8 and 9 had no recorded answer: a look at each kind of flip, Narrator after a flip, touch scrolling after a sort, and the memory after 5,000 rows.
 - **Where:** `docs/plans/tableview-flip-in-place.md`
 - **What happens:** The head of the plan says that request 1 is not built. It is built (TableView 7741b79 and 113079a, app 3d00a290). `AGENTS.md` says that a finished plan is deleted, because it misleads.
 - **From the check:** The main rules stand in `lib/TableView/docs/tableview-contract.md` about 636-669 and `tableview-implementation.md` about 222-250: placements, the flip, no animation for a sort command. I did not compare each WinUI fact of the plan with them. No document outside `docs/plans` names the plan, so no link breaks.
@@ -1542,7 +1543,7 @@ Settled in the reviews, and not open:
 - **Conditions:** "Find subtitles" stays as the name of the Settings tab. The glossary still separates this command from Library's search box.
 
 ### 248. The capture run needs a file that Git ignores, so it works only on the owner's laptop
-- **State:** open. The file must be added to Git and its line in .gitignore removed, which waits for the owner's commit.
+- **State:** fixed on 31 December 2026, in the working tree. The file is no longer ignored and goes into the next commit.
 - **Where:** `.gitignore` 19; `app/tests/Capture.ps1` 177-178; `app/tests/Store/{ECE5E9CC-3FBB-452B-96ED-7F8E895285EE}.resume`
 - **What happens:** In a fresh clone the copy of `*.resume` copies nothing and gives no error. The captures then show another state without a reason.
 - **From the check:** I read the file (6605 bytes). It holds no peers, no banned peers, no trackers and no web addresses. Its only path is an evidence folder of this repository. It is safe to commit.
@@ -1678,20 +1679,25 @@ Settled in the reviews, and not open:
 - **Conditions:** none
 
 ### 269. Four of the app's own screen walks fail, or fail sometimes, so they cannot show a new fault
-- **State:** open. Found on 30 December 2026. It is older than the fixes: the version at commit 28c62b1d fails the same way.
+- **State:** fixed on 31 December 2026.
 - **Where:** `app/src/Shell/MainWindow/CaptureSettings.cs` 1036, `CapturePeers.cs` 570 and 1825, `Capture.cs` 2210-2212; started by `app/tests/Capture.ps1`
 - **What happens:**
   - `settings-prototype` always fails. It looks for a `ProgressBar` in the torrent list, and the list draws its progress with two rectangles now (`MainWindow.xaml` 577).
   - `peers` failed in 1 of 1 runs before the fixes and 2 of 2 after them, at "The whole-world map showed no merged destination".
   - `map` fails most times, at "Live rate updates postponed every fade step": 9 of 10 runs before the fixes, 8 of 11 after them.
   - `details` fails most times, because it reads the file rows before the list has made them: 2 of 3 runs before the fixes, with the file of item 248 in place, and 8 of 9 after them. When it gets past that point, it passes.
-- **Fix:** `settings-prototype`: measure the rectangles, or remove the step. `details`: wait until the file rows exist. `peers` and `map`: find out first whether the walk or the map is wrong.
+- **Fix:**
+  - `map` had found a fault in the map: new speeds replaced a colour step that was due, and the step then waited its full time again. `MapFade.NextStep` now counts from the step last shown.
+  - `peers` expected the grouping that was the default before 12 November 2026. It now sets the largest one itself.
+  - `settings-prototype` compares the column widths without the ProgressBar that no longer exists.
+  - `details` and `peers` looked for a control before it was on screen. `CaptureControl` waits for it.
 
 ### 270. A torrent row cannot be selected through Windows' accessibility interface
-- **State:** open. Found on 30 December 2026. It is older than the fixes: the version at commit 28c62b1d does the same.
-- **Where:** the cause is not known. `lib/TableView/src/Body/Surface.cs` 237-254 handles the request, and that is a repository of its own.
+- **State:** fixed on 31 December 2026 in TableView. In the running program, selecting, adding and removing a torrent works from another process.
+- **Where:** `lib/TableView/src/Body/Surface.cs`, `ItemPeer`
 - **What happens:** A program such as a screen reader asks Windows to select a row. The request gives no error, the row says `IsSelected=False`, and Properties stays disabled. Seen in every run on both versions.
-- **Fix:** not known. Find first whether the request reaches the table.
+- **Cause:** the table's row peer inherits WinUI's own selection provider, and Windows called that one. It selects in WinUI's list, which the table leaves empty.
+- **Fix:** an object that is not the peer provides the selection, as the app's menus already do.
 
 ### 278. Four texts about Exit describe something that the code does not do
 - **State:** fixed on 31 December 2026 and challenged. It compiles, and the checks on GitHub pass; no run tried this case by itself.
@@ -1807,6 +1813,8 @@ Each line says what was proposed, where, and why not. Where no other source stan
 - **K8.** One `app/tests/Common.ps1` for all check scripts. `Require` is three lines, each script can run alone, and `New-Value` differs between its two scripts.
 - **K9.** Share the fixtures and reflection helpers of the capture files. `CapturePeers.cs`, `CaptureSelectionFrame.cs`, `CapturePeerSwitch.cs`, `CaptureComposition.cs`. No fault is shown.
 - **K10.** Split the `peers` journey. `CapturePeers.cs` 1099-2312. About 1,200 lines of test code that only a long `peers` run could check.
+
+- **Item 122.** Count the sizes of all files together before a deletion to the Recycle Bin, and test what Windows does when the bin is too small. `engine/src/RecycleBin.cpp`, `engine/src/Engine/Removal.cpp`. The owner refused it on 31 December 2026: a deletion to the Recycle Bin sends the files there, and what Windows does with its bin is not TinyTorrent's concern.
 
 From the review of the Exit code, 31 December 2026:
 

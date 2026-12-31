@@ -1,29 +1,14 @@
 # Review items for later
 
-39 items of the review of 30 December 2026 that are not fixed. Each is true, but either nobody can yet say that the change is right, or the change risks more than the fault costs. The fixed items are in [review-fixes.md](review-fixes.md), and the item numbers are the same.
+37 items of the review of 30 December 2026 that are not fixed. Each is true, but either nobody can yet say that the change is right, or the change risks more than the fault costs. The fixed items are in [review-fixes.md](review-fixes.md), and the item numbers are the same.
 
 - **Fault in the product, the fix risks more than the fault costs:** 137, 149, 154, 158, 162, 163, 168, 181, 182.
 - **Simpler code or tests, nobody notices a difference:** 192, 193, 197, 199, 200, 203, 204, 205, 206, 207, 208, 209, 210, 211, 213, 214, 217, 219, 220, 221, 222, 227, 233, 234, 252, 254, 262. Do each one only when somebody changes that code anyway.
-- **Waits for the owner:** 122, 260 and 265, with the questions below.
+- **Partly done:** 265. The proxy types follow the owner's answer below; the connection types of peers are still open. Item 260 is fixed, and the owner refused item 122.
 
 | | Question | Recommended answer | Owner's answer | Item |
 |---|---|---|---|---|
-| D | An Owner ruling about Settings still says "acrylic", but the default is Mica. May it say "the background that the person chose"? | Yes. The rule itself does not change. | | item 260 |
-| E | May SOCKS5, SOCKS4 and HTTP stay in Latin letters in Chinese? | Yes. The person must find the word that the proxy service gave. | | item 265 |
-| F | May an agent mount a small virtual disk to test how Windows handles a full Recycle Bin? | Yes. It touches only that disk, and nothing is built before the answer is known. | | item 122 |
-
-### 122. A deletion to the Recycle Bin can lose the first files when all files together are larger than the bin
-- **State:** postponed, waits for decision F
-- **Second opinion:** Nobody knows yet what Windows does here. A wrong guess would delete files for good. Test first, after the owner's answer to decision F.
-- **Where:** `engine/src/RecycleBin.cpp`, `Takes` 44-47; `engine/src/Engine/Removal.cpp`, `Sort` 484-516 and `PreviewDeletion` 724-772
-- **What happens:**
-  1. The bin of a drive holds 50 GB. The person deletes 20 files of 5 GB.
-  2. `Sort` and `PreviewDeletion` compare each file alone with the size of the bin. Each fits, so the dialog says that 100 GB goes to the Recycle Bin.
-  3. If Windows removes the oldest entries to make room, about half of the files are gone, and nobody told the person.
-- **From the check:** the engine's part is true: nothing adds the sizes up. The part of Windows is not proven. Several articles say that Windows removes the oldest entries. A thread on Microsoft Q&A ("Recycle Bin exceeding the Maximum size defined in properties") reports bins larger than their maximum, and an answer there says that the maximum only limits one file. I found no Microsoft documentation that decides it. If the second is true, the fix would delete files permanently that Windows would have kept, so do not build it on a guess.
-- **Fix, only after the test confirms it:** let the bin remember what it took. `RecycleBin` carries its volume, and a file fits only while the sum for that volume stays within its size. `Sort` shares one bin between all folders of a volume, and `PreviewDeletion` shares one for each `RootOf`. Files past the size are handled as a too large file is today.
-- **Conditions:** only the slow Recycle mode does this, and it reads nothing more from the disk. The dialog and the deletion both compare the same sum, so they agree on whether everything fits.
-- **Settled by:** a small virtual disk (VHDX) with its bin set to 100 MB. Recycle three files of 60 MB with one `IFileOperation`, as `Recycle` does, then count what the bin holds. It changes only that disk's bin. It needs the owner's yes, because it mounts a disk.
+| E | Which words do Chinese readers see for the proxy types SOCKS5, SOCKS4 and HTTP? | "SOCKS5 代理", "SOCKS4 代理" and "HTTP 代理", as Chinese programs write them. | Yes, on 31 December 2026. | item 265 |
 
 ### 137. Dropping a folder or a file that is not a .torrent shows the copy cursor and then does nothing
 - **State:** postponed
@@ -465,15 +450,6 @@
 - **Fix:** Keep the bitmaps of the first two frames in a set. After the loop throw when none of them was seen in frames 2 to 7: "The map used no earlier picture again, so old marks were not checked."
 - **Conditions:** Do not require an exact number of bitmaps.
 
-### 260. The settings contract names two different default backgrounds
-- **State:** open, waits for decision D
-- **Where:** `docs/contracts/ui/settings.md` 17-19 ("acrylic by default") against 294 ("Mica by default"); `docs/contracts/ui.md` 482-484; `docs/contracts/pipe-api.md` 640-641; `Settings/SettingsPage.xaml` 207
-- **What happens:** the program uses Mica by default since commit 7e0ee845. The Owner ruling about the gear marks and the comment in the page still say acrylic. A reader who follows the ruling could change the default back.
-- **From the check:** true.
-- **Fix:** in the ruling, write that the page sets no background of its own, so the background that the person chose for the window shows between and around the cards. In the comment, write "the window's background" in place of "the window's acrylic".
-- **Conditions:** the rule about the two gear marks does not change.
-- **Owner decision:** the text stands inside an Owner ruling. May it say "the window's background, whichever the person chose" in place of "the window's acrylic"? Recommended: yes, because you changed the default to Mica later, and the ruling itself is about the page having no background of its own.
-
 ### 262. Expand all, Collapse all and the search box of the file list have no automation id
 - **State:** postponed
 - **Second opinion:** When the file is open.
@@ -483,11 +459,8 @@
 - **Fix:** give them `x:Name="ExpandAll"`, `x:Name="CollapseAll"` and `x:Name="SearchBox"`.
 - **Conditions:** the file list exists in the Add dialog and in the inspector, so the names occur twice, as the table's name inside it already does.
 
-### 265. The proxy types show as SOCKS5, SOCKS4 and HTTP in Chinese too, and the code and the owner's ruling disagree about it
-- **State:** open, waits for decision E
-- **Where:** `app/src/Settings/ProxyDialog.xaml` 25-27; `app/src/Settings/Proxy.cs` 388-396; the same kind of names in `app/src/Torrents/Peer.cs` 609-617 (TCP, UTP, I2P, HTTP)
-- **What happens:** The names are written in the code, so every language shows them in Latin letters. The comment in `Proxy.cs` says "Protocol names, which are not translated". The owner's ruling in `docs/contracts/localisation.md` says that technical names are translated too, and its list of exceptions has no protocol names.
-- **From the check:** The conflict is certain. The code is deliberate, but only an agent's comment supports it.
-- **Owner decision:** Do protocol names in a list stay in Latin letters in Chinese? Recommended answer: yes for SOCKS5, SOCKS4 and HTTP in the proxy settings. A proxy service tells the person "SOCKS5", and the person must find the same word in the list. A translated name would make the right choice hard to find.
-- **Fix:** With yes, add these names to the exceptions in the ruling's paragraph and change no code. With no, add the names to the six catalogues, read them in the places above, and change the proxy tip together with the list.
-- **Settled by:** the owner's answer.
+### 265. The connection types of peers show as TCP, UTP, I2P and HTTP in Chinese too
+- **State:** open for the peers table. The proxy types were done on 31 December 2026: the names stand in the six catalogues, and `docs/contracts/localisation.md` names them as an exception to the ruling on Chinese text.
+- **Where:** `app/src/Torrents/Peer.cs` 609-617
+- **What happens:** The names are written in the code, so every language shows them in Latin letters. The ruling says that technical names are translated too, and its exceptions do not name these.
+- **Settled by:** which words Chinese torrent programs show for them.

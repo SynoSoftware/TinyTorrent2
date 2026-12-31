@@ -204,7 +204,7 @@
         </VisualState>
       </VisualStateGroup>
     </VisualStateManager.VisualStateGroups>
-    <!-- Owner ruling: the page shows the window's acrylic and keeps the two
+    <!-- Owner ruling: the page shows the window's background and keeps the two
              gear marks. See docs/contracts/ui/settings.md. -->
     <FontIcon
       Style="{StaticResource SettingsMarkStyle}"
