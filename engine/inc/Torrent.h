@@ -360,8 +360,7 @@ struct Torrent
     // parameters as for one that waits for its add.
     bool HeldByAlias() const;
     // Its metadata: the saved one while it is not in libtorrent, otherwise
-    // libtorrent's, through a call to libtorrent's thread. Nothing for a
-    // magnet that has none yet.
+    // libtorrent's. Nothing for a magnet that has none yet.
     std::shared_ptr<lt::torrent_info const> Metadata() const;
     // libtorrent checks its files now, as the last status reports.
     bool ChecksFiles(bool sessionPaused) const;

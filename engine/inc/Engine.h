@@ -5,6 +5,7 @@
 #include <compare>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <functional>
 #include <limits>
@@ -73,6 +74,10 @@ inline void NormaliseMagnet(std::string& source)
     }
 }
 
+// Clears a magnet link's display name that is not UTF-8. Percent-encoding lets
+// a link hold any bytes, and Wide and a save refuse such a name. The torrent
+// then shows its hash until its metadata names it.
+void NormaliseName(std::string& name);
 // The display name a magnet link carries; empty when it carries none in UTF-8.
 std::string MagnetName(std::string const& source);
 
@@ -332,6 +337,10 @@ std::optional<std::wstring> Reason(unsigned long error, wchar_t const* file = nu
 // A failed file's detail: the path and the Reason for `error`, or its number
 // when Windows has no words for it.
 std::string Describe(std::filesystem::path const& path, unsigned long error);
+// The text of `error` in UTF-8. MSVC's system and file system errors describe
+// themselves in the ANSI code page, so text that is not UTF-8 is read in that
+// page.
+std::string Describe(std::exception const& error);
 std::string Base64(std::string_view bytes);
 std::wstring Executable();
 // The executable of `process`, a Windows process handle with query access;

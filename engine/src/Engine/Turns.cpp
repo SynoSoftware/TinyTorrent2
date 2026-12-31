@@ -439,7 +439,7 @@ bool Engine::State::DrivesFree(std::vector<std::string> const& ids, std::string 
     return !ShareDrives(jobs, claims).back().error;
 }
 
-DriveWait Engine::State::WaitOf(Torrent const& torrent, Status status, Claims const& inUse) const
+DriveWait Engine::State::WaitOf(Torrent const& torrent, Status status, Waits& waits) const
 {
     // Only the asked work waits for the answer: a move the person started
     // waits for its drives, also while an earlier check stays asked.
@@ -450,19 +450,19 @@ DriveWait Engine::State::WaitOf(Torrent const& torrent, Status status, Claims co
     std::vector<std::string> ids{torrent.torrentId};
     std::optional<std::string> destination;
     auto mode = MoveMode::Files;
+    // The turn of the waiting move, whose torrents share one answer.
+    std::optional<std::uint64_t> turn;
     if (status == Status::WaitingCheck)
     {
-        auto stalled = StalledChecks();
-        if (auto behind = stalled.find(torrent.storageRoot.key); behind != stalled.end())
+        if (auto behind = waits.stalled.find(torrent.storageRoot.key); behind != waits.stalled.end())
             return {rootName(behind->second->facts.savePath), behind->second->torrentId};
     }
     else if (torrent.waitingMove)
     {
-        for (auto& job : WaitingMoves())
-        {
-            if (job.turn == torrent.waitingMove->turn)
-                ids = std::move(job.ids);
-        }
+        turn = torrent.waitingMove->turn;
+        if (auto known = waits.answers.find(*turn); known != waits.answers.end())
+            return known->second;
+        ids = waits.moves.at(*turn);
         destination = torrent.waitingMove->destination;
         mode = torrent.waitingMove->mode;
     }
@@ -471,25 +471,32 @@ DriveWait Engine::State::WaitOf(Torrent const& torrent, Status status, Claims co
         destination = torrent.facts.marker->destination;
         mode = torrent.facts.marker->mode;
     }
-    for (auto const& folder : Folders(ids, destination, mode))
+    auto find = [&]() -> DriveWait
     {
-        // The job waits until the lookup of its folder's drives returns.
-        auto known = locations.KnownDrives(folder);
-        if (!known)
-            return {rootName(folder), {}};
-        auto needed = *known;
-        if (status == Status::WaitingCheck)
-            AddRoots(needed, ids);
-        if (auto claim = Blocked(needed, inUse, ids))
-            return {rootName(folder), claim->torrentId};
-    }
-    // A move whose drives are free can still wait for file work it reaches.
-    if (destination)
-    {
-        if (auto ready = FilesReady(ids, *destination, mode); ready.error == ErrorCode::FilesBusy)
-            return {{}, {}, ready.detail};
-    }
-    return {};
+        for (auto const& folder : Folders(ids, destination, mode))
+        {
+            // The job waits until the lookup of its folder's drives returns.
+            auto known = locations.KnownDrives(folder);
+            if (!known)
+                return {rootName(folder), {}};
+            auto needed = *known;
+            if (status == Status::WaitingCheck)
+                AddRoots(needed, ids);
+            if (auto claim = Blocked(needed, waits.inUse, ids))
+                return {rootName(folder), claim->torrentId};
+        }
+        // A move whose drives are free can still wait for file work it reaches.
+        if (destination)
+        {
+            if (auto ready = FilesReady(ids, *destination, mode); ready.error == ErrorCode::FilesBusy)
+                return {{}, {}, ready.detail};
+        }
+        return {};
+    };
+    auto wait = find();
+    if (turn)
+        waits.answers.emplace(*turn, wait);
+    return wait;
 }
 
 std::map<std::string, Torrent const*> Engine::State::StalledChecks() const

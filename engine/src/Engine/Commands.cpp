@@ -731,33 +731,21 @@ void Engine::State::Execute(Json const& request, std::string const& connectionId
     }
     case Command::FileScope:
     {
-        auto ids = TorrentIds(request);
-        Act(ids, [this, ids, reply](Outcome outcome)
+        QueueFor(TorrentIds(request), Acknowledge(reply), [this, reply](auto const& ids, auto)
         {
-            if (outcome.error)
-            {
-                reply(Response(outcome));
-                return;
-            }
             auto scope = Describe(ids, FileScope(ids));
             if (!NamesReadyFor(ids))
                 scope["kept_files"] = nullptr;
             reply(Success(std::move(scope)));
-        }, [](auto const&, auto done) { done({}); });
+        });
         break;
     }
     case Command::DeletionPreview:
     {
-        auto ids = TorrentIds(request);
-        Act(ids, [this, ids, reply](Outcome outcome)
+        QueueFor(TorrentIds(request), Acknowledge(reply), [this, reply](auto const& ids, auto)
         {
-            if (outcome.error)
-            {
-                reply(Response(outcome));
-                return;
-            }
             reply(Success(PreviewDeletion(ids)));
-        }, [](auto const&, auto done) { done({}); });
+        });
         break;
     }
     case Command::CheckDestination:
@@ -967,10 +955,10 @@ void Engine::State::EndEdit(std::string const& id)
         read();
 }
 
-// Runs the action after the changes queued before it, once every listed
-// torrent still exists. Its completion first invalidates their detail. Busy
-// files never refuse an action: one that changes files waits for them after
-// its completion, because the person should not have to try again.
+// Runs an action that changes the torrents, as QueueFor does. Its completion
+// first invalidates their detail. Busy files never refuse an action: one that
+// changes files waits for them after its completion, because the person should
+// not have to try again.
 void Engine::State::Act(std::vector<std::string> ids, std::function<void(Outcome)> completion, Action action)
 {
     completion = [this, ids, finish = std::move(completion)](Outcome outcome)
@@ -981,6 +969,11 @@ void Engine::State::Act(std::vector<std::string> ids, std::function<void(Outcome
         }
         finish(std::move(outcome));
     };
+    QueueFor(std::move(ids), std::move(completion), std::move(action));
+}
+
+void Engine::State::QueueFor(std::vector<std::string> ids, std::function<void(Outcome)> completion, Action action)
+{
     if (ids.empty() || ids.size() > torrentLimit ||
         std::set<std::string>(ids.begin(), ids.end()).size() != ids.size())
     {
@@ -1198,18 +1191,18 @@ void Engine::State::SetIntent(std::vector<std::string> const& all, Intent intent
     }
     // A finished torrent that starts again ignores its seed limits. Whether it
     // is finished is read now, because the edit runs again after the write.
-    std::vector<std::string> finished;
+    std::set<std::string> finished;
     for (auto const& id : ids)
     {
         if (intent != Intent::Paused && torrents.at(id).status.is_finished)
         {
-            finished.push_back(id);
+            finished.insert(id);
         }
     }
     CommitFacts(ids, [intent, finished](std::string const& id, Facts& facts)
     {
         facts.intent = intent;
-        if (Contains(finished, id))
+        if (finished.contains(id))
         {
             facts.ignoresSeedLimits = true;
         }
@@ -1223,12 +1216,14 @@ void Engine::State::SetIntent(std::vector<std::string> const& all, Intent intent
         for (auto const& id : ids)
         {
             auto& torrent = torrents.at(id);
+            // Answer applies the new intent too.
             if (requester == Requester::Person)
                 Answer(torrent, intent == Intent::Paused ? FailureAnswer::Stop : FailureAnswer::Retry);
+            else
+                torrent.ApplyIntent();
             // A later force goes after the checks forced before it.
             if (intent == Intent::Forced && torrent.CheckWaits())
                 torrent.checkTurn->turn = ++turns;
-            torrent.ApplyIntent();
         }
         statusPending = true;
         completion(refusal);

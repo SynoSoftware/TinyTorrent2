@@ -341,6 +341,35 @@ void Engine::State::ContinueDeletion()
                 part.Release([](auto const& handle) { return !handle.is_valid(); });
         }
     }
+    // An addition or a torrent whose file names are not read yet can use a
+    // part's files, and UsedFiles cannot see that, so the part waits for them
+    // as CanRemove does. It also waits for the lookup of its own folder, which
+    // UsedFiles needs to see another torrent's use of it through a mapped
+    // letter or a link. Many parts can wait on one folder.
+    std::map<std::string, bool> folders;
+    bool locating = false;
+    auto usersKnown = [this, &folders, &locating](Deletion::Part const& part)
+    {
+        auto used = part.job->Folders();
+        return std::all_of(used.begin(), used.end(), [this, &folders, &locating](auto const& folder)
+        {
+            auto [known, added] = folders.try_emplace(folder);
+            if (added)
+            {
+                // Adding leaves out an addition that waits for its folder's
+                // lookup, which starts as soon as the lookup returns.
+                bool adding = Adding(locations.RootOf(folder)) ||
+                    std::any_of(additions.begin(), additions.end(), [&folder](auto const& entry)
+                        { return FoldersOverlap(entry.second.facts.savePath, folder); });
+                bool located = locations.Locate(folder);
+                locating |= !located;
+                known->second = located && !adding && NamesReady(folder);
+            }
+            return known->second;
+        });
+    };
+    std::vector<std::pair<std::list<Deletion>::iterator, std::string>> starting;
+    std::vector<std::filesystem::path> files;
     for (auto deletion = deletions.begin(); deletion != deletions.end();)
     {
         // The removal's own commit holds a deletion that it saves.
@@ -364,11 +393,35 @@ void Engine::State::ContinueDeletion()
                 continue;
             }
             // Exit leaves the deletion to the saved task.
-            if (!IsShuttingDown() && !Held(*deletion, part->first))
-                Delete(deletion, part->first);
+            if (!IsShuttingDown() && !Held(*deletion, part->first) && usersKnown(part->second))
+            {
+                starting.emplace_back(deletion, part->first);
+                files.insert(files.end(), part->second.files.begin(), part->second.files.end());
+            }
             ++part;
         }
         deletion = deletion->parts.empty() ? deletions.erase(deletion) : std::next(deletion);
+    }
+    if (locating)
+        locations.ContinueLookups();
+    // A torrent added since the deletion was prepared can use its files. All
+    // parts that start now share one look at the torrents, because each look
+    // visits every file of every torrent.
+    auto used = UsedFiles(files);
+    for (auto const& [deletion, root] : starting)
+    {
+        auto part = deletion->parts.find(root);
+        auto kept = std::erase_if(part->second.files, [&used](auto const& file) { return used.contains(file); });
+        if (kept > 0)
+            log.Write("delete", "", "used_files_kept");
+        if (!part->second.files.empty())
+        {
+            Delete(deletion, root);
+            continue;
+        }
+        deletion->parts.erase(part);
+        if (deletion->parts.empty())
+            deletions.erase(deletion);
     }
 }
 
@@ -622,6 +675,16 @@ void Engine::State::Erase(std::vector<std::filesystem::path> const& files, Delet
         if (!failure)
             failure = std::current_exception();
     }
+    Prune(files, roots);
+    if (failure)
+    {
+        std::rethrow_exception(failure);
+    }
+}
+
+void Engine::State::Prune(std::vector<std::filesystem::path> const& files,
+    std::vector<std::filesystem::path> const& roots)
+{
     std::set<std::filesystem::path, decltype(&PathBefore)> parents(PathBefore);
     for (auto const& file : files)
         parents.insert(file.parent_path());
@@ -661,10 +724,6 @@ void Engine::State::Erase(std::vector<std::filesystem::path> const& files, Delet
                 break;
             }
         }
-    }
-    if (failure)
-    {
-        std::rethrow_exception(failure);
     }
 }
 

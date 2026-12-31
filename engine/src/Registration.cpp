@@ -963,7 +963,7 @@ Outcome Registration::Execute(RegistrationAction action) const
     }
     catch (std::exception const& error)
     {
-        return {ErrorCode::RegistrationFailed, error.what()};
+        return {ErrorCode::RegistrationFailed, Describe(error)};
     }
 }
 }

@@ -286,6 +286,8 @@ void Engine::State::Restore(std::string const& id, Facts facts, lt::add_torrent_
 {
     auto& torrent = torrents.try_emplace(id, id, [this](auto const& id) { return PathWorkOf(id); }).first->second;
     torrent.facts = std::move(facts);
+    // An earlier version saved a magnet link's name as the link held it.
+    NormaliseName(params.name);
     torrent.status.name = params.ti ? params.ti->name() : params.name;
     torrent.status.info_hashes = params.ti ? params.ti->info_hashes() : params.info_hashes;
     torrent.status.has_metadata = bool(params.ti);
@@ -298,6 +300,10 @@ void Engine::State::Restore(std::string const& id, Facts facts, lt::add_torrent_
 
 void Engine::State::RestorePending()
 {
+    // How many torrents have each hash, counted once a torrent needs it.
+    // SharesIdentity reads every torrent, so only a torrent with a hash that
+    // another one has asks it.
+    std::map<std::string, int> holders;
     for (auto& [id, torrent] : torrents)
     {
         if (!torrent.waiting || torrent.waiting->refusal || Removing(torrent.status.info_hashes) ||
@@ -305,8 +311,19 @@ void Engine::State::RestorePending()
         {
             continue;
         }
+        if (holders.empty())
+        {
+            for (auto const& [otherId, other] : torrents)
+            {
+                for (auto const& hash : other.Hashes())
+                    ++holders[hash];
+            }
+        }
+        auto hashes = torrent.Hashes();
+        bool shared = std::any_of(hashes.begin(), hashes.end(),
+            [&holders](auto const& hash) { return holders.at(hash) > 1; });
         // It waits until the other torrent is removed.
-        if (SharesIdentity(torrent, true))
+        if (shared && SharesIdentity(torrent, true))
         {
             MarkConflict(torrent);
             continue;
@@ -686,14 +703,24 @@ Json Engine::State::Snapshot()
         queue[id] = position++;
     }
     auto paused = Paused();
-    auto inUse = DrivesInUse();
+    Waits waits{.inUse = DrivesInUse()};
+    bool waiting = false;
     Json rows = Json::array();
     for (auto const& [id, torrent] : torrents)
     {
         auto queued = queue.find(id);
         auto status = torrent.Classify(paused.has_value());
-        auto wait = status == Status::WaitingCheck || status == Status::WaitingMove ?
-            WaitOf(torrent, status, inUse) : DriveWait{};
+        DriveWait wait;
+        if (status == Status::WaitingCheck || status == Status::WaitingMove)
+        {
+            if (!std::exchange(waiting, true))
+            {
+                waits.stalled = StalledChecks();
+                for (auto& job : WaitingMoves())
+                    waits.moves.emplace(job.turn, std::move(job.ids));
+            }
+            wait = WaitOf(torrent, status, waits);
+        }
         rows.push_back(torrent.Row(status, queued == queue.end() ? -1 : queued->second,
             MoveProgress(torrent), wait, OffersRetry(torrent)));
     }

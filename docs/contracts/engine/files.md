@@ -22,7 +22,11 @@ with the files of the torrents in the list that the command does not include, so
 a command that includes every torrent using a file can delete or move it. Delete
 files keeps a file that a torrent outside the command uses, and reports it. Move
 refuses when its scope contains such a file, names those torrents, and offers to
-move them together. A move of several torrents places a shared file once for
+move them together. A deletion, also the cleanup of a move, looks again just
+before it starts, because a torrent can be added after it was prepared. There it
+compares where the files really are, as far as a
+[lookup](#where-a-folder-really-is) knows it, so a mapped letter or a link hides
+no use. A move of several torrents places a shared file once for
 every member that uses it. It refuses a group in which
 different files would take one path, or one file two paths, because a member
 would lose that file when another member's move takes it. libtorrent permits
@@ -71,7 +75,9 @@ alert is lost, the same recovery path waits for handle destruction.
 
 Add records the .torrent file a torrent came from, so Removal can delete it
 when the person asks. The file holds none of the torrent's data, so its deletion
-waits only for the membership commit and uses the payload's deletion mode. That
+does not wait for libtorrent to release the torrent, and uses the payload's
+deletion mode. Like every deletion, it waits while an addition runs on its drive
+or server and while file names under its folder are being read. That
 commit saves it as a task, and it waits for a drive or share that does not
 answer as the payload's deletion does. It removes no folder that it leaves
 empty. A recorded file that has moved or gone counts as deleted, because the

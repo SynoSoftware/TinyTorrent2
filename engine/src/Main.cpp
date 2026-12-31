@@ -143,24 +143,6 @@ void Restart()
     CloseHandle(process.hProcess);
 }
 
-// MSVC's system and file system errors describe themselves in the ANSI code
-// page rather than UTF-8, so text that is not UTF-8 is read in that page.
-std::wstring Describe(std::exception const& error)
-{
-    std::string text = error.what();
-    try
-    {
-        return tt::Wide(text);
-    }
-    catch (std::runtime_error const&)
-    {
-        auto size = MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-        std::wstring wide(size, L'\0');
-        MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), wide.data(), size);
-        return wide;
-    }
-}
-
 // Shows why this launch cannot start in the failure popup, without an engine
 // of its own, and returns once the person closes it.
 void ShowRefusal(tt::Strings const& strings, tt::desktop::Refusal refusal)
@@ -349,6 +331,6 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR, _In_ int)
     {
         ReleaseMutex(lock.get());
         lock.reset();
-        return Report({.key = "start", .detail = Describe(error)}, headless);
+        return Report({.key = "start", .detail = tt::Wide(tt::Describe(error))}, headless);
     }
 }

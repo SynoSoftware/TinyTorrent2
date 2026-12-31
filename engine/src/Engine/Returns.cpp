@@ -136,19 +136,11 @@ std::optional<Engine::State::Task::Return> Engine::State::GiveBackOf(Torrent con
 
 std::vector<Payload::File> Engine::State::Unshared(std::vector<Payload::File> files, std::string const& id) const
 {
-    std::set<std::filesystem::path, decltype(&PathBefore)> unshared(PathBefore);
+    std::vector<std::filesystem::path> destinations;
     for (auto const& file : files)
-        unshared.insert(file.destination);
-    for (auto const& [otherId, other] : torrents)
-    {
-        if (unshared.empty())
-            return {};
-        if (otherId == id)
-            continue;
-        for (auto const& path : Footprint(other))
-            unshared.erase(path);
-    }
-    std::erase_if(files, [&unshared](Payload::File const& file) { return !unshared.contains(file.destination); });
+        destinations.push_back(file.destination);
+    auto used = UsedFiles(destinations, id);
+    std::erase_if(files, [&used](Payload::File const& file) { return used.contains(file.destination); });
     return files;
 }
 
@@ -194,6 +186,15 @@ std::expected<GivenBack, std::string> Engine::State::GiveBack(std::vector<Payloa
             given = GivenBack::Renamed;
         }
         Erase(copies, DeletionMode::Permanent, {FullPath(Wide(folders.front()))}, stop);
+        // A renamed file is in no copy, so its folder goes here. Neither the
+        // destination nor the save folder goes, also where one holds the other.
+        std::vector<std::filesystem::path> destinations;
+        for (auto const& file : files)
+            destinations.push_back(file.destination);
+        std::vector<std::filesystem::path> roots;
+        for (auto const& folder : folders)
+            roots.push_back(FullPath(Wide(folder)));
+        Prune(destinations, roots);
         if (stop.stop_requested())
             given = GivenBack::Stopped;
     });

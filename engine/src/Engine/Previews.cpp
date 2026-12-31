@@ -16,10 +16,11 @@ constexpr std::size_t previewLimit = 256;
 
 // The torrents that already use a file this content would use at the
 // destination: the listed ones, and the removed ones whose files are being
-// deleted. A torrent removed with its files kept never touches them again, so
-// adding the same content back right after its removal is not a conflict. A
-// torrent whose names are still being read counts only with its final names,
-// so the Add dialog never waits for them.
+// deleted, moved, given back or renamed. A torrent removed with its files kept
+// never touches them again once that work ends, so adding the same content
+// back right after its removal is not a conflict. A torrent whose names are
+// still being read counts only with its final names, so the Add dialog never
+// waits for them.
 std::vector<std::string> Engine::State::SharedFiles(std::shared_ptr<lt::torrent_info const> const& metadata,
     std::string const& destination) const
 {
@@ -61,7 +62,7 @@ std::vector<std::string> Engine::State::SharedFiles(std::shared_ptr<lt::torrent_
     }
     for (auto const& [id, removal] : removed)
     {
-        if (removal.mode)
+        if (removal.mode || removal.torrent.PathWork())
         {
             visit(removal.torrent);
         }
@@ -196,7 +197,9 @@ void Engine::State::Inspect(std::string source, std::string connectionId,
     {
         if (IsMagnet(source))
         {
-            return lt::parse_magnet_uri(source);
+            auto params = lt::parse_magnet_uri(source);
+            NormaliseName(params.name);
+            return params;
         }
         auto bytes = Store::Read(std::filesystem::path(Wide(source)));
         lt::load_torrent_limits limits;
