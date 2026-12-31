@@ -313,18 +313,25 @@ void Engine::State::On(lt::state_update_alert const& alert)
             });
             continue;
         }
-        if (auto torrent = Find(status.handle))
+        auto torrent = Find(status.handle);
+        if (torrent)
         {
             changed |= torrent->queueReport == QueueReport::Reported &&
                 IsQueued(torrent->status.queue_position) != IsQueued(status.queue_position);
             torrent->Update(status, alert.timestamp());
-            // A recheck passes through checking_resume_data while the reads of
-            // the check it replaces may remain.
-            if (!Checks(status.state))
-                torrent->checkReads = CheckReads::None;
-            else if (torrent->ChecksFiles(Paused().has_value()) && torrent->checkReads == CheckReads::None)
-                torrent->checkReads = CheckReads::Reading;
         }
+        // A recheck passes through checking_resume_data while the reads of
+        // the check it replaces may remain. A check that is paused while its
+        // last pieces are read ends without torrent_paused_alert, so only this
+        // status shows its end, also for a removed torrent, whose deletion
+        // waits for it.
+        if (!Checks(status.state))
+        {
+            if (auto working = torrent ? torrent : FindWorking(status.handle))
+                working->checkReads = CheckReads::None;
+        }
+        else if (torrent && torrent->ChecksFiles(Paused().has_value()) && torrent->checkReads == CheckReads::None)
+            torrent->checkReads = CheckReads::Reading;
     }
     if (changed)
         queuePending = true;

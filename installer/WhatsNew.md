@@ -47,6 +47,7 @@
 
 - Moving a torrent could delete files that another torrent, added during the move, still used.
 - Deleting a torrent with its files could delete files that another torrent reached through another drive letter or a linked folder.
+- Files stayed on the drive when you deleted a torrent with its files right after you added it.
 - TinyTorrent could stop by itself when Windows reported an error with accented letters, for example for a missing watched folder.
 - Some magnet links could stop TinyTorrent, or keep you from adding other torrents.
 - One subtitle file with a year at the end of its name could use up the memory.
@@ -108,8 +109,8 @@
 - The peers table kept showing old speeds after the connection was lost.
 - Table columns could cut off the end of their longest text.
 - Arrow keys did not always work in tables.
-- The Tab key stopped at places where nothing was visible.
 - Screen readers could not select a row in tables.
+- The Tab key stopped at places where nothing was visible.
 - A maximized window that you closed while it was minimized did not open maximized again.
 - Warnings in **Settings** and long provider errors were cut off.
 - **Check for updates** kept turning off for a moment.

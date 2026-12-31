@@ -693,7 +693,8 @@ give-back waits for a drive or share that does not answer, it keeps only that
 root's drives, because it touches no other drive until its call returns, so
 checks and moves on its other drives run meanwhile. A check that
 stops, by Pause, Pause all or the drive rule, keeps its drive until libtorrent
-reports that it has no read left (`torrent_paused_alert`).
+reports that it has no read left (`torrent_paused_alert`, or a status that no
+longer checks).
 
 libtorrent hashes the checks of each drive letter or server on threads of
 their own, so a check on a slow drive does not slow a check on another. The
