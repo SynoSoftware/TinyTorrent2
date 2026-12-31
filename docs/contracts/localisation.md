@@ -189,7 +189,9 @@ adds no user benefit. Revisit the rule when a shipped language needs another one
 readers cannot read them. Translate product, company and technical names too;
 reuse the names the catalogue already has, such as 微种下载器 for TinyTorrent,
 互联网电影资料库 for IMDb and 云网络服务 for Cloudflare. Only literal text keeps
-Latin letters: access keys, file extensions, URLs and command-line options.
+Latin letters: access keys, file extensions, URLs and command-line options, and
+the proxy types, as in SOCKS5 代理, because Chinese programs and proxy services
+write them so and the person must find the same word.
 
 Allow longer translations, Unicode, appropriate font fallback, and right-to-left
 layout. Direction changes with the UI language; paths and identifiers retain

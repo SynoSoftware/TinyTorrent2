@@ -397,13 +397,12 @@ public sealed class Proxy : IDraft
             _ => Text.Get("settings", "proxy_timed_out_tip"),
         };
 
-    // Protocol names, which are not translated.
-    private static string Name(ProxyType type) =>
+    private string Name(ProxyType type) =>
         type switch
         {
-            ProxyType.Socks5 => "SOCKS5",
-            ProxyType.Socks4 => "SOCKS4",
-            ProxyType.Http => "HTTP",
+            ProxyType.Socks5 => Text.Get("settings", "proxy_socks5"),
+            ProxyType.Socks4 => Text.Get("settings", "proxy_socks4"),
+            ProxyType.Http => Text.Get("settings", "proxy_http"),
             _ => string.Empty,
         };
 
