@@ -20,7 +20,7 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
-    <StackPanel Margin="24,12,24,24" MaxWidth="900" Spacing="12">
+    <StackPanel Margin="24,12,24,24" MaxWidth="900" Spacing="{StaticResource Size120}">
       <BreadcrumbBar x:Name="Hierarchy" ItemClicked="OnHierarchy" />
       <TextBlock
         x:Name="Introduction"
@@ -35,7 +35,7 @@
       HorizontalContentAlignment="Stretch"
     >
       <Grid Margin="24,8,24,32">
-        <StackPanel x:Name="Groups" MaxWidth="900" Spacing="8" />
+        <StackPanel x:Name="Groups" MaxWidth="900" Spacing="{StaticResource Size80}" />
       </Grid>
     </ScrollViewer>
   </Grid>

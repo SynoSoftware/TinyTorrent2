@@ -260,7 +260,7 @@ public sealed partial class CreditsPage : UserControl
                         Style = (Style)
                             Application.Current.Resources["TinyTorrentTitleDetailTextStyle"],
                     };
-                    var detail = new StackPanel { Spacing = 8, Children = { notice } };
+                    var detail = new StackPanel { Spacing = Fluent.Size80, Children = { notice } };
                     if (credit.Key == "omdb")
                     {
                         _notices.Add((notice, "credits", "omdb_notice"));
@@ -338,7 +338,7 @@ public sealed partial class CreditsPage : UserControl
 
     private void InitializeLicences()
     {
-        var table = new Grid { ColumnSpacing = 24, Margin = new(0, 8, 0, 0) };
+        var table = new Grid { ColumnSpacing = Fluent.Size240, Margin = new(0, 8, 0, 0) };
         table.ColumnDefinitions.Add(new() { Width = new(2, GridUnitType.Star) });
         table.ColumnDefinitions.Add(new() { Width = new(3, GridUnitType.Star) });
         table.RowDefinitions.Add(new() { Height = GridLength.Auto });

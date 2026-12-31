@@ -187,7 +187,7 @@ public sealed partial class MainWindow
         var selected = content.SelectedCount;
         foreach (var label in new[] { CountLabel, InformationLabel, RestrictionLabel })
             label.MaxWidth = double.PositiveInfinity;
-        TransferStatus.Spacing = 16;
+        TransferStatus.Spacing = Fluent.Size160;
         ContextIcon.Glyph =
             about ? Syno.Segoe.Info
             : library ? content.StatusGlyph
@@ -360,7 +360,7 @@ public sealed partial class MainWindow
         if (StatusFits())
             return;
 
-        TransferStatus.Spacing = 8;
+        TransferStatus.Spacing = Fluent.Size80;
         ShowStatus(TransferLabel, false);
         if (RestrictionStatus.Visibility == Visibility.Visible)
         {

@@ -69,7 +69,7 @@ public sealed partial class ActionButton : Button
         Content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
+            Spacing = Fluent.Size80,
             Children = { _icon, _text, _chevron },
         };
         RegisterPropertyChangedCallback(

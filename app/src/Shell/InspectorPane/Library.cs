@@ -294,7 +294,7 @@ public sealed partial class InspectorPane
     {
         if (_library is not { } library)
             return;
-        var tooltip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var tooltip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Fluent.Size80 };
         if (library.ApplicationIcon is { } icon)
             tooltip.Children.Add(
                 new Image

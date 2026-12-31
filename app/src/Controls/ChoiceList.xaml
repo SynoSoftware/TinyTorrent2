@@ -17,7 +17,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <Grid MinHeight="36" Padding="16,0" ColumnSpacing="16">
+          <Grid MinHeight="36" Padding="16,0" ColumnSpacing="{StaticResource Size160}">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -27,7 +27,7 @@
               Style="{StaticResource TinyTorrentSecondaryTextStyle}"
               AutomationProperties.LiveSetting="Polite"
             />
-            <Grid x:Name="SummaryArea" Grid.Column="1" HorizontalAlignment="Right" ColumnSpacing="8">
+            <Grid x:Name="SummaryArea" Grid.Column="1" HorizontalAlignment="Right" ColumnSpacing="{StaticResource Size80}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -73,7 +73,7 @@
         <StackPanel
           x:Name="NoteArea"
           Margin="32,0"
-          Spacing="4"
+          Spacing="{StaticResource Size40}"
           VerticalAlignment="Center"
           Visibility="Collapsed"
         >

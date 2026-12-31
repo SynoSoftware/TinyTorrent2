@@ -5,7 +5,7 @@
   xmlns:controls="using:Syno.TinyTorrent.Controls"
   xmlns:icons="using:Syno"
 >
-  <StackPanel Spacing="8">
+  <StackPanel Spacing="{StaticResource Size80}">
     <Border x:Name="ModeCard" Style="{StaticResource TinyTorrentSettingsCardStyle}">
       <Grid>
         <Grid.ColumnDefinitions>
@@ -34,11 +34,11 @@
       x:Name="Profiles"
       Margin="0,16,0,0"
       MinimumWidth="640"
-      Spacing="8"
-      StackSpacing="8"
+      Spacing="{StaticResource Size80}"
+      StackSpacing="{StaticResource Size80}"
     >
       <controls:FieldColumns.Primary>
-        <StackPanel Spacing="8">
+        <StackPanel Spacing="{StaticResource Size80}">
           <TextBlock
             Text="{x:Bind Model.Text.Get('settings', 'standard_caps'), Mode=OneWay}"
             Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
@@ -50,7 +50,7 @@
         </StackPanel>
       </controls:FieldColumns.Primary>
       <controls:FieldColumns.Secondary>
-        <StackPanel Spacing="8">
+        <StackPanel Spacing="{StaticResource Size80}">
           <TextBlock
             Text="{x:Bind Model.Text.Get('settings', 'alternative_caps'), Mode=OneWay}"
             Style="{StaticResource TinyTorrentGroupTitleTextStyle}"

@@ -4,7 +4,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:Syno.TinyTorrent.Controls"
 >
-  <StackPanel Spacing="12">
+  <StackPanel Spacing="{StaticResource Size120}">
     <Border Style="{StaticResource TinyTorrentSectionStyle}" Padding="16,8">
       <StackPanel>
         <controls:SettingsRow

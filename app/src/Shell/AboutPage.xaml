@@ -16,13 +16,13 @@
         MaxWidth="800"
         VerticalAlignment="Center"
         MinimumWidth="720"
-        Spacing="32"
-        StackSpacing="24"
+        Spacing="{StaticResource Size320}"
+        StackSpacing="{StaticResource Size240}"
         SeparateSecondary="True"
       >
         <controls:FieldColumns.Primary>
           <StackPanel>
-            <Grid ColumnSpacing="16">
+            <Grid ColumnSpacing="{StaticResource Size160}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -59,7 +59,7 @@
               LineStackingStrategy="BlockLineHeight"
               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             />
-            <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,16,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size160}" Margin="0,16,0,0">
               <TextBlock
                 x:Name="VersionLabel"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -73,7 +73,7 @@
           </StackPanel>
         </controls:FieldColumns.Primary>
         <controls:FieldColumns.Secondary>
-          <StackPanel x:Name="Links" Spacing="8" />
+          <StackPanel x:Name="Links" Spacing="{StaticResource Size80}" />
         </controls:FieldColumns.Secondary>
       </controls:FieldColumns>
     </Grid>

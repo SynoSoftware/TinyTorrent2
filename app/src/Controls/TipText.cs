@@ -11,9 +11,6 @@ namespace Syno.TinyTorrent.Controls;
 /// </summary>
 public sealed partial class TipText : Grid
 {
-    private const double FactGap = 16;
-    private const double LineGap = 4;
-
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
         nameof(Text),
         typeof(string),
@@ -23,8 +20,8 @@ public sealed partial class TipText : Grid
 
     public TipText()
     {
-        ColumnSpacing = FactGap;
-        RowSpacing = LineGap;
+        ColumnSpacing = Fluent.Size160;
+        RowSpacing = Fluent.Size40;
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         // Takes the width that is left, so a value wider than the monitor
         // wraps there instead of being cut.

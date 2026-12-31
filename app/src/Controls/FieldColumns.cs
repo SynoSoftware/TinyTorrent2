@@ -27,7 +27,7 @@ public sealed partial class FieldColumns : Grid
     /// a larger text size needs proportionally more.
     /// </summary>
     public double MinimumWidth { get; set; } = WideMinimum;
-    public double Spacing { get; set; } = 48;
+    public double Spacing { get; set; } = Fluent.Size480;
     public double StackSpacing { get; set; }
 
     /// <summary>

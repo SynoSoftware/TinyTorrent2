@@ -75,12 +75,14 @@ A new semantic resource needs demonstrated reuse. TableView's stricter resource
 rules stay with its contract. Do not add a palette, icon runtime, or parallel
 styling system.
 
-**Spacing comes from a shared token, never a bare number.** WinUI ships no
-spacing tokens, so TableView's
-[Spacing.xaml](../../lib/TableView/src/Themes/Spacing.xaml) defines them for the
-table and the app, and `App.xaml` loads it. A token names what the space is, such
-as `ButtonSpacing`, never where it is used, so one kind of space has one value
-everywhere. Pages written before the tokens still hold numbers.
+**Owner ruling: spacing uses Fluent 2's tokens, defined once for the whole app.**
+They have Fluent 2's own names, so everyone who knows Fluent knows them, and no
+page invents a number. WinUI ships none, so TableView's
+[Spacing.xaml](../../lib/TableView/src/Themes/Spacing.xaml) defines Fluent 2's
+[size tokens](https://fluent2.microsoft.design/layout), such as `Size80` for 8,
+for the table and the app, and `App.xaml` loads it. XAML reads a token as a
+resource, and code reads it through `Fluent`. Margins and paddings still hold
+numbers, because XAML cannot build a `Thickness` from tokens.
 
 **Owner ruling: colour marks transfer direction and the states that need
 attention, so the window is not uniformly grey.** Every transfer rate and its

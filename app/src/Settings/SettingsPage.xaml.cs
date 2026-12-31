@@ -267,7 +267,7 @@ public sealed partial class SettingsPage : UserControl
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 6,
+                    Spacing = Fluent.Size60,
                     Children = { flag, name },
                 },
             };

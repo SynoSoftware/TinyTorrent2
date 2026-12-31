@@ -6,13 +6,13 @@
   xmlns:table="using:Syno.TableView"
   xmlns:icons="using:Syno"
 >
-  <Grid RowSpacing="16">
+  <Grid RowSpacing="{StaticResource Size160}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
     <StackPanel
-      Spacing="8"
+      Spacing="{StaticResource Size80}"
       Margin="24,16,24,0"
       MaxWidth="{StaticResource TinyTorrentSettingsWidth}"
     >
@@ -26,8 +26,8 @@
       Grid.Row="1"
       Margin="24,0,24,24"
       MaxWidth="{StaticResource TinyTorrentSettingsWidth}"
-      ColumnSpacing="16"
-      RowSpacing="16"
+      ColumnSpacing="{StaticResource Size160}"
+      RowSpacing="{StaticResource Size160}"
       SizeChanged="OnBodySize"
     >
       <Grid.ColumnDefinitions>
@@ -48,7 +48,7 @@
             <table:Column x:Name="NameColumn" Id="name" Width="320" CellAlignment="Stretch">
               <table:Column.CellTemplate>
                 <DataTemplate x:DataType="settings:FolderNode">
-                  <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind Path}">
+                  <Grid ColumnSpacing="{StaticResource Size80}" ToolTipService.ToolTip="{x:Bind Path}">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="Auto" />

@@ -4,7 +4,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:icons="using:Syno"
 >
-  <Grid x:Name="Layout" ColumnSpacing="6" VerticalAlignment="Center">
+  <Grid x:Name="Layout" ColumnSpacing="{StaticResource Size60}" VerticalAlignment="Center">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="Auto" />
       <ColumnDefinition Width="*" />

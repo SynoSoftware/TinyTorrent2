@@ -85,7 +85,7 @@
         <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
       </Style>
       <Style x:Key="PiecesMapEntryStyle" TargetType="Grid">
-        <Setter Property="ColumnSpacing" Value="8" />
+        <Setter Property="ColumnSpacing" Value="{StaticResource Size80}" />
       </Style>
       <Style x:Key="PiecesMapChipStyle" TargetType="Viewbox">
         <Setter Property="Width" Value="12" />
@@ -94,22 +94,22 @@
       </Style>
       <Style x:Key="PiecesMapDetailEntryStyle" TargetType="StackPanel">
         <Setter Property="Orientation" Value="Horizontal" />
-        <Setter Property="Spacing" Value="6" />
+        <Setter Property="Spacing" Value="{StaticResource Size60}" />
       </Style>
     </ResourceDictionary>
   </UserControl.Resources>
-  <Grid RowSpacing="8">
+  <Grid RowSpacing="{StaticResource Size80}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
-    <Grid ColumnSpacing="32">
+    <Grid ColumnSpacing="{StaticResource Size320}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-      <StackPanel x:Name="Status" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+      <StackPanel x:Name="Status" Orientation="Horizontal" Spacing="{StaticResource Size80}" VerticalAlignment="Top">
         <!-- One sign per InfoBarSeverity, in its order, so the conclusion reads at a glance. -->
         <FontIcon
           x:Name="InformationalSign"
@@ -145,7 +145,7 @@
           IsTextSelectionEnabled="True"
         />
       </StackPanel>
-      <Grid x:Name="Legend" Grid.Column="1" HorizontalAlignment="Right" ColumnSpacing="24">
+      <Grid x:Name="Legend" Grid.Column="1" HorizontalAlignment="Right" ColumnSpacing="{StaticResource Size240}">
         <Grid Style="{StaticResource PiecesMapEntryStyle}">
           <Border
             x:Name="VerifiedSwatch"
@@ -278,7 +278,7 @@
     </Grid>
     <!-- The detail keeps its height while empty and trims instead of wrapping, so the map never moves.
              Each chip repeats its legend swatch at a smaller size. -->
-    <Grid Grid.Row="1" ColumnSpacing="16">
+    <Grid Grid.Row="1" ColumnSpacing="{StaticResource Size160}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -290,12 +290,12 @@
         controls:Trimming.ShowsToolTip="True"
       />
       <!-- Facts wider than the line are clipped by this column, so the scale keeps its place. -->
-      <Grid ColumnSpacing="16">
+      <Grid ColumnSpacing="{StaticResource Size160}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <StackPanel Orientation="Horizontal" Spacing="16">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size160}">
           <TextBlock x:Name="DetailRange" Style="{StaticResource BodyStrongTextBlockStyle}" />
           <TextBlock
             x:Name="DetailPeers"

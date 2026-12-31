@@ -393,7 +393,7 @@ public sealed partial class MainWindow
             return;
         if (LibraryFilters.Content is not StackPanel panel)
         {
-            panel = new StackPanel { Spacing = 12 };
+            panel = new StackPanel { Spacing = Fluent.Size120 };
             LibraryFilters.Content = panel;
         }
         var rows = panel.Children.OfType<Grid>().ToDictionary(row => (string)row.Tag);
@@ -468,7 +468,7 @@ public sealed partial class MainWindow
                     row = new Grid
                     {
                         Tag = section.Key,
-                        ColumnSpacing = 8,
+                        ColumnSpacing = Fluent.Size80,
                         ColumnDefinitions =
                         {
                             new ColumnDefinition { Width = GridLength.Auto },

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Syno.TinyTorrent.Controls;
 
 namespace Syno.TinyTorrent.Settings;
 
@@ -38,10 +39,11 @@ public sealed partial class PeriodEditor : UserControl
         EndPair.Measure(available);
         Delete.Measure(available);
         var pairWidth = Math.Max(StartPair.DesiredSize.Width, EndPair.DesiredSize.Width);
-        var stacked = Times.ActualWidth < pairWidth * 2 + 16;
-        var deleteBelow = Times.ActualWidth < pairWidth * 2 + Delete.DesiredSize.Width + 32;
-        Times.ColumnSpacing = stacked ? 0 : 16;
-        Times.RowSpacing = deleteBelow ? 16 : 0;
+        var gap = Fluent.Size160;
+        var stacked = Times.ActualWidth < pairWidth * 2 + gap;
+        var deleteBelow = Times.ActualWidth < pairWidth * 2 + Delete.DesiredSize.Width + gap * 2;
+        Times.ColumnSpacing = stacked ? 0 : gap;
+        Times.RowSpacing = deleteBelow ? gap : 0;
         var rows =
             stacked ? 3
             : deleteBelow ? 2

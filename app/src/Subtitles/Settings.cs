@@ -138,13 +138,13 @@ internal sealed class Settings : UserControl
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 8,
+                    Spacing = Fluent.Size80,
                     Children = { _supplier, _information },
                 },
                 _edit
             ),
         };
-        var status = new Grid { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var status = new Grid { ColumnSpacing = Fluent.Size80, VerticalAlignment = VerticalAlignment.Center };
         status.ColumnDefinitions.Add(
             new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }
         );
@@ -157,7 +157,7 @@ internal sealed class Settings : UserControl
         _languageMode.Items.Add(_languageCustom);
         _languageChoices = new StackPanel
         {
-            Spacing = 8,
+            Spacing = Fluent.Size80,
             Children = { _language, _languages, _selected },
         };
         _languageRow.Content = _selection;
@@ -169,7 +169,7 @@ internal sealed class Settings : UserControl
             Padding = new Thickness(0, 0, 0, 16),
             Content = new StackPanel
             {
-                Spacing = 12,
+                Spacing = Fluent.Size120,
                 Children = { _languageMode, _languageChoices },
             },
         };
@@ -230,7 +230,7 @@ internal sealed class Settings : UserControl
             Glyph = Segoe.Captions,
             Content = new StackPanel
             {
-                Spacing = 8,
+                Spacing = Fluent.Size80,
                 Children = { _tasks, _pages },
             },
         };
@@ -622,7 +622,7 @@ internal sealed class Settings : UserControl
     {
         var grid = new Grid
         {
-            ColumnSpacing = 12,
+            ColumnSpacing = Fluent.Size120,
             MinWidth = 280,
             MaxWidth = 520,
             HorizontalAlignment = HorizontalAlignment.Stretch,

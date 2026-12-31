@@ -219,7 +219,7 @@ public sealed partial class Scheduler : UserControl
             );
             var labels = new StackPanel
             {
-                Spacing = 4,
+                Spacing = Fluent.Size40,
                 VerticalAlignment = VerticalAlignment.Center,
                 Children = { When, Behavior },
             };

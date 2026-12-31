@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Torrents;
 
@@ -470,7 +471,7 @@ public sealed partial class MainWindow
         IEnumerable<string>? support = null
     )
     {
-        var lines = new StackPanel { Spacing = 4 };
+        var lines = new StackPanel { Spacing = Fluent.Size40 };
         foreach (var text in facts)
             lines.Children.Add(Line(text));
         foreach (var text in support ?? [])
@@ -498,7 +499,7 @@ public sealed partial class MainWindow
         Grid.SetColumn(path, 1);
         return new Grid
         {
-            ColumnSpacing = 8,
+            ColumnSpacing = Fluent.Size80,
             ColumnDefinitions =
             {
                 new ColumnDefinition { Width = GridLength.Auto },

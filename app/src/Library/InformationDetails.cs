@@ -12,7 +12,7 @@ internal sealed partial class InformationDetails : Details
 {
     private const double SectionMinimum = 1040;
     private readonly ScrollViewer _viewport;
-    private readonly StackPanel _left = new() { Spacing = 20 };
+    private readonly StackPanel _left = new() { Spacing = Fluent.Size200 };
     private readonly StackPanel _right = new();
     private readonly FieldColumns _fields;
     private readonly FieldColumns _sections;
@@ -45,8 +45,8 @@ internal sealed partial class InformationDetails : Details
         _fields = new FieldColumns
         {
             Primary = _left,
-            Spacing = 32,
-            StackSpacing = 20,
+            Spacing = Fluent.Size320,
+            StackSpacing = Fluent.Size200,
             SecondaryWidth = new GridLength(384),
             SeparateSecondary = true,
         };
@@ -54,8 +54,8 @@ internal sealed partial class InformationDetails : Details
         {
             WidthReference = _fields,
             MinimumWidth = SectionMinimum,
-            Spacing = 32,
-            StackSpacing = 20,
+            Spacing = Fluent.Size320,
+            StackSpacing = Fluent.Size200,
         };
         if (row.Entry.Kind == FileKind.Audio)
         {
@@ -256,7 +256,7 @@ internal sealed partial class InformationDetails : Details
     // values in one field rather than being combined.
     private void AddRatings()
     {
-        var ratings = new WrapPanel { ColumnSpacing = 12, RowSpacing = 4 };
+        var ratings = new WrapPanel { ColumnSpacing = Fluent.Size120, RowSpacing = Fluent.Size40 };
         foreach (var source in RatingSource.All)
         {
             var rating = Row.RatingText(source);
@@ -278,7 +278,7 @@ internal sealed partial class InformationDetails : Details
 
     private void AddGenres()
     {
-        var genres = new WrapPanel { ColumnSpacing = 12, RowSpacing = 4 };
+        var genres = new WrapPanel { ColumnSpacing = Fluent.Size120, RowSpacing = Fluent.Size40 };
         foreach (
             var genre in Row.Genres.Split(Store.Separator, StringSplitOptions.RemoveEmptyEntries)
         )
@@ -448,8 +448,8 @@ internal sealed partial class InformationDetails : Details
             new()
             {
                 Orientation = Orientation.Vertical,
-                ColumnSpacing = 12,
-                RowSpacing = 4,
+                ColumnSpacing = Fluent.Size120,
+                RowSpacing = Fluent.Size40,
             };
 
         internal void Refresh()

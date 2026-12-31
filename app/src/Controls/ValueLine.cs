@@ -28,7 +28,7 @@ public sealed partial class ValueLine : Grid
 
     public ValueLine()
     {
-        ColumnSpacing = 16;
+        ColumnSpacing = Fluent.Size160;
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Trimming.SetShowsToolTip(_label, true);

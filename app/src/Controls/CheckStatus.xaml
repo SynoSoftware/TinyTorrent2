@@ -5,7 +5,7 @@
   xmlns:controls="using:Syno.TinyTorrent.Controls"
   xmlns:icons="using:Syno"
 >
-  <Grid x:Name="Root" ColumnSpacing="8" MinHeight="32" Background="Transparent">
+  <Grid x:Name="Root" ColumnSpacing="{StaticResource Size80}" MinHeight="32" Background="Transparent">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="Auto" />
       <ColumnDefinition Width="16" />

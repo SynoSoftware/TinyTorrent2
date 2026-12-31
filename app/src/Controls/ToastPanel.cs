@@ -12,7 +12,7 @@ namespace Syno.TinyTorrent.Controls;
 /// </summary>
 public sealed partial class ToastPanel : Panel
 {
-    private const double Gap = 16;
+    private static double Gap => Fluent.Size160;
 
     // The height each waiting toast had when it last showed, because a
     // collapsed element cannot be measured.

@@ -108,8 +108,8 @@ values and the single-line page title keep their full text in tooltips. A fact
 reads like a Windows Settings header fact: a Body Strong label above a Body
 value, both using the 14-DIP `BodyTextBlockFontSize` token. Neutral values use
 the secondary text brush rather than smaller type, so they stay readable.
-The header's summary and fact pairs use `TinyTorrentTitleDetailSpacing` from
-`App.xaml` between their lines, so their spacing changes in one place.
+The header's summary and fact pairs both have `Size120` between their lines, so
+they look alike.
 A Statistic icon sits at its native size in a shared square centred on both
 lines. Tight text bounds align the text blocks by their visible capitals and
 baselines, rather than the font's leading, so the Home title and its facts

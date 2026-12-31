@@ -5,12 +5,12 @@
   IsTabStop="True"
   UseSystemFocusVisuals="True"
 >
-  <Grid RowSpacing="4">
+  <Grid RowSpacing="{StaticResource Size40}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <Grid Margin="12,0" ColumnSpacing="8">
+    <Grid Margin="12,0" ColumnSpacing="{StaticResource Size80}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />

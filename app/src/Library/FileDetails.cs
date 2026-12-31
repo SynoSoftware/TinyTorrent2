@@ -52,7 +52,7 @@ internal sealed partial class FileDetails : Details
         AddValue(right, "size", row.Size, Segoe.HardDrive);
         _type = Labelled("file_type", row.KindGlyph, Value(string.Empty));
         right.Children.Add(_type);
-        var associated = new Grid { ColumnSpacing = 8 };
+        var associated = new Grid { ColumnSpacing = Fluent.Size80 };
         associated.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         associated.ColumnDefinitions.Add(new ColumnDefinition());
         associated.Children.Add(_icon);

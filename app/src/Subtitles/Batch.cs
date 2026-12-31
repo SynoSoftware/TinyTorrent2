@@ -127,7 +127,7 @@ internal sealed class Batch : UserControl, INotifyPropertyChanged
         var choices = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = (double)Application.Current.Resources["ButtonSpacing"],
+            Spacing = Fluent.Size80,
         };
         choices.Children.Add(_download);
         choices.Children.Add(action);

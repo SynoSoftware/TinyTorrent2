@@ -31,7 +31,7 @@
       </Style>
     </ResourceDictionary>
   </UserControl.Resources>
-  <Grid RowSpacing="4">
+  <Grid RowSpacing="{StaticResource Size40}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
@@ -39,7 +39,7 @@
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <Grid ColumnSpacing="8">
+    <Grid ColumnSpacing="{StaticResource Size80}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -58,12 +58,12 @@
         <SelectorBarItem x:Name="Day" />
       </SelectorBar>
     </Grid>
-    <Grid Grid.Row="1" ColumnSpacing="16">
+    <Grid Grid.Row="1" ColumnSpacing="{StaticResource Size160}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-      <Grid ColumnSpacing="8">
+      <Grid ColumnSpacing="{StaticResource Size80}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
@@ -88,7 +88,7 @@
           <Run x:Name="DownloadDetail" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </TextBlock>
       </Grid>
-      <Grid Grid.Column="1" ColumnSpacing="8">
+      <Grid Grid.Column="1" ColumnSpacing="{StaticResource Size80}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />

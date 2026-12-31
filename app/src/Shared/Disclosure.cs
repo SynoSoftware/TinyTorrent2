@@ -14,7 +14,7 @@ internal static class Disclosure
     // The facts are tooltip text: a line for each, its label before a tab.
     internal static Flyout Create(Strings text, string name, string facts, Uri privacy, Uri terms)
     {
-        var panel = new StackPanel { Spacing = 12 };
+        var panel = new StackPanel { Spacing = Fluent.Size120 };
         panel.Children.Add(
             new TextBlock
             {
@@ -23,7 +23,7 @@ internal static class Disclosure
             }
         );
         panel.Children.Add(new TipText { Text = facts });
-        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Fluent.Size160 };
         links.Children.Add(Link(text.Get("settings", "privacy"), privacy));
         links.Children.Add(Link(text.Get("settings", "terms"), terms));
         panel.Children.Add(links);
