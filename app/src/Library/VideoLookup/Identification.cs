@@ -161,16 +161,14 @@ internal sealed partial class VideoLookup
             return null;
         if (series is not null)
             return await Describe(context, series, request).ConfigureAwait(false);
-        var matches = Matches(
-            release,
-            (await Search(context, release.Title).ConfigureAwait(false)).Choices
-        );
+        var answer = await Search(context, release.Title).ConfigureAwait(false);
+        var matches = Matches(release, answer.Choices);
         if (matches.Length != 1)
         {
-            if (context.Option.IsOnline)
-                await store
-                    .RejectSearch(SearchRequest(context, release.Title).Key)
-                    .ConfigureAwait(false);
+            if (answer.Key is { } unmatched)
+            {
+                await store.RejectSearch(unmatched).ConfigureAwait(false);
+            }
             return null;
         }
         var match = matches[0];
@@ -181,10 +179,10 @@ internal sealed partial class VideoLookup
             && (release.Year is null || year == release.Year)
         )
             return video;
-        if (context.Option.IsOnline)
-            await store
-                .RejectSearch(SearchRequest(context, release.Title).Key)
-                .ConfigureAwait(false);
+        if (answer.Key is { } mismatched)
+        {
+            await store.RejectSearch(mismatched).ConfigureAwait(false);
+        }
         return null;
     }
 
@@ -255,7 +253,10 @@ internal sealed partial class VideoLookup
                 saved.Count == 0
                     && (await policy.Read(request, context.Token).ConfigureAwait(false))?.Kind
                         == RequestBlockKind.Missing
-            );
+            )
+            {
+                Key = request.Key,
+            };
         if (context.Scope == FetchScope.New || context.Command is null)
         {
             if (await policy.Read(request, context.Token).ConfigureAwait(false) is { } block)
@@ -289,6 +290,7 @@ internal sealed partial class VideoLookup
         answer = answer with
         {
             Choices = answer.Choices.Where(choice => HasTitle(choice.Title)).ToArray(),
+            Key = request.Key,
         };
         await store.SaveSearch(request, answer, CancellationToken.None).ConfigureAwait(false);
         await policy.Succeed(access with { Operation = "search" }).ConfigureAwait(false);
@@ -377,6 +379,10 @@ internal sealed partial class VideoLookup
         lock (_gate)
             if (ReferenceEquals(Provider, context.Provider))
             {
+                if (_failure is { RetryAt: null } && _sweep is { } sweep)
+                {
+                    sweep.IsSuperseded = true;
+                }
                 _failure = null;
                 _recheck = null;
             }

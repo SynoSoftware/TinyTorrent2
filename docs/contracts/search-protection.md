@@ -65,7 +65,7 @@ explicit recovery.
 
 ```mermaid
 flowchart TD
-    UI["Automatic work / Fetch / Find / Retry"] --> Feature["Library or Subtitles workflow"]
+    UI["Automatic work / Fetch / Search / Retry"] --> Feature["Library or Subtitles workflow"]
     Feature --> Cache["Feature-owned successful data"]
     Feature --> Policy["RequestPolicy"]
     Feature --> Adapter["Selected adapter"]
@@ -118,7 +118,7 @@ operation participates through the current connection. There is no nested
 The policy provides eligibility and due times; feature workers own queue order
 and wakeups. Presentation reads the same policy as execution.
 
-The shared [AccountDialog](../../app/src/Shared/AccountDialog.cs), plugin access
+The shared [AccountDialog](../../app/src/Shared/AccountDialog.xaml.cs), plugin access
 declarations and `Shared.Credentials` stay the owners of credentials. The dialog
 edits; Library or Subtitles saves/checks; RequestPolicy owns protection. There
 are no provider-specific editors and no second credential store. Library has no
@@ -209,7 +209,7 @@ data downloads with the same rules:
 | Reply | Failure | Hold |
 | --- | --- | --- |
 | 2xx, or 3xx when the call follows redirects itself | None | None, unless it also reports a used-up allowance |
-| 429, `X-RateLimit-Remaining: 0` or a quota the adapter reads, such as a subtitle supplier's 402 | Wait | Remote wait on the allowance scope, or on every operation of the access; an adapter's quota names its own scope |
+| 429, `X-RateLimit-Remaining: 0` or a quota the adapter reads, such as a subtitle supplier's 402 or OMDb's 401 that names its request limit | Wait | Remote wait on the allowance scope, or on every operation of the access; an adapter's quota names its own scope |
 | 401 or 403 to a request with an authentication scope, which every Library request and supplier API request has | Refused, or Expired for a session the caller renews | Access needs attention on the authentication scope; Expired holds nothing |
 | 404 or 410 when the call names one resource | Missing | None |
 | Any other status, a transport failure, a timeout, or a proxy that does not answer or refuses the connection | Unavailable | Backoff on the operation, so work continues by itself once the proxy is back; the engine's own proxy check tells the person what is wrong with it |

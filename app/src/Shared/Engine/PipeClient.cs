@@ -676,6 +676,10 @@ internal sealed partial class PipeClient : IDisposable
         }
     }
 
+    // A torrent's folders can lie 100 deep, libtorrent's limit, and its tree
+    // then needs about 205 levels. MaximumFrame is what bounds a message.
+    private static readonly JsonDocumentOptions MessageOptions = new() { MaxDepth = 256 };
+
     private static async Task<JsonElement> Read(Stream pipe, CancellationToken token)
     {
         var (document, bytes) = await ReadPooled(pipe, token);
@@ -703,7 +707,7 @@ internal sealed partial class PipeClient : IDisposable
         {
             var message = bytes.AsMemory(0, length);
             await pipe.ReadExactlyAsync(message, token);
-            return (JsonDocument.Parse(message), bytes);
+            return (JsonDocument.Parse(message, MessageOptions), bytes);
         }
         catch
         {

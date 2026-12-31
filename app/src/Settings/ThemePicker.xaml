@@ -6,7 +6,7 @@
   xmlns:controls="using:Syno.TinyTorrent.Controls"
 >
   <UserControl.Resources>
-    <x:Double x:Key="RadioButtonsColumnSpacing">8</x:Double>
+    <StaticResource x:Key="RadioButtonsColumnSpacing" ResourceKey="Size80" />
     <Style x:Key="SettingsThemeTileStyle" TargetType="RadioButton">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />

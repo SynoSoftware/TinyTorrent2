@@ -11,7 +11,7 @@
     <DataTemplate x:Key="ChangeRow" x:DataType="settings:ConnectionChange">
       <Grid
         MinHeight="32"
-        ColumnSpacing="12"
+        ColumnSpacing="{StaticResource Size120}"
         BorderThickness="0,1,0,0"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
       >
@@ -49,7 +49,7 @@
     <DataTemplate x:Key="LimitRow" x:DataType="settings:ConnectionChange">
       <Grid
         MinHeight="32"
-        ColumnSpacing="12"
+        ColumnSpacing="{StaticResource Size120}"
         BorderThickness="0,1,0,0"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
       >
@@ -58,7 +58,7 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <Grid Margin="24,0,0,0" ColumnSpacing="6" VerticalAlignment="Center">
+        <Grid Margin="24,0,0,0" ColumnSpacing="{StaticResource Size60}" VerticalAlignment="Center">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
@@ -105,13 +105,13 @@
       <Setter Property="IsThumbToolTipEnabled" Value="False" />
     </Style>
   </UserControl.Resources>
-  <Grid RowSpacing="16">
+  <Grid RowSpacing="{StaticResource Size160}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
     <StackPanel
-      Spacing="8"
+      Spacing="{StaticResource Size80}"
       Margin="24,16,24,0"
       MaxWidth="{StaticResource TinyTorrentSettingsWidth}"
     >
@@ -119,21 +119,8 @@
         x:Name="Hierarchy"
         ItemsSource="{x:Bind Model.Hierarchy, Mode=OneWay}"
         ItemClicked="OnHierarchy"
-        VerticalAlignment="Center"
-        IsTabStop="True"
-        AutomationProperties.HeadingLevel="Level1"
         AutomationProperties.Name="{x:Bind Model.Text.Get('connection_setup', 'title'), Mode=OneWay}"
-      >
-        <BreadcrumbBar.Resources>
-          <Thickness x:Key="BreadcrumbBarChevronPadding">8,0</Thickness>
-          <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
-        </BreadcrumbBar.Resources>
-        <BreadcrumbBar.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding}" Style="{StaticResource TinyTorrentPageTitleTextStyle}" />
-          </DataTemplate>
-        </BreadcrumbBar.ItemTemplate>
-      </BreadcrumbBar>
+      />
       <settings:Header
         x:Name="PageHeader"
         Artwork="ms-appx:///Assets/Settings/setup.png"
@@ -171,10 +158,10 @@
       HorizontalContentAlignment="Stretch"
     >
       <Grid Margin="24,0,24,24">
-        <StackPanel Spacing="16" MaxWidth="{StaticResource TinyTorrentSettingsWidth}">
+        <StackPanel Spacing="{StaticResource Size160}" MaxWidth="{StaticResource TinyTorrentSettingsWidth}">
           <Border Style="{StaticResource TinyTorrentSettingsCardStyle}" Padding="20">
-            <StackPanel Spacing="12">
-              <Grid x:Name="TestToolbar" ColumnSpacing="16" RowSpacing="8">
+            <StackPanel Spacing="{StaticResource Size120}">
+              <Grid x:Name="TestToolbar" ColumnSpacing="{StaticResource Size160}" RowSpacing="{StaticResource Size80}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
@@ -184,7 +171,7 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Grid ColumnSpacing="8" HorizontalAlignment="Left">
+                <Grid ColumnSpacing="{StaticResource Size80}" HorizontalAlignment="Left">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -192,7 +179,6 @@
                   <TextBlock
                     Text="{x:Bind Model.Text.Get('connection_setup', 'speed_test'), Mode=OneWay}"
                     Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-                    TextTrimming="CharacterEllipsis"
                   />
                   <Button
                     Grid.Column="1"
@@ -211,12 +197,12 @@
                       <Flyout Placement="Bottom">
                         <!-- The flyout presenter is at most 456 DIPs wide and scrolls wider
                              content sideways, so the content stays narrower and its values wrap. -->
-                        <StackPanel MaxWidth="400" Spacing="12">
+                        <StackPanel MaxWidth="400" Spacing="{StaticResource Size120}">
                           <TextBlock
                             Text="{x:Bind Model.Text.Get('connection_setup', 'about_test'), Mode=OneWay}"
                             Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
                           />
-                          <Grid ColumnSpacing="16" RowSpacing="8">
+                          <Grid ColumnSpacing="{StaticResource Size160}" RowSpacing="{StaticResource Size80}">
                             <Grid.ColumnDefinitions>
                               <ColumnDefinition Width="Auto" />
                               <ColumnDefinition Width="*" />
@@ -317,7 +303,7 @@
                     </Button.Flyout>
                   </Button>
                 </Grid>
-                <StackPanel x:Name="TestOptions" Grid.Column="1" Orientation="Horizontal" Spacing="16">
+                <StackPanel x:Name="TestOptions" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Size160}">
                   <RadioButton GroupName="ConnectionTestSize" IsChecked="{x:Bind Model.QuickTest, Mode=OneWay}"
                     IsEnabled="{x:Bind Model.CanTest, Mode=OneWay}"
                     Checked="OnQuick" ToolTipService.ToolTip="{x:Bind Model.Text.Get('connection_setup', 'quick_tip'), Mode=OneWay}">
@@ -352,7 +338,7 @@
                   />
                 </Grid>
               </Grid>
-              <Grid x:Name="MeasurementBody" ColumnSpacing="24" RowSpacing="12">
+              <Grid x:Name="MeasurementBody" ColumnSpacing="{StaticResource Size240}" RowSpacing="{StaticResource Size120}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition x:Name="StatusColumn" Width="240" />
@@ -366,7 +352,7 @@
                   CornerRadius="{ThemeResource ControlCornerRadius}"
                   Padding="16,12"
                 >
-                  <Grid ColumnSpacing="24">
+                  <Grid ColumnSpacing="{StaticResource Size240}">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="*" />
@@ -380,8 +366,8 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
-                  <StackPanel Spacing="8">
-                    <Grid ColumnSpacing="12">
+                  <StackPanel Spacing="{StaticResource Size80}">
+                    <Grid ColumnSpacing="{StaticResource Size120}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -421,7 +407,7 @@
                   CornerRadius="{ThemeResource ControlCornerRadius}"
                   Visibility="{x:Bind Model.HasLinkWarning, Mode=OneWay}"
                 />
-                <Grid Padding="12" ColumnSpacing="12">
+                <Grid Padding="12" ColumnSpacing="{StaticResource Size120}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -444,7 +430,7 @@
                     Visibility="{x:Bind Model.HasLinkWarning, Mode=OneWay}"
                     AutomationProperties.AccessibilityView="Raw"
                   />
-                  <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                  <StackPanel Grid.Column="1" Spacing="{StaticResource Size40}" VerticalAlignment="Center">
                     <TextBlock
                       Text="{x:Bind Model.LinkTitle, Mode=OneWay}"
                       FontWeight="SemiBold"
@@ -460,15 +446,15 @@
                       Visibility="{x:Bind Model.HasLinkWarning, Mode=OneWay}"
                     />
                   </StackPanel>
-                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
-                    <StackPanel Spacing="4" Visibility="{x:Bind Model.HasAdapterSpeed, Mode=OneWay}">
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Size240}" VerticalAlignment="Center">
+                    <StackPanel Spacing="{StaticResource Size40}" Visibility="{x:Bind Model.HasAdapterSpeed, Mode=OneWay}">
                       <TextBlock
                         Text="{x:Bind Model.Text.Get('connection_setup', 'adapter_speed'), Mode=OneWay}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                       />
                       <TextBlock Text="{x:Bind Model.AdapterSpeed, Mode=OneWay}" FontWeight="SemiBold" />
                     </StackPanel>
-                    <StackPanel Spacing="4">
+                    <StackPanel Spacing="{StaticResource Size40}">
                       <TextBlock
                         Text="{x:Bind Model.Text.Get('connection_setup', 'link_speed'), Mode=OneWay}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -480,7 +466,7 @@
               </Grid>
             </StackPanel>
           </Border>
-          <Grid x:Name="Body" ColumnSpacing="16" RowSpacing="16" SizeChanged="OnBodySize">
+          <Grid x:Name="Body" ColumnSpacing="{StaticResource Size160}" RowSpacing="{StaticResource Size160}" SizeChanged="OnBodySize">
             <Grid.ColumnDefinitions>
               <ColumnDefinition x:Name="InputColumn" Width="336" />
               <ColumnDefinition x:Name="PreviewColumn" Width="*" />
@@ -498,7 +484,7 @@
                   Margin="0,0,0,16"
                   controls:Trimming.ShowsToolTip="True"
                 />
-                <Grid ColumnSpacing="16">
+                <Grid ColumnSpacing="{StaticResource Size160}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
@@ -514,7 +500,7 @@
                     AutomationProperties.AutomationId="ConnectionDownload"
                   >
                     <TextBox.Header>
-                      <Grid ColumnSpacing="6">
+                      <Grid ColumnSpacing="{StaticResource Size60}">
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="Auto" />
                           <ColumnDefinition Width="*" />
@@ -545,7 +531,7 @@
                     AutomationProperties.AutomationId="ConnectionUpload"
                   >
                     <TextBox.Header>
-                      <Grid ColumnSpacing="6">
+                      <Grid ColumnSpacing="{StaticResource Size60}">
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="Auto" />
                           <ColumnDefinition Width="*" />
@@ -567,10 +553,10 @@
                 </Grid>
                 <StackPanel
                   Margin="0,24,0,0"
-                  Spacing="6"
+                  Spacing="{StaticResource Size60}"
                   ToolTipService.ToolTip="{x:Bind Model.StandardHint, Mode=OneWay}"
                 >
-                  <Grid ColumnSpacing="8">
+                  <Grid ColumnSpacing="{StaticResource Size80}">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
@@ -603,10 +589,10 @@
                 </StackPanel>
                 <StackPanel
                   Margin="0,24,0,0"
-                  Spacing="6"
+                  Spacing="{StaticResource Size60}"
                   ToolTipService.ToolTip="{x:Bind Model.AlternativeHint, Mode=OneWay}"
                 >
-                  <Grid ColumnSpacing="8">
+                  <Grid ColumnSpacing="{StaticResource Size80}">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
@@ -647,7 +633,7 @@
                   MinHeight="32"
                   Margin="0,0,0,16"
                 />
-                <Grid ColumnSpacing="12" MinHeight="32">
+                <Grid ColumnSpacing="{StaticResource Size120}" MinHeight="32">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*" />
                     <ColumnDefinition Width="*" />
@@ -676,7 +662,7 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                   />
                 </Grid>
-                <Grid Padding="0,12,0,6" ColumnSpacing="8">
+                <Grid Padding="0,12,0,6" ColumnSpacing="{StaticResource Size80}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -706,7 +692,7 @@
                   ItemsSource="{x:Bind Model.StandardRows, Mode=OneWay}"
                   ItemTemplate="{StaticResource LimitRow}"
                 />
-                <Grid Padding="0,12,0,6" ColumnSpacing="8">
+                <Grid Padding="0,12,0,6" ColumnSpacing="{StaticResource Size80}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -747,7 +733,7 @@
               </StackPanel>
             </Border>
           </Grid>
-          <Grid Margin="0,4,0,0" ColumnSpacing="24">
+          <Grid Margin="0,4,0,0" ColumnSpacing="{StaticResource Size240}">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
@@ -759,7 +745,7 @@
               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
               VerticalAlignment="Center"
             />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Size80}" VerticalAlignment="Center">
               <controls:ActionButton
                 Text="{x:Bind Model.Text.Word(shared:Act.Apply), Mode=OneWay}"
                 Glyph="{x:Bind shared:Act.Apply.Glyph}"

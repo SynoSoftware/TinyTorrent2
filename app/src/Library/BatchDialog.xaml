@@ -35,7 +35,7 @@
       <ItemsControl x:Name="Notes" IsTabStop="False">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="library:BatchNote">
-            <Grid MinHeight="32" ColumnSpacing="8">
+            <Grid MinHeight="32" ColumnSpacing="{StaticResource Size80}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />

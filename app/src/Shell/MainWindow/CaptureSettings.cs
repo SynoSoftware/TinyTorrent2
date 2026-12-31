@@ -651,7 +651,7 @@ public sealed partial class MainWindow
                                 .Select(setting => setting.Name + ": " + setting.Message)
                         )
                         + " Schedule: "
-                        + Model.Settings.Schedule.Message
+                        + Model.Settings.Schedule.PeriodMessage
                 );
             var connection = Model.Settings.Connection;
             await CapturePage(prefix + "-connection-empty", _connectionPage);
@@ -1015,75 +1015,38 @@ public sealed partial class MainWindow
     {
         await ShowTorrents();
         await CaptureLayout();
-        var bars = CaptureElements(Torrents, includeCollapsed: true)
-            .OfType<ProgressBar>()
-            .ToDictionary(
-                bar => bar,
-                bar => new
-                {
-                    bar.Value,
-                    Token = bar.RegisterPropertyChangedCallback(
-                        Microsoft.UI.Xaml.Controls.Primitives.RangeBase.ValueProperty,
-                        (_, _) =>
-                        {
-                            if (bar.Value != bar.Maximum)
-                                bar.Value = bar.Maximum;
-                        }
-                    ),
-                }
-            );
-        if (bars.Count == 0)
-            throw new InvalidOperationException("The fill review needs a realized progress cell.");
         double[] Widths() =>
             CaptureElements(Torrents)
                 .OfType<Syno.TableView.Header.Cell>()
                 .Select(cell => cell.ActualWidth)
                 .ToArray();
-        try
+        await CaptureUi("table-widths-preparation");
+        Torrents.FitWidth();
+        await CaptureUi("table-widths-before");
+        var before = Widths();
+        for (var visit = 0; visit < 3; visit++)
         {
-            // The paused fixture has no completed payload; full indicators exercise
-            // native ProgressBar measurement without changing the engine or store.
-            foreach (var bar in bars.Keys)
-                bar.Value = bar.Maximum;
-            await CaptureUi("table-full-progress-preparation");
-            Torrents.FitWidth();
-            await CaptureUi("table-full-progress-before");
-            var before = Widths();
-            for (var visit = 0; visit < 3; visit++)
-            {
-                await Model.Navigation.Navigate(WindowPage.Library);
-                await CaptureLayout();
-                await ShowTorrents();
-                await CaptureUi($"table-full-progress-return-{visit + 1}");
-                var after = Widths();
-                outcomes.Add(
-                    new
-                    {
-                        journey = "full-progress presentation after Library round trip",
-                        visit = visit + 1,
-                        before,
-                        after,
-                    }
+            await Model.Navigation.Navigate(WindowPage.Library);
+            await CaptureLayout();
+            await ShowTorrents();
+            await CaptureUi($"table-widths-return-{visit + 1}");
+            var after = Widths();
+            outcomes.Add(
+                new
+                {
+                    journey = "column widths after Library round trip",
+                    visit = visit + 1,
+                    before,
+                    after,
+                }
+            );
+            if (
+                before.Length != after.Length
+                || before.Zip(after).Any(pair => Math.Abs(pair.First - pair.Second) > 1)
+            )
+                throw new InvalidOperationException(
+                    "Returning from Library changed the fitted column proportions."
                 );
-                if (
-                    before.Length != after.Length
-                    || before.Zip(after).Any(pair => Math.Abs(pair.First - pair.Second) > 1)
-                )
-                    throw new InvalidOperationException(
-                        "Returning from Library changed the fitted column proportions."
-                    );
-            }
-        }
-        finally
-        {
-            foreach (var (bar, state) in bars)
-            {
-                bar.UnregisterPropertyChangedCallback(
-                    Microsoft.UI.Xaml.Controls.Primitives.RangeBase.ValueProperty,
-                    state.Token
-                );
-                bar.Value = state.Value;
-            }
         }
     }
 

@@ -439,6 +439,12 @@ public sealed partial class Browser : INotifyPropertyChanged
                 {
                     if (await store.EraseMetadata(entries, CancellationToken.None) is { } failure)
                         throw new VideoException(failure);
+                    // The failure of an earlier refresh went with the metadata.
+                    if (entries.Any(entry => entry.EntryId == Selected?.Entry.EntryId))
+                    {
+                        _outcome = null;
+                        ShowInformation();
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -1465,10 +1471,18 @@ public sealed class LibraryRow(Entry entry, Browser library) : INotifyPropertyCh
             ? string.Join(", ", Entry.Subtitles.Select(Text.LanguageName))
             : null;
     public string Track => Entry.Track?.ToString() ?? string.Empty;
-    public string Duration =>
-        Entry.Duration is { } seconds
-            ? TimeSpan.FromSeconds(seconds).ToString(@"h\:mm\:ss")
-            : string.Empty;
+    public string Duration
+    {
+        get
+        {
+            if (Entry.Duration is not { } seconds)
+            {
+                return string.Empty;
+            }
+            var time = TimeSpan.FromSeconds(seconds);
+            return $@"{(long)time.TotalHours}:{time:mm\:ss}";
+        }
+    }
     public string Bitrate =>
         Entry.Bitrate is { } bits
             ? bits >= 1_000_000

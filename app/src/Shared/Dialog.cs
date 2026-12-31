@@ -459,6 +459,10 @@ public sealed partial class Dialog : ContentDialog
             return search;
         if (parent is TextBox { IsReadOnly: false, AcceptsReturn: false, IsTabStop: true } box)
             return box;
+        if (parent is PasswordBox { IsTabStop: true } secret)
+        {
+            return secret;
+        }
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
         {
             if (Field(VisualTreeHelper.GetChild(parent, index)) is { } found)

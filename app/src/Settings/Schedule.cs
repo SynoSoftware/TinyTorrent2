@@ -43,7 +43,7 @@ public sealed class Schedule : INotifyPropertyChanged
     public bool FollowsSchedule => FixedMode is null;
     public string TimelineHint =>
         Text.Get("settings", FixedMode is null ? "timeline_hint" : "fixed_schedule_hint");
-    public bool CanSchedule => CanEdit && !IsPending && FollowsSchedule;
+    public bool CanSchedule => CanEdit && FollowsSchedule;
     public bool IsOpen => _open is not null;
     public bool HasError =>
         _refusal is RefusalReason.InvalidPeriod or RefusalReason.DuplicatePeriod;
@@ -51,14 +51,10 @@ public sealed class Schedule : INotifyPropertyChanged
         _refusal == RefusalReason.InvalidPeriod
             ? Text.Get("settings", "invalid_period")
             : string.Empty;
-    public string Message =>
-        _refusal switch
-        {
-            RefusalReason.DuplicatePeriod => Text.Get("settings", "duplicate_period"),
-            _ => string.Empty,
-        };
-    public string PeriodMessage => IsOpen ? Message : string.Empty;
-    public string PeriodsMessage => IsOpen ? string.Empty : Message;
+    public string PeriodMessage =>
+        _refusal == RefusalReason.DuplicatePeriod
+            ? Text.Get("settings", "duplicate_period")
+            : string.Empty;
     public Strings Text => _owner.Text;
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? TextChanged;
@@ -176,13 +172,22 @@ public sealed class Schedule : INotifyPropertyChanged
         });
     }
 
-    internal async Task Reschedule(SchedulePeriod period, PeriodSpan span)
+    internal Task Reschedule(SchedulePeriod period, PeriodSpan span)
     {
-        if (!CanSchedule)
-            return;
-        await Open(period);
-        if (OpenPeriod == period)
-            Draft?.SetSpan(span);
+        var index = Periods.IndexOf(period);
+        if (!CanSchedule || index < 0)
+            return Task.CompletedTask;
+        var count = Periods.Count;
+        return ChangePeriod(() =>
+        {
+            if (count == Periods.Count)
+            {
+                if (_open?.Index != index)
+                    Edit(index);
+                Draft?.SetSpan(span);
+            }
+            return Task.CompletedTask;
+        });
     }
 
     // Each change to the open period applies at once. A change made during a

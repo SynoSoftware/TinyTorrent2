@@ -111,6 +111,17 @@ internal sealed partial class Acquisition(
             _failedSaves.Clear();
     }
 
+    // Whether a save that failed still waits; an automatic retry clears
+    // Failure until the save fails again.
+    internal bool HasFailedSaves
+    {
+        get
+        {
+            lock (_requestSync)
+                return _failedSaves.Count > 0;
+        }
+    }
+
     internal async Task Initialize(string language)
     {
         Invalidate();
@@ -706,10 +717,31 @@ internal sealed partial class Acquisition(
         }
     }
 
+    // Runs a request to the supplier for the saved account, and records its
+    // failure whether a job or the person asked. The caller records a success.
+    private async Task<T> RecordFailure<T>(Func<Task<T>> request)
+    {
+        try
+        {
+            return await request().ConfigureAwait(false);
+        }
+        catch (SubtitleException error)
+        {
+            Answered(error.Reason);
+            throw;
+        }
+        catch (RequestBlockedException error)
+            when (error.Block.Kind == RequestBlockKind.Attention)
+        {
+            Answered(SubtitleFailure.Authentication);
+            throw;
+        }
+    }
+
     private void Notify() => Changed?.Invoke(this, EventArgs.Empty);
 
-    // Every database call passes here, so a SQLite failure is recorded once
-    // and stays until Initialize or Reconcile completes.
+    // Every statement of Acquisition itself passes here, so its SQLite failure
+    // is recorded once and stays until Initialize or Reconcile completes.
     private async Task<T> Run<T>(Func<SqliteConnection, T> action, CancellationToken cancellation)
     {
         try

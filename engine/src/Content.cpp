@@ -43,12 +43,16 @@ std::string Name(std::string name, std::vector<std::string> const& hashes)
 std::vector<std::wstring> SkipMasks(std::string const& patterns)
 {
     std::vector<std::wstring> masks;
-    std::wistringstream lines{Wide(patterns)};
+    // The window's text box separates lines with a carriage return, and saved
+    // settings and torrents can hold it.
+    auto text = Wide(patterns);
+    std::replace(text.begin(), text.end(), L'\r', L'\n');
+    std::wistringstream lines{text};
     for (std::wstring line; std::getline(lines, line);)
     {
-        auto first = line.find_first_not_of(L" \t\r");
+        auto first = line.find_first_not_of(L" \t");
         if (first != std::wstring::npos)
-            masks.push_back(line.substr(first, line.find_last_not_of(L" \t\r") - first + 1));
+            masks.push_back(line.substr(first, line.find_last_not_of(L" \t") - first + 1));
     }
     return masks;
 }

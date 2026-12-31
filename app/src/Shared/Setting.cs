@@ -243,11 +243,13 @@ public sealed class Setting : INotifyPropertyChanged
     // The item tag that stands for an on/off value.
     private static string Word(bool on) => on ? "true" : "false";
 
-    // A saved value as the field shows it: empty where 0 means unlimited, a
-    // rate in its scale, any other number in the field's unit.
+    // A saved value as the field shows it: text with a text box's line ends,
+    // so showing it makes no draft, empty where 0 means unlimited, a rate in
+    // its scale, any other number in the field's unit.
     private string InputOf(JsonElement value) =>
         Kind == SettingKind.Boolean ? Word(value.ValueKind == JsonValueKind.True)
-        : value.ValueKind == JsonValueKind.String ? value.GetString()!
+        : value.ValueKind == JsonValueKind.String
+            ? value.GetString()!.Replace("\r\n", "\r").Replace('\n', '\r')
         : value.ValueKind != JsonValueKind.Number || HasUnlimited && value.GetDouble() == 0
             ? string.Empty
         : IsRate ? Strings.RateInput(value.GetInt32(), RateScale)
@@ -457,7 +459,9 @@ public sealed class Setting : INotifyPropertyChanged
 
     private bool TryValue(out object value)
     {
-        value = Input.Trim();
+        // A text box separates lines with a carriage return, saved text with a
+        // line feed.
+        value = Input.Trim().Replace('\r', '\n');
         if (Kind == SettingKind.Text)
             return true;
         if (Kind == SettingKind.Boolean)

@@ -859,7 +859,7 @@ std::expected<void, Failure> Move(std::vector<File> const& files, Progress& prog
     }
     catch (std::exception const& error)
     {
-        failure = error.what();
+        failure = Describe(error);
     }
     if (!failure)
         return {};
@@ -1064,7 +1064,7 @@ std::expected<Reconciled, Failure> Reconcile(Pieces const& pieces, std::vector<F
     }
     catch (std::exception const& error)
     {
-        return std::unexpected(Failure{MoveFailure::Split, error.what()});
+        return std::unexpected(Failure{MoveFailure::Split, Describe(error)});
     }
 }
 

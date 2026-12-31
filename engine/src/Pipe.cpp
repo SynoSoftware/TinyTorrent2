@@ -439,7 +439,7 @@ void Pipe::Deliver(std::shared_ptr<Connection> client, HANDLE handle)
     }
 }
 
-Forwarded Pipe::Forward(std::wstring const& sid, Json request,
+Forwarded Pipe::Forward(std::wstring const& sid, HANDLE lock, Json request,
     std::optional<std::filesystem::path> const& store, std::optional<DWORD> processId)
 {
     auto name = Name(sid);
@@ -460,7 +460,16 @@ Forwarded Pipe::Forward(std::wstring const& sid, Json request,
         {
             break;
         }
-        Sleep(retryDelay);
+        if (!lock)
+        {
+            Sleep(retryDelay);
+            continue;
+        }
+        auto acquired = WaitForSingleObject(lock, retryDelay);
+        if (acquired == WAIT_OBJECT_0 || acquired == WAIT_ABANDONED)
+        {
+            return {.acquired = true};
+        }
     }
     Forwarded forwarded;
     ULONG server = 0;

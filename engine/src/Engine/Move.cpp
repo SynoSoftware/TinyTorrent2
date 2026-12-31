@@ -139,7 +139,6 @@ void Engine::State::StartMove(std::vector<std::string> const& ids, std::string c
         if (mode == MoveMode::Files && marker && marker->stage != MoveStage::Staged && SameFolder(marker->destination, destination))
             continued.push_back(id);
         auto physical = torrent.Paths();
-        auto from = FilePaths(torrent, torrent.facts.savePath, false);
         auto to = FilePaths(torrent, destination, false);
         for (auto const& path : physical)
         {
@@ -154,12 +153,7 @@ void Engine::State::StartMove(std::vector<std::string> const& ids, std::string c
             }
             moving.shared |= !inserted;
         }
-        moving.holds.insert(moving.holds.end(), from.begin(), from.end());
-        moving.holds.insert(moving.holds.end(), to.begin(), to.end());
         auto logical = FilePaths(torrent, destination);
-        auto origins = FilePaths(torrent, torrent.facts.savePath);
-        moving.holds.insert(moving.holds.end(), logical.begin(), logical.end());
-        moving.holds.insert(moving.holds.end(), origins.begin(), origins.end());
         destinations.insert(destinations.end(), to.begin(), to.end());
         destinations.insert(destinations.end(), logical.begin(), logical.end());
     }
@@ -946,21 +940,13 @@ void Engine::State::SaveMove(Move& moving)
     auto id = moving.ids.at(moving.current);
     // The member ends at once, and its sources go after the new folder is
     // saved. A copied source that a later member also uses stays until that
-    // member's own sources go, so its old folder stays complete until then.
-    std::set<std::filesystem::path, decltype(&PathBefore)> later(PathBefore);
-    for (auto member = moving.ids.begin() + moving.current + 1; moving.shared && member != moving.ids.end(); ++member)
-    {
-        for (auto const& file : Relocated(moving.destination, Working(*member)))
-            later.insert(file.source);
-    }
+    // member's own sources go, because ContinueDeletion keeps the files that
+    // another torrent uses.
     std::vector<std::filesystem::path> sources;
     if (moving.mode == MoveMode::Files)
     {
         for (auto const& file : Relocated(moving.destination, Working(id)))
-        {
-            if (!later.contains(file.source))
-                sources.push_back(file.source);
-        }
+            sources.push_back(file.source);
     }
     bool verifies = moving.mode == MoveMode::Download || Contains(moving.recovering, id) || moving.checks.contains(id);
     // The old files are a task from the save of the new folder on, so a cut

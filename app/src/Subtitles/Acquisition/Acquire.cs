@@ -66,49 +66,8 @@ internal sealed partial class Acquisition
                 try
                 {
                     await DeleteAccepted().ConfigureAwait(false);
-                    while (CanAcquire)
-                    {
-                        CancellationToken cancellation;
-                        lock (_requestSync)
-                            cancellation = _requests.Token;
-                        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                        var jobs = await Run(Waiting, cancellation).ConfigureAwait(false);
-                        var target = await Run(
-                                connection =>
-                                    jobs.Where(job => job.RetryAt <= now)
-                                        .Select(job => LoadJob(connection, job.Job))
-                                        .FirstOrDefault(job => job is not null),
-                                cancellation
-                            )
-                            .ConfigureAwait(false);
-                        if (target is null)
-                        {
-                            var later = jobs.Where(job => job.RetryAt > now).ToArray();
-                            if (later.Length > 0)
-                            {
-                                var remaining = later.Min(job => job.RetryAt) - now;
-                                delay = TimeSpan.FromSeconds(
-                                    Math.Min(remaining, int.MaxValue / 1000)
-                                );
-                            }
-                            break;
-                        }
-                        if (Accepted(target.Path, target.Language, target.Manual) is not { } run)
-                            continue;
-                        using (
-                            var request = CancellationTokenSource.CreateLinkedTokenSource(
-                                cancellation,
-                                run.Token
-                            )
-                        )
-                        {
-                            run.Report(run.Observation.Progress, new WorkExecution.Running());
-                            await AcquireAlone(target, request.Token).ConfigureAwait(false);
-                        }
-                        await RefreshWork().ConfigureAwait(false);
-                        delay = TimeSpan.Zero;
-                        break;
-                    }
+                    if (CanAcquire)
+                        delay = await RunDue().ConfigureAwait(false);
                 }
                 catch (StepYieldedException)
                 {
@@ -147,6 +106,46 @@ internal sealed partial class Acquisition
                 "Subtitle worker wait cancelled: worker is stopping."
             );
         }
+    }
+
+    // Runs the next due job, and returns how long the worker then waits for
+    // another. The worker releases _operation after each job, so an operation of
+    // the person can run between two jobs.
+    private async Task<TimeSpan> RunDue()
+    {
+        CancellationToken cancellation;
+        lock (_requestSync)
+            cancellation = _requests.Token;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var jobs = await Run(Waiting, cancellation).ConfigureAwait(false);
+        var target = await Run(
+                connection =>
+                    jobs.Where(job => job.RetryAt <= now)
+                        .Select(job => LoadJob(connection, job.Job))
+                        .FirstOrDefault(job => job is not null),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        if (target is null)
+        {
+            var later = jobs.Where(job => job.RetryAt > now).ToArray();
+            if (later.Length == 0)
+                return Timeout.InfiniteTimeSpan;
+            var remaining = later.Min(job => job.RetryAt) - now;
+            return TimeSpan.FromSeconds(Math.Min(remaining, int.MaxValue / 1000));
+        }
+        // Stop can end the job's run after Waiting read the job.
+        if (Accepted(target.Path, target.Language, target.Manual) is not { } run)
+            return TimeSpan.Zero;
+        using (
+            var request = CancellationTokenSource.CreateLinkedTokenSource(cancellation, run.Token)
+        )
+        {
+            run.Report(run.Observation.Progress, new WorkExecution.Running());
+            await AcquireAlone(target, request.Token).ConfigureAwait(false);
+        }
+        await RefreshWork().ConfigureAwait(false);
+        return TimeSpan.Zero;
     }
 
     // Runs one job so that a failure nobody expected ends that job alone and
@@ -213,6 +212,15 @@ internal sealed partial class Acquisition
                 await Complete(target).ConfigureAwait(false);
                 return;
             }
+            var stage = await Run(connection => RefreshStage(connection, target), cancellation)
+                .ConfigureAwait(false);
+            // A job that holds its subtitle only downloads, so it needs no hash.
+            var hashing =
+                target.Reference is null
+                && Supplier?.SupportsHash == true
+                && stage == SubtitleStage.Complete;
+            if (await Locate(target, hashing, cancellation).ConfigureAwait(false) is not { } video)
+                return;
             if (target.Reference is { } reference)
             {
                 // ChangeAccount drops references on a supplier change, so a
@@ -231,42 +239,6 @@ internal sealed partial class Acquisition
                 await SaveMatch(target, cached, cachedLookup, cancellation).ConfigureAwait(false);
                 return;
             }
-            var stage = await Run(connection => RefreshStage(connection, target), cancellation)
-                .ConfigureAwait(false);
-            var hashing = Supplier?.SupportsHash == true && stage == SubtitleStage.Complete;
-            var video = target.Videos.FirstOrDefault(value =>
-                value.Eligible && (!hashing || value.CanHash) && SubtitleFile.Exists(value.Path)
-            );
-            if (video is null)
-            {
-                // An unfinished or moving torrent may not have its file in
-                // place yet; a finished movie at rest that is missing from its
-                // folder gets no subtitle.
-                var eligible = target.Videos.Where(value => value.Eligible).ToArray();
-                if (
-                    target.Complete
-                    && !eligible.Any(value => SubtitleFile.Exists(value.Path))
-                    && await Run(
-                            connection => Current(connection, eligible, readable: true),
-                            cancellation
-                        )
-                        .ConfigureAwait(false)
-                )
-                {
-                    ReportFile(target.Path, SubtitleFailure.Missing);
-                    await SetOutcome(target, SubtitleOutcome.Failed, null, cancellation)
-                        .ConfigureAwait(false);
-                    return;
-                }
-                await SetOutcome(
-                        target,
-                        SubtitleOutcome.Pending,
-                        DateTimeOffset.UtcNow.AddMinutes(1),
-                        cancellation
-                    )
-                    .ConfigureAwait(false);
-                return;
-            }
             async Task ValidateLookup(CancellationToken token)
             {
                 await Validate(target, token).ConfigureAwait(false);
@@ -280,6 +252,8 @@ internal sealed partial class Acquisition
                 if (!current)
                     throw new OperationCanceledException(token);
             }
+            // Without a hash, as for a file that cannot be read, the search uses
+            // the release name.
             string? hash = null;
             if (hashing)
             {
@@ -288,12 +262,6 @@ internal sealed partial class Acquisition
                     .Hash(video.Path, video.Size, cancellation)
                     .ConfigureAwait(false);
                 await ValidateLookup(cancellation).ConfigureAwait(false);
-                if (hash is null)
-                {
-                    await SetOutcome(target, SubtitleOutcome.Pending, null, cancellation)
-                        .ConfigureAwait(false);
-                    return;
-                }
             }
             var lookup = LookupFor(target) with
             {
@@ -311,43 +279,11 @@ internal sealed partial class Acquisition
                 await RecordNoMatch(target, cancellation).ConfigureAwait(false);
                 return;
             }
-            await Run(
-                    connection =>
-                    {
-                        for (var index = 0; index < matches.Count; index++)
-                        {
-                            var pending = target with
-                            {
-                                Rank = index + 1,
-                                Path = SubtitleFile.Destination(
-                                    video.FinalPath,
-                                    target.Language,
-                                    index + 1
-                                ),
-                            };
-                            if (
-                                index > 0
-                                && !Accept(connection, pending, target.Manual, target.Guesses)
-                            )
-                                continue;
-                            Hold(connection, pending, matches[index]);
-                            if (_batch.TryGetValue(target.Path, out var entry))
-                                _batch[pending.Path] = entry;
-                            lock (_requestSync)
-                                Accepted(target.Path, target.Language, target.Manual)
-                                    ?.Jobs.Add(new(pending.Path, pending.Language, pending.Manual));
-                        }
-                        return true;
-                    },
-                    cancellation
-                )
-                .ConfigureAwait(false);
+            await HoldAll(target, video, matches, cancellation).ConfigureAwait(false);
             await SaveMatch(target, matches[0], lookup, cancellation).ConfigureAwait(false);
         }
         catch (RequestBlockedException error)
         {
-            if (error.Block.Kind == RequestBlockKind.Attention)
-                Answered(SubtitleFailure.Authentication);
             await SetOutcome(
                     target,
                     error.Block.Kind == RequestBlockKind.Attention ? SubtitleOutcome.Unavailable
@@ -360,7 +296,6 @@ internal sealed partial class Acquisition
         }
         catch (SubtitleException error)
         {
-            Answered(error.Reason);
             if (error.Reason == SubtitleFailure.Format)
                 ReportFile(target.Path, error.Reason);
             var outcome =
@@ -386,6 +321,80 @@ internal sealed partial class Acquisition
             await RefreshAllowance().ConfigureAwait(false);
         }
     }
+
+    // The target's movie file, or null when there is none to use now. Then the
+    // job has failed or is tried again a minute later.
+    private async Task<Video?> Locate(Target target, bool hashing, CancellationToken cancellation)
+    {
+        var video = target.Videos.FirstOrDefault(value =>
+            value.Eligible && (!hashing || value.CanHash) && SubtitleFile.Exists(value.Path)
+        );
+        if (video is not null)
+            return video;
+        // An unfinished or moving torrent may not have its file in place yet; a
+        // finished movie at rest that is missing from its folder gets no
+        // subtitle.
+        var eligible = target.Videos.Where(value => value.Eligible).ToArray();
+        if (
+            target.Complete
+            && !eligible.Any(value => SubtitleFile.Exists(value.Path))
+            && await Run(
+                    connection => Current(connection, eligible, readable: true),
+                    cancellation
+                )
+                .ConfigureAwait(false)
+        )
+        {
+            ReportFile(target.Path, SubtitleFailure.Missing);
+            await SetOutcome(target, SubtitleOutcome.Failed, null, cancellation)
+                .ConfigureAwait(false);
+            return null;
+        }
+        await SetOutcome(
+                target,
+                SubtitleOutcome.Pending,
+                DateTimeOffset.UtcNow.AddMinutes(1),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        return null;
+    }
+
+    // Holds the best match for the target's job, and accepts a job for each
+    // other match, which then downloads without a search.
+    private Task HoldAll(
+        Target target,
+        Video video,
+        IReadOnlyList<SubtitleCandidate> matches,
+        CancellationToken cancellation
+    ) =>
+        Run(
+            connection =>
+            {
+                for (var index = 0; index < matches.Count; index++)
+                {
+                    var pending = target with
+                    {
+                        Rank = index + 1,
+                        Path = SubtitleFile.Destination(
+                            video.FinalPath,
+                            target.Language,
+                            index + 1
+                        ),
+                    };
+                    if (index > 0 && !Accept(connection, pending, target.Manual, target.Guesses))
+                        continue;
+                    Hold(connection, pending, matches[index]);
+                    if (_batch.TryGetValue(target.Path, out var entry))
+                        _batch[pending.Path] = entry;
+                    lock (_requestSync)
+                        Accepted(target.Path, target.Language, target.Manual)
+                            ?.Jobs.Add(new(pending.Path, pending.Language, pending.Manual));
+                }
+                return true;
+            },
+            cancellation
+        );
 
     private Task SaveFailed(Target job, string path, CancellationToken cancellation)
     {
@@ -495,8 +504,10 @@ internal sealed partial class Acquisition
         byte[] bytes;
         try
         {
-            bytes = await RequireSupplier(SupplierId)
-                .Download(http, _account, lookup, candidate, cancellation)
+            var supplier = RequireSupplier(SupplierId);
+            bytes = await RecordFailure(
+                    () => supplier.Download(http, _account, lookup, candidate, cancellation)
+                )
                 .ConfigureAwait(false);
         }
         catch (SubtitleException error) when (error.Reason == SubtitleFailure.Format)

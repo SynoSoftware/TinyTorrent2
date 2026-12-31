@@ -10,6 +10,8 @@ namespace
 constexpr UINT iconId = 1;
 // Space around a status row's text, in pixels at 96 DPI.
 constexpr int rowPadding = 8;
+// Before the next try to add an icon that Windows refused, in milliseconds.
+constexpr ULONGLONG retryDelay = 1000;
 
 UINT Id(TrayItem item)
 {
@@ -132,6 +134,7 @@ void Tray::Add()
 
 void Tray::Remove()
 {
+    retry_.reset();
     Apply(NIM_DELETE);
 }
 
@@ -150,10 +153,22 @@ void Tray::Apply(DWORD action)
         LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_TINYTORRENT));
     tooltip_ = Tooltip();
     wcsncpy_s(icon.szTip, tooltip_.c_str(), _TRUNCATE);
-    if (Shell_NotifyIconW(action, &icon) && action == NIM_ADD)
+    if (action != NIM_ADD)
     {
+        Shell_NotifyIconW(action, &icon);
+        return;
+    }
+    // An add that timed out may still have worked. Windows then refuses a
+    // second add but accepts a change.
+    if (Shell_NotifyIconW(NIM_ADD, &icon) || Shell_NotifyIconW(NIM_MODIFY, &icon))
+    {
+        retry_.reset();
         icon.uVersion = NOTIFYICON_VERSION_4;
         Shell_NotifyIconW(NIM_SETVERSION, &icon);
+    }
+    else
+    {
+        retry_ = GetTickCount64() + retryDelay;
     }
 }
 
@@ -170,7 +185,14 @@ void Tray::Update(Activity activity, bool loading, bool pausable)
         Rename(TrayItem::Pause, PauseText());
         EnableMenuItem(menu_, Id(TrayItem::Pause), MF_BYCOMMAND | (pausable_ ? MF_ENABLED : MF_GRAYED));
     }
-    if (Tooltip() != tooltip_ || hadError != ShowsError())
+    if (retry_)
+    {
+        if (GetTickCount64() >= *retry_)
+        {
+            Add();
+        }
+    }
+    else if (Tooltip() != tooltip_ || hadError != ShowsError())
     {
         Apply(NIM_MODIFY);
     }

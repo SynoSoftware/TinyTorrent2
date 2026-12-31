@@ -45,11 +45,18 @@ constexpr std::pair<std::string_view, ExitAnswer> exitAnswers[] = {
 
 // Durations in milliseconds, as GetTickCount64 counts.
 constexpr UINT tickInterval = 1000;
+// The engine's steps of Exit have limits of 1 and 2 seconds, which a tick each
+// second would notice up to a second late.
+constexpr UINT exitTickInterval = 100;
 // How long session end waits for the final save before the process ends.
 constexpr ULONGLONG sessionEndTimeout = 4000;
 // How long Exit may take before the watchdog ends the process. A normal Exit
 // ends well within it.
 constexpr auto exitLimit = std::chrono::seconds(10);
+// How long before that limit Exit ends a window that still runs. Windows
+// takes a moment to remove an ended process, and `--exit` reports a window
+// that is still there.
+constexpr auto windowEndTime = std::chrono::seconds(1);
 // How long libtorrent's teardown and the engine's end may take after the
 // final save. The teardown waits up to a second for trackers; one that takes
 // longer waits on a drive that stopped responding.
@@ -84,18 +91,23 @@ LRESULT CALLBACK Broadcast(HWND window, UINT message, WPARAM first, LPARAM secon
     return DefWindowProcW(window, message, first, second);
 }
 
-// Waits for the process until `limit` and then ends it, whatever it still
-// does.
+// Returns once the process has ended, at `limit` at the latest. Ends it
+// `windowEndTime` before that, whatever it still does.
 void EndProcess(HANDLE process, std::chrono::steady_clock::time_point limit)
 {
     if (!process)
     {
         return;
     }
-    auto left = std::chrono::ceil<std::chrono::milliseconds>(limit - std::chrono::steady_clock::now()).count();
-    if (WaitForSingleObject(process, left > 0 ? static_cast<DWORD>(left) : 0) != WAIT_OBJECT_0)
+    auto ends = [process](std::chrono::steady_clock::time_point until)
+    {
+        auto left = std::chrono::ceil<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count();
+        return WaitForSingleObject(process, left > 0 ? static_cast<DWORD>(left) : 0) == WAIT_OBJECT_0;
+    };
+    if (!ends(limit - windowEndTime))
     {
         TerminateProcess(process, 2);
+        ends(limit);
     }
 }
 }
@@ -577,6 +589,7 @@ void Application::EndWindow()
 void Application::Shutdown()
 {
     StartWatchdog();
+    SetTimer(owner_.get(), tickTimer, exitTickInterval, nullptr);
     engine_->Shutdown([this](ShutdownEnd end)
     {
         // A save failed, or work that may never return still runs. The saved
@@ -657,6 +670,13 @@ void Application::Tick()
     ticking_ = true;
     engine_->Tick();
     Refresh();
+    // The tick can end Exit, which has then taken the tray icon away. The
+    // engine keeps its toasts, which a cancelled Exit still shows.
+    if (IsExiting())
+    {
+        ticking_ = false;
+        return;
+    }
     AddSources();
 #ifdef _DEBUG
     // The engine loads the transfers on this thread, and a popup shown before
@@ -724,7 +744,7 @@ void Application::Refresh()
     bool loading = engine_->IsLoading();
     tray_->Update(activity_, loading, !loading && !engine_->HasStorageFailure() && !IsExiting());
     toasts_->Update(activity_);
-    power_.Update(activity_, IsExiting() || engine_->IsShuttingDown());
+    power_.Update(activity_, IsExiting());
     window_->Refresh(activity_.theme);
     auto language = engine_->Language();
     if (language == strings_.Language())
@@ -762,7 +782,7 @@ Json Application::Activate(std::vector<std::string> sources)
     {
         return Failure(ErrorCode::InvalidSources);
     }
-    if (IsExiting() || engine_->IsShuttingDown() || engine_->HasStorageFailure())
+    if (IsExiting() || engine_->HasStorageFailure())
     {
         return Failure(ErrorCode::Unavailable);
     }
@@ -776,7 +796,7 @@ Json Application::Activate(std::vector<std::string> sources)
 // adds the first waiting source directly, one at a time.
 void Application::AddSources()
 {
-    if (adding_ || incoming_.empty() || engine_->IsLoading() || IsExiting() || engine_->IsShuttingDown())
+    if (adding_ || incoming_.empty() || engine_->IsLoading())
     {
         return;
     }

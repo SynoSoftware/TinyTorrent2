@@ -397,8 +397,13 @@ public sealed partial class InspectorPane : UserControl
         }
         if (_library is not null || sender.SelectedItem is not { Tag: InspectorSection section })
             return;
-        Refresh();
-        await Model.Navigate(section);
+        var navigation = Model.Navigate(section);
+        // The old tab stays marked while an unfinished edit decides whether the person can leave.
+        if (Model.Section != section)
+        {
+            Refresh();
+        }
+        await navigation;
     }
 
     private void Refresh(bool workspace = false)
@@ -483,6 +488,7 @@ public sealed partial class InspectorPane : UserControl
         if (Speed is not null && Model.Section == InspectorSection.Speed)
         {
             Speed.Interval = Model.HistoryInterval;
+            Speed.IsCurrent = Model.IsAvailable;
             Speed.Samples = Model.History;
         }
         if (Model.Section == InspectorSection.Pieces)

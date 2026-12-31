@@ -37,15 +37,19 @@ internal sealed class Provider(Dataset dataset) : IProvider
                 if (words.Length == 0)
                     return new([], false);
                 using var command = connection.CreateCommand();
-                // Exact titles come first, compared by FileName.TitleKey, so an
-                // obscure film with a common title is not cut by the limit.
-                // Without the vote order, the index
-                // returns its matches by ascending IMDb ID, and a common word
+                // Exact titles are found by FileName.TitleKey too, because a file
+                // name writes Ocean's as Oceans, which is no word in the
+                // full-text index. They come first, so an obscure film with a
+                // common title is not cut by the limit. Without the vote order,
+                // the matches come by ascending IMDb ID, and a common word
                 // would give the oldest.
                 command.CommandText = """
-                    SELECT t.title_id,t.title,t.original,t.year,t.kind FROM title_search s
-                    JOIN titles t ON t.title_id=s.rowid
-                    WHERE title_search MATCH $query AND ($year IS NULL OR t.year=$year)
+                    SELECT t.title_id,t.title,t.original,t.year,t.kind FROM (
+                        SELECT rowid AS id FROM title_search WHERE title_search MATCH $query
+                        UNION SELECT title_id FROM titles WHERE title_key=$title
+                        UNION SELECT title_id FROM titles WHERE original_key=$title
+                    ) found JOIN titles t ON t.title_id=found.id
+                    WHERE $year IS NULL OR t.year=$year
                     ORDER BY CASE WHEN t.title_key=$title OR t.original_key=$title THEN 1 ELSE 0 END DESC,
                         t.votes DESC LIMIT 50;
                     """;

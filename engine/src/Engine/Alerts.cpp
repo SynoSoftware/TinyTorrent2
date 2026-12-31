@@ -123,11 +123,6 @@ void Engine::State::On(lt::session_stats_alert const& alert)
     auto values = alert.counters();
     transferred = {values[received], values[sent]};
     ObserveConnectionTest(alert);
-    if (shutdownPhase == ShutdownPhase::Sampling && alert.timestamp() >= transfersRequested)
-    {
-        shutdownPhase = ShutdownPhase::Saving;
-        SaveTransfers();
-    }
 }
 
 void Engine::State::On(lt::external_ip_alert const& alert)
@@ -318,18 +313,25 @@ void Engine::State::On(lt::state_update_alert const& alert)
             });
             continue;
         }
-        if (auto torrent = Find(status.handle))
+        auto torrent = Find(status.handle);
+        if (torrent)
         {
             changed |= torrent->queueReport == QueueReport::Reported &&
                 IsQueued(torrent->status.queue_position) != IsQueued(status.queue_position);
             torrent->Update(status, alert.timestamp());
-            // A recheck passes through checking_resume_data while the reads of
-            // the check it replaces may remain.
-            if (!Checks(status.state))
-                torrent->checkReads = CheckReads::None;
-            else if (torrent->ChecksFiles(Paused().has_value()) && torrent->checkReads == CheckReads::None)
-                torrent->checkReads = CheckReads::Reading;
         }
+        // A recheck passes through checking_resume_data while the reads of
+        // the check it replaces may remain. A check that is paused while its
+        // last pieces are read ends without torrent_paused_alert, so only this
+        // status shows its end, also for a removed torrent, whose deletion
+        // waits for it.
+        if (!Checks(status.state))
+        {
+            if (auto working = torrent ? torrent : FindWorking(status.handle))
+                working->checkReads = CheckReads::None;
+        }
+        else if (torrent && torrent->ChecksFiles(Paused().has_value()) && torrent->checkReads == CheckReads::None)
+            torrent->checkReads = CheckReads::Reading;
     }
     if (changed)
         queuePending = true;
@@ -691,8 +693,6 @@ void Engine::State::On(lt::file_error_alert const& alert)
 // write already belongs to Store, which still completes it.
 void Engine::State::On(lt::alerts_dropped_alert const& alert)
 {
-    if (shutdownPhase == ShutdownPhase::Sampling && alert.dropped_alerts[lt::session_stats_alert::alert_type])
-        session->post_session_stats();
     bool statusLost = alert.dropped_alerts[lt::state_update_alert::alert_type];
     if (statusLost)
     {

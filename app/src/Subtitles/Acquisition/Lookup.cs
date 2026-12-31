@@ -68,8 +68,9 @@ internal sealed partial class Acquisition
                 )
                     throw new RequestBlockedException(block);
             }
-            var answer = await supplier
-                .Candidates(http, _account, question, cancellation)
+            var answer = await RecordFailure(
+                    () => supplier.Candidates(http, _account, question, cancellation)
+                )
                 .ConfigureAwait(false);
             await Run(
                     connection =>
@@ -139,7 +140,7 @@ internal sealed partial class Acquisition
             return candidates;
         if (exact is not null)
             return (SubtitleCandidate[])[exact with { Exact = true }];
-        if (supplier.SupportsHash && lookup.Hash is null)
+        if (supplier.SupportsHash && lookup.Stage == SubtitleStage.Release)
             return [];
         return candidates
             .OrderByDescending(candidate => SupplierType.Likeness(release, candidate.Release))

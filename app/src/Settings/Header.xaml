@@ -7,13 +7,13 @@
   HorizontalContentAlignment="Stretch"
   IsTabStop="False"
 >
-  <StackPanel Spacing="8">
+  <StackPanel Spacing="{StaticResource Size80}">
     <VisualStateManager.VisualStateGroups>
       <VisualStateGroup>
         <VisualState x:Name="InlineFacts" />
         <VisualState x:Name="FactsBelow">
           <VisualState.Setters>
-            <Setter Target="Layout.RowSpacing" Value="16" />
+            <Setter Target="Layout.RowSpacing" Value="{StaticResource Size160}" />
             <Setter Target="Subject.(Grid.ColumnSpan)" Value="2" />
             <Setter Target="Facts.(Grid.Column)" Value="0" />
             <Setter Target="Facts.(Grid.Row)" Value="1" />
@@ -24,12 +24,12 @@
         </VisualState>
         <VisualState x:Name="StackedFacts">
           <VisualState.Setters>
-            <Setter Target="Layout.RowSpacing" Value="16" />
+            <Setter Target="Layout.RowSpacing" Value="{StaticResource Size160}" />
             <Setter Target="Subject.(Grid.ColumnSpan)" Value="2" />
             <Setter Target="Facts.(Grid.Column)" Value="0" />
             <Setter Target="Facts.(Grid.Row)" Value="1" />
             <Setter Target="Facts.(Grid.ColumnSpan)" Value="2" />
-            <Setter Target="Facts.RowSpacing" Value="16" />
+            <Setter Target="Facts.RowSpacing" Value="{StaticResource Size160}" />
             <Setter Target="FirstColumn.Width" Value="*" />
             <Setter Target="SecondColumn.Width" Value="0" />
             <Setter Target="FirstPresenter.(Grid.ColumnSpan)" Value="2" />
@@ -60,7 +60,7 @@
       controls:Trimming.ShowsToolTip="True"
       AutomationProperties.HeadingLevel="Level1"
     />
-    <Grid x:Name="Layout" ColumnSpacing="24">
+    <Grid x:Name="Layout" ColumnSpacing="{StaticResource Size240}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -69,7 +69,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
-      <Grid x:Name="Subject" ColumnSpacing="16" VerticalAlignment="Center">
+      <Grid x:Name="Subject" ColumnSpacing="{StaticResource Size160}" VerticalAlignment="Center">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
@@ -85,7 +85,7 @@
         />
         <StackPanel
           Grid.Column="1"
-          Spacing="{StaticResource TinyTorrentTitleDetailSpacing}"
+          Spacing="{StaticResource Size120}"
           VerticalAlignment="Center"
         >
           <TextBlock
@@ -100,13 +100,12 @@
           <TextBlock
             Text="{x:Bind Subtitle, Mode=OneWay}"
             Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-            TextTrimming="CharacterEllipsis"
             Visibility="{x:Bind controls:Visibilities.HasText(Subtitle), Mode=OneWay}"
             controls:Trimming.ShowsToolTip="True"
           />
         </StackPanel>
       </Grid>
-      <Grid x:Name="Facts" Grid.Column="1" ColumnSpacing="24" VerticalAlignment="Center">
+      <Grid x:Name="Facts" Grid.Column="1" ColumnSpacing="{StaticResource Size240}" VerticalAlignment="Center">
         <Grid.ColumnDefinitions>
           <ColumnDefinition x:Name="FirstColumn" Width="Auto" />
           <ColumnDefinition x:Name="SecondColumn" Width="Auto" />

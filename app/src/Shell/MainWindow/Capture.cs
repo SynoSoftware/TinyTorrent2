@@ -596,6 +596,19 @@ public sealed partial class MainWindow
         }
     }
 
+    // A page shows its controls, and an invoked button acts, some frames after
+    // the request, so one layout pass can be too early to find a control.
+    private async Task<T> CaptureControl<T>(DependencyObject parent, Func<T, bool> match)
+        where T : Control
+    {
+        T? control = null;
+        await CaptureShown(() =>
+            (control = CaptureElements(parent).OfType<T>().FirstOrDefault(match)) is not null
+        );
+        return control
+            ?? throw new TimeoutException($"The page did not show the expected {typeof(T).Name}.");
+    }
+
     private static async Task CaptureReady(
         INotifyPropertyChanged owner,
         Func<bool> ready,
@@ -632,13 +645,13 @@ public sealed partial class MainWindow
         }
     }
 
+    private Toast.CommandError? CommandErrorToast =>
+        Model.Notifications.Toasts.OfType<Toast.CommandError>().FirstOrDefault(toast => toast.Key is null);
+
     // Every message bar and toast the window shows, so their wording and
     // layout can be reviewed together. Toasts come through the same handlers
     // as the engine's messages and the commands' failures; message bars are
     // presented, because their conditions need a failed engine or store.
-    private Toast.CommandError? CommandErrorToast =>
-        Model.Notifications.Toasts.OfType<Toast.CommandError>().FirstOrDefault(toast => toast.Key is null);
-
     private async Task CaptureNotifications(string prefix, Torrent torrent)
     {
         var text = Model.Text;
@@ -648,6 +661,7 @@ public sealed partial class MainWindow
             (
                 "stopped",
                 new(
+                    StatusKind.Engine,
                     text.Get("notifications", "stopped"),
                     text.Get("window", "disconnected"),
                     InfoBarSeverity.Error,
@@ -660,6 +674,7 @@ public sealed partial class MainWindow
             (
                 "storage",
                 new(
+                    StatusKind.Storage,
                     text.Get("notifications", "storage"),
                     text.Get("window", "storage_failed"),
                     InfoBarSeverity.Error,
@@ -672,6 +687,7 @@ public sealed partial class MainWindow
             (
                 "subtitles-unavailable",
                 new(
+                    StatusKind.Features,
                     text.Get("notifications", "subtitles_unavailable"),
                     text.Format("window", "database_in_use", Database.FileName),
                     InfoBarSeverity.Error,
@@ -688,6 +704,7 @@ public sealed partial class MainWindow
             (
                 "subtitles-paused",
                 new(
+                    StatusKind.Subtitles,
                     text.Get("notifications", "subtitles_paused"),
                     Subtitles.SubtitleException.Describe(text, SubtitleFailure.Authentication),
                     InfoBarSeverity.Warning,
@@ -700,6 +717,7 @@ public sealed partial class MainWindow
             (
                 "language",
                 new(
+                    StatusKind.Language,
                     text.Get("notifications", "language"),
                     text.Get("errors", "language_unsaved"),
                     InfoBarSeverity.Warning,
@@ -732,7 +750,7 @@ public sealed partial class MainWindow
         var root = Path.GetPathRoot(torrent.SavePath) ?? string.Empty;
         var location = "location:" + root;
         void Raise(string key, string code, string detail) =>
-            Model.Notifications.Receive(
+            Model.ReceiveToast(
                 JsonSerializer.SerializeToElement(
                     new
                     {
@@ -1063,16 +1081,15 @@ public sealed partial class MainWindow
         Torrents.Selection = new Syno.TableView.Selection([], null);
         await SelectTorrent();
         await CaptureLayout();
-        outcomes.Add(
-            new
-            {
-                command = "pause-empty",
-                enabled = TorrentMenu
-                    .Items.OfType<MenuFlyoutItem>()
-                    .Single(item => item.Command == Model.Pause)
-                    .IsEnabled,
-            }
-        );
+        var emptyPause = TorrentMenu
+            .Items.OfType<MenuFlyoutItem>()
+            .Single(item => item.Command == Model.Pause);
+        // The commands follow the selection on a later frame.
+        for (var wait = 0; emptyPause.IsEnabled && wait < 200; wait++)
+            await Task.Delay(50);
+        outcomes.Add(new { command = "pause-empty", enabled = emptyPause.IsEnabled });
+        if (emptyPause.IsEnabled)
+            throw new InvalidOperationException("Pause is enabled with no torrent selected.");
         Torrents.Selection = new Syno.TableView.Selection((object[])[target], target);
         await SelectTorrent();
         await CaptureLayout();
@@ -1159,14 +1176,22 @@ public sealed partial class MainWindow
                 torrentMenu = TorrentMenu.IsEnabled,
             }
         );
+        if (Model.Page != WindowPage.Settings)
+            throw new InvalidOperationException("Settings did not open.");
+        if (TorrentMenu.IsEnabled)
+            throw new InvalidOperationException("The Torrent menu is enabled on Settings.");
         await CapturePage("shell-settings", _settingsPage);
         Run(Model.ShowAbout);
         await CaptureLayout();
         outcomes.Add(new { command = "about", page = Model.Page.ToString() });
+        if (Model.Page != WindowPage.About)
+            throw new InvalidOperationException("About did not open.");
         await CapturePage("shell-about");
         Run(BackButton.Command);
         await CaptureLayout();
         outcomes.Add(new { command = "back", page = Model.Page.ToString() });
+        if (Model.Page != WindowPage.Settings)
+            throw new InvalidOperationException("Back did not return from About to Settings.");
         Run(ThemeButton.Command);
         await CaptureReady(Model, () => Model.CanClose && Model.Theme == "light");
         await CaptureLayout();
@@ -1187,11 +1212,16 @@ public sealed partial class MainWindow
                 filter = Model.Filter.ToString(),
             }
         );
+        if (Workspace.IsPaneOpen)
+            throw new InvalidOperationException("The filter pane did not close.");
+        if (Model.Filter != TorrentFilter.Paused)
+            throw new InvalidOperationException("Closing the filter pane changed the filter.");
         Search.Text = target.Name;
         await CaptureLayout();
-        outcomes.Add(
-            new { command = "search", matches = Model.FindSuggestions(Search.Text).Count }
-        );
+        var matches = Model.FindSuggestions(Search.Text).Count;
+        outcomes.Add(new { command = "search", matches });
+        if (matches == 0)
+            throw new InvalidOperationException("Search did not find the torrent by its name.");
         await CapturePage("shell-search");
         Search.Text = string.Empty;
         Model.SelectLanguage("es");
@@ -2192,7 +2222,7 @@ public sealed partial class MainWindow
         var file = Model
             .Inspector.Files.Roots.SelectMany(root => root.Nodes())
             .First(node => !node.IsFolder);
-        var priority = CaptureElements(InspectorContent).OfType<ComboBox>().First();
+        var priority = await CaptureControl<ComboBox>(InspectorContent, _ => true);
         var originalPriority = priority.SelectedIndex;
         priority.SelectedIndex = 4;
         await CaptureReady(
@@ -2255,10 +2285,10 @@ public sealed partial class MainWindow
             .Select(tracker => (tracker.Url, tracker.Tier))
             .ToHashSet();
         CaptureInvoke(FindButton("EditTrackers"));
-        await CaptureLayout();
-        var editor = CaptureElements(InspectorContent)
-            .OfType<TextBox>()
-            .Single(control => control.Name == "TrackerInput");
+        var editor = await CaptureControl<TextBox>(
+            InspectorContent,
+            control => control.Name == "TrackerInput"
+        );
         var originalInput = editor.Text;
         var populated = new (string Url, int Tier)[]
         {
@@ -2366,7 +2396,10 @@ public sealed partial class MainWindow
             }
         );
         CaptureInvoke(FindButton("EditTrackers"));
-        await CaptureLayout();
+        editor = await CaptureControl<TextBox>(
+            InspectorContent,
+            control => control.Name == "TrackerInput"
+        );
         if (Model.Inspector.HasDraft)
             throw new InvalidOperationException(
                 "Reopening the saved tracker list created an untouched draft."
@@ -2379,9 +2412,6 @@ public sealed partial class MainWindow
                 count = Model.Inspector.Trackers?.Count ?? 0,
             }
         );
-        editor = CaptureElements(InspectorContent)
-            .OfType<TextBox>()
-            .Single(control => control.Name == "TrackerInput");
         editor.Text = originalInput;
         CaptureInvoke(FindButton("SaveTrackers"));
         await CaptureReady(

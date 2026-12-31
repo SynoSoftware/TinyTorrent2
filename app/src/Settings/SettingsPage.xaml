@@ -204,8 +204,8 @@
         </VisualState>
       </VisualStateGroup>
     </VisualStateManager.VisualStateGroups>
-    <!-- Owner ruling: the page shows the window's acrylic and keeps the two
-             gear marks. See Settings in docs/contracts/ui.md. -->
+    <!-- Owner ruling: the page shows the window's background and keeps the two
+             gear marks. See docs/contracts/ui/settings.md. -->
     <FontIcon
       Style="{StaticResource SettingsMarkStyle}"
       FontFamily="{x:Bind icons:Segoe.Font}"
@@ -261,12 +261,11 @@
           AutomationProperties.Name="{x:Bind Main.ReturnText, Mode=OneWay}"
           ToolTipService.ToolTip="{x:Bind Main.ReturnText, Mode=OneWay}"
         >
-          <StackPanel Orientation="Horizontal" Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size120}">
             <Image x:Name="Logo" Source="ms-appx:///Assets/tinyTorrent.svg" Width="40" Height="40" />
             <TextBlock
               Text="TinyTorrent"
               Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-              VerticalAlignment="Center"
               Visibility="{x:Bind Categories.IsPaneOpen, Mode=OneWay}"
             />
           </StackPanel>
@@ -434,15 +433,15 @@
           >
             <Grid Margin="24,8,24,32">
               <Grid x:Name="BodyContent" MaxWidth="{StaticResource TinyTorrentSettingsWidth}">
-                <StackPanel x:Name="IndexContent" x:Load="False" Spacing="24">
+                <StackPanel x:Name="IndexContent" x:Load="False" Spacing="{StaticResource Size240}">
                   <controls:FieldColumns
                     x:Name="HomeGrid"
                     MinimumWidth="900"
-                    Spacing="8"
-                    StackSpacing="8"
+                    Spacing="{StaticResource Size80}"
+                    StackSpacing="{StaticResource Size80}"
                   >
                     <controls:FieldColumns.Primary>
-                      <StackPanel Spacing="8">
+                      <StackPanel Spacing="{StaticResource Size80}">
                         <controls:SettingsSection
                           Header="{x:Bind Model.Text.Get('settings', 'home_downloads'), Mode=OneWay}"
                           Style="{StaticResource SettingsHomeGroupStyle}"
@@ -454,7 +453,7 @@
                           Style="{StaticResource SettingsHomeGroupStyle}"
                         >
                           <StackPanel>
-                            <StackPanel Spacing="8" Margin="16">
+                            <StackPanel Spacing="{StaticResource Size80}" Margin="16">
                               <TextBlock Text="{x:Bind Model.Text.Get('settings', 'theme'), Mode=OneWay}" />
                               <ContentControl
                                 x:Name="HomeThemeContent"
@@ -478,7 +477,7 @@
                       </StackPanel>
                     </controls:FieldColumns.Primary>
                     <controls:FieldColumns.Secondary>
-                      <StackPanel Spacing="8">
+                      <StackPanel Spacing="{StaticResource Size80}">
                         <controls:SettingsSection
                           Header="{x:Bind Model.Text.Get('settings', 'plugins'), Mode=OneWay}"
                           Style="{StaticResource SettingsHomeGroupStyle}"
@@ -502,7 +501,7 @@
                   </controls:FieldColumns>
                 </StackPanel>
                 <Grid x:Name="CategoryContent">
-                  <StackPanel x:Name="Plugins" x:Load="False" Spacing="8" Visibility="Collapsed">
+                  <StackPanel x:Name="Plugins" x:Load="False" Spacing="{StaticResource Size80}" Visibility="Collapsed">
                     <controls:SettingsSection
                       x:Name="MediaSection"
                       Header="{x:Bind Model.Text.Get('discovery', 'title'), Mode=OneWay}"
@@ -528,12 +527,11 @@
                           Header="{x:Bind Model.Text.Get('discovery', 'gozler'), Mode=OneWay}"
                           Description="{x:Bind Model.GozlerDescription, Mode=OneWay}"
                         >
-                          <StackPanel Orientation="Horizontal" Spacing="8">
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size80}">
                             <TextBlock
                               Text="{x:Bind Model.Text.Get('discovery', 'installed'), Mode=OneWay}"
                               Visibility="{x:Bind Model.ShowsGozlerInstalled, Mode=OneWay}"
                               Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-                              VerticalAlignment="Center"
                             />
                             <controls:ActionButton
                               Click="OnGozlerInstall"
@@ -582,7 +580,7 @@
                           x:Name="InformationRow"
                           Header="{x:Bind Model.Text.Get('library', 'online_provider'), Mode=OneWay}"
                         >
-                          <StackPanel Orientation="Horizontal" Spacing="8">
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size80}">
                             <Button
                               x:Name="ProviderInformation"
                               Style="{StaticResource TinyTorrentSubtleButtonStyle}"
@@ -654,6 +652,7 @@
                     </controls:SettingsSection>
                     <ContentControl
                       x:Name="SubtitlesContent"
+                      IsTabStop="False"
                       HorizontalContentAlignment="Stretch"
                     />
                     <controls:SettingsSection
@@ -679,7 +678,7 @@
                           Header="{x:Bind Model.Text.Get('request_protection', 'reset'), Mode=OneWay}"
                           Description="{x:Bind Model.Text.Get('request_protection', 'reset_summary'), Mode=OneWay}"
                         >
-                          <StackPanel Orientation="Horizontal" Spacing="12">
+                          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size80}">
                             <ComboBox
                               Width="260"
                               ItemsSource="{x:Bind Main.ProtectionScopes, Mode=OneWay}"
@@ -734,7 +733,7 @@
                             Width="20"
                             Margin="{StaticResource IconMargin}"
                           />
-                          <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                          <StackPanel Grid.Column="1" Spacing="{StaticResource Size40}" VerticalAlignment="Center">
                             <TextBlock Text="{x:Bind Model.Text.Get('plugins', 'database'), Mode=OneWay}" />
                             <TextBlock
                               x:Name="DatabaseSize"
@@ -772,7 +771,7 @@
                       </StackPanel>
                     </controls:SettingsExpander>
                   </StackPanel>
-                  <StackPanel x:Name="General" x:Load="False" Spacing="8" Visibility="Collapsed">
+                  <StackPanel x:Name="General" x:Load="False" Spacing="{StaticResource Size80}" Visibility="Collapsed">
                     <ContentControl
                       x:Name="IntegrationContent"
                       HorizontalContentAlignment="Stretch"
@@ -950,7 +949,7 @@
                       </controls:SettingsRow>
                     </Border>
                   </StackPanel>
-                  <StackPanel x:Name="Transfers" x:Load="False" Spacing="8" Visibility="Collapsed">
+                  <StackPanel x:Name="Transfers" x:Load="False" Spacing="{StaticResource Size80}" Visibility="Collapsed">
                     <controls:SettingsSection
                       x:Name="DownloadsSection"
                       Header="{x:Bind Model.Text.Get('settings', 'files'), Mode=OneWay}"
@@ -1251,6 +1250,7 @@
                     </controls:SettingsSection>
                     <controls:SettingsSection
                       Header="{x:Bind Model.Text.Get('settings', 'file_selection'), Mode=OneWay}"
+                      Summary="{x:Bind Model.ExcludeSummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.ListChecks}"
                       IsAdvanced="True"
                     >
@@ -1280,7 +1280,7 @@
                       </StackPanel>
                     </controls:SettingsSection>
                   </StackPanel>
-                  <StackPanel x:Name="Limits" x:Load="False" Spacing="24" Visibility="Collapsed">
+                  <StackPanel x:Name="Limits" x:Load="False" Spacing="{StaticResource Size240}" Visibility="Collapsed">
                     <ContentControl
                       x:Name="SpeedContent"
                       HorizontalContentAlignment="Stretch"
@@ -1310,15 +1310,15 @@
                         </controls:SettingsRow>
                       </StackPanel>
                     </controls:SettingsSection>
-                    <StackPanel Spacing="8">
+                    <StackPanel Spacing="{StaticResource Size80}">
                       <TextBlock
                         Text="{x:Bind Model.Text.Get('settings', 'related_settings'), Mode=OneWay}"
                         Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
                       />
-                      <StackPanel x:Name="RelatedLinks" Spacing="8" />
+                      <StackPanel x:Name="RelatedLinks" Spacing="{StaticResource Size80}" />
                     </StackPanel>
                   </StackPanel>
-                  <StackPanel x:Name="Schedule" x:Load="False" Spacing="24" Visibility="Collapsed">
+                  <StackPanel x:Name="Schedule" x:Load="False" Spacing="{StaticResource Size240}" Visibility="Collapsed">
                     <controls:SettingsSection
                       x:Name="ScheduleSpeedSection"
                       Header="{x:Bind Model.Text.Get('settings', 'limits'), Mode=OneWay}"
@@ -1338,7 +1338,7 @@
                       IsTabStop="False"
                     />
                   </StackPanel>
-                  <StackPanel x:Name="Network" x:Load="False" Spacing="8" Visibility="Collapsed">
+                  <StackPanel x:Name="Network" x:Load="False" Spacing="{StaticResource Size80}" Visibility="Collapsed">
                     <Border Style="{StaticResource TinyTorrentSettingsCardStyle}">
                       <controls:SettingsRow
                         BorderThickness="0"
@@ -1376,7 +1376,7 @@
                         <controls:SettingsRow.Icon>
                           <FontIcon Style="{StaticResource SettingsIconStyle}" Glyph="{x:Bind icons:Segoe.Globe}" />
                         </controls:SettingsRow.Icon>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size120}">
                           <FontIcon
                             FontFamily="{x:Bind icons:Segoe.Font}"
                             Glyph="{x:Bind icons:Segoe.CircleCheck}"
@@ -1398,7 +1398,6 @@
                           <TextBlock
                             Text="{x:Bind Model.Proxy.Summary, Mode=OneWay}"
                             Style="{StaticResource TinyTorrentBodyTextStyle}"
-                            VerticalAlignment="Center"
                           />
                           <controls:ActionButton
                             x:Name="ProxyEdit"
@@ -1415,6 +1414,7 @@
                     <controls:SettingsSection
                       x:Name="EncryptionSection"
                       Header="{x:Bind Model.Encryption.Label, Mode=OneWay}"
+                      Summary="{x:Bind Model.EncryptionSummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.Shield}"
                       IsAdvanced="True"
                     >
@@ -1425,7 +1425,7 @@
                           Error="{x:Bind Model.Encryption.Message, Mode=OneWay}"
                         >
                           <controls:SettingsRow.Detail>
-                            <StackPanel Spacing="16">
+                            <StackPanel Spacing="{StaticResource Size160}">
                               <RadioButtons
                                 MaxColumns="1"
                                 x:Name="EncryptionChoices"
@@ -1439,7 +1439,7 @@
                                   IsChecked="{x:Bind local:SettingsPage.IsSelected(Model.Encryption.SelectedValue, 'preferred'), Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'encryption_recommended'), Mode=OneWay}"
                                 >
-                                  <StackPanel Spacing="4">
+                                  <StackPanel Spacing="{StaticResource Size40}">
                                     <TextBlock Text="{x:Bind Model.Text.Get('settings', 'encryption_recommended'), Mode=OneWay}" />
                                     <TextBlock
                                       Text="{x:Bind Model.Text.Get('settings', 'encryption_preferred_hint'), Mode=OneWay}"
@@ -1452,7 +1452,7 @@
                                   IsChecked="{x:Bind local:SettingsPage.IsSelected(Model.Encryption.SelectedValue, 'required'), Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'encryption_required'), Mode=OneWay}"
                                 >
-                                  <StackPanel Spacing="4">
+                                  <StackPanel Spacing="{StaticResource Size40}">
                                     <TextBlock Text="{x:Bind Model.Text.Get('settings', 'encryption_required'), Mode=OneWay}" />
                                     <TextBlock
                                       Text="{x:Bind Model.Text.Get('settings', 'encryption_required_hint'), Mode=OneWay}"
@@ -1465,7 +1465,7 @@
                                   IsChecked="{x:Bind local:SettingsPage.IsSelected(Model.Encryption.SelectedValue, 'allowed'), Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'encryption_allowed'), Mode=OneWay}"
                                 >
-                                  <StackPanel Spacing="4">
+                                  <StackPanel Spacing="{StaticResource Size40}">
                                     <TextBlock Text="{x:Bind Model.Text.Get('settings', 'encryption_allowed'), Mode=OneWay}" />
                                     <TextBlock
                                       Text="{x:Bind Model.Text.Get('settings', 'encryption_allowed_hint'), Mode=OneWay}"
@@ -1478,7 +1478,7 @@
                                   IsChecked="{x:Bind local:SettingsPage.IsSelected(Model.Encryption.SelectedValue, 'disabled'), Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind Model.Text.Get('settings', 'encryption_disabled'), Mode=OneWay}"
                                 >
-                                  <StackPanel Spacing="4">
+                                  <StackPanel Spacing="{StaticResource Size40}">
                                     <TextBlock Text="{x:Bind Model.Text.Get('settings', 'encryption_disabled'), Mode=OneWay}" />
                                     <TextBlock
                                       Text="{x:Bind Model.Text.Get('settings', 'encryption_disabled_hint'), Mode=OneWay}"
@@ -1630,9 +1630,10 @@
                       </StackPanel>
                     </controls:SettingsSection>
                   </StackPanel>
-                  <StackPanel x:Name="Advanced" x:Load="False" Spacing="8" Visibility="Collapsed">
+                  <StackPanel x:Name="Advanced" x:Load="False" Spacing="{StaticResource Size80}" Visibility="Collapsed">
                     <controls:SettingsSection
                       Header="{x:Bind Model.Text.Get('settings', 'interface'), Mode=OneWay}"
+                      Summary="{x:Bind Model.RefreshIntervalSummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.RefreshCw}"
                     >
                       <StackPanel>
@@ -1647,6 +1648,7 @@
                     </controls:SettingsSection>
                     <controls:SettingsSection
                       Header="{x:Bind Model.Text.Get('settings', 'memory'), Mode=OneWay}"
+                      Summary="{x:Bind Model.MemorySummary, Mode=OneWay}"
                       Glyph="{x:Bind icons:Segoe.Gauge}"
                     >
                       <StackPanel>
@@ -1731,7 +1733,7 @@
                       </StackPanel>
                     </controls:SettingsSection>
                   </StackPanel>
-                  <StackPanel x:Name="Appearance" x:Load="False" Spacing="8" Visibility="Collapsed">
+                  <StackPanel x:Name="Appearance" x:Load="False" Spacing="{StaticResource Size80}" Visibility="Collapsed">
                     <controls:SettingsSection
                       Header="{x:Bind Model.Text.Get('settings', 'personalization'), Mode=OneWay}"
                       Style="{StaticResource TinyTorrentSettingsGroupStyle}"
@@ -1888,6 +1890,7 @@
         </Grid>
         <ContentControl
           x:Name="ChildContent"
+          IsTabStop="False"
           HorizontalContentAlignment="Stretch"
           VerticalContentAlignment="Stretch"
           Visibility="Collapsed"

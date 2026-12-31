@@ -67,7 +67,7 @@ public sealed partial class MainViewModel
     public bool IsSessionPaused => Restriction == Restriction.Paused;
 
     // Resume all lifts the person's and the schedule's pause, not a missing adapter's.
-    internal bool IsPausedByChoice =>
+    private bool IsPausedByChoice =>
         PausedBy is not (PauseReason.None or PauseReason.Adapter or PauseReason.ConnectionTest);
 
     public bool HasRestriction => Restriction != Restriction.None;
@@ -95,7 +95,7 @@ public sealed partial class MainViewModel
         HasSchedule && Settings.Schedule.NextChange(DateTime.Now) is { } change
             ? Text.Format("window", "alternative_until", change)
             : Text.Get("window", "alternative");
-    public string AlternativeTip =>
+    private string AlternativeTip =>
         _limits is { } limits
             ? Text.Format(
                 "transfer_limits",
@@ -133,8 +133,6 @@ public sealed partial class MainViewModel
         : Settings.Schedule.NextChange(DateTime.Now) is { } change
             ? Text.Format("settings", "schedule_until", change)
         : Text.Get("settings", "schedule_all_week");
-    public string DownloadCap => Text.SpeedLimit(_limits?.DownloadCap);
-    public string UploadCap => Text.SpeedLimit(_limits?.UploadCap);
     public string DownloadStatus => RateStatus(_downloadRate, _limits?.DownloadCap);
     public string UploadStatus => RateStatus(_uploadRate, _limits?.UploadCap);
     public string DownloadTip => RateTip("download_rate", _limits?.DownloadCap, true);
@@ -145,7 +143,7 @@ public sealed partial class MainViewModel
         RateTip("download_rate", _limits?.DownloadCap, !ShowsCap(_limits?.DownloadCap));
     public string UploadStatusTip =>
         RateTip("upload_rate", _limits?.UploadCap, !ShowsCap(_limits?.UploadCap));
-    public string PauseStatus =>
+    private string PauseStatus =>
         PausedBy switch
         {
             PauseReason.Schedule => Settings.Schedule.NextChange(DateTime.Now) is { } change

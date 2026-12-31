@@ -98,7 +98,7 @@ public sealed partial class ConnectionPage : UserControl
         TestActions.Width = 120 * scale;
         StatusArea.MinHeight = 112 * scale;
         var stacked = !FieldColumns.Fits(Body.ActualWidth, 880);
-        MeasurementBody.ColumnSpacing = stacked ? 0 : 24;
+        MeasurementBody.ColumnSpacing = stacked ? 0 : Fluent.Size240;
         StatusColumn.Width = stacked ? new GridLength(0) : new GridLength(240 * scale);
         Grid.SetColumn(StatusArea, stacked ? 0 : 1);
         Grid.SetRow(StatusArea, stacked ? 1 : 0);
@@ -109,7 +109,7 @@ public sealed partial class ConnectionPage : UserControl
             ? new GridLength(1, GridUnitType.Star)
             : new GridLength(336 * scale);
         PreviewColumn.Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Body.ColumnSpacing = stacked ? 0 : 16;
+        Body.ColumnSpacing = stacked ? 0 : Fluent.Size160;
         Grid.SetColumn(Preview, stacked ? 0 : 1);
         Grid.SetRow(Preview, stacked ? 1 : 0);
     }

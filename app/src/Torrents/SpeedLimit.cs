@@ -124,7 +124,10 @@ public sealed class SpeedLimit : IDraft
             await _client.Send("speed_limit", arguments, Requester.Person);
             _owner.Notifications.AnnounceAccepted("speed_limit", "title");
             _failure = null;
-            await Discard();
+            // The accepted input is the new start, so the closing dialog keeps
+            // showing it and no draft is left to save again.
+            _download = _download with { Input = _downloadInput };
+            _upload = _upload with { Input = _uploadInput };
             return true;
         }
         catch (Exception error)

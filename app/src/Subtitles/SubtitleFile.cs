@@ -61,12 +61,13 @@ internal static partial class SubtitleFile
             name.StartsWith(release.Name, StringComparison.OrdinalIgnoreCase)
                 ? name[release.Name.Length..]
                 : null;
-        var found = Names(subtitle, folder).ToArray();
-        var names = found.Select(name => Rest(name) ?? name).ToArray();
-        // A title can hold a forced label, as Forced.Vengeance does, so a name
-        // that does not start with the video's file name counts only after the
-        // video's title.
-        if (found.Any(name => IsForced(Rest(name) ?? FileName.TrimTitle(name, release.Title))))
+        // A title can hold a forced label, as Forced.Vengeance does, or a
+        // language, as It.Follows holds Italian's code, so a name that does not
+        // start with the video's file name counts only after the video's title.
+        var names = Names(subtitle, folder)
+            .Select(name => Rest(name) ?? FileName.TrimTitle(name, release.Title))
+            .ToArray();
+        if (names.Any(IsForced))
             return null;
         var tokens = names
             .SelectMany(name =>
@@ -200,7 +201,8 @@ internal static partial class SubtitleFile
         foreach (var name in new[] { culture.Name, culture.EnglishName, culture.NativeName })
             names.TryAdd(name, culture.Name);
         // Subtitle names also use the ISO 639-2 bibliographic codes, as
-        // Movie.ger.srt, which .NET does not list.
+        // Movie.ger.srt, and .NET lists neither these nor Tagalog, Kurdish,
+        // Cantonese and Dari, which the suppliers offer.
         foreach (
             var (code, language) in new[]
             {
@@ -224,6 +226,12 @@ internal static partial class SubtitleFile
                 ("slo", "sk"),
                 ("tib", "bo"),
                 ("wel", "cy"),
+                ("tl", "tl"),
+                ("tgl", "tl"),
+                ("ku", "ku"),
+                ("kur", "ku"),
+                ("yue", "yue"),
+                ("prs", "prs"),
             }
         )
             names.TryAdd(code, language);
@@ -308,11 +316,7 @@ internal static partial class SubtitleFile
         return true;
     }
 
-    internal static async Task<byte[]> Decode(
-        byte[] bytes,
-        string? charset,
-        CancellationToken cancellation
-    )
+    internal static async Task<byte[]> Decode(byte[] bytes, CancellationToken cancellation)
     {
         if (bytes.Length > ProviderHttp.FileLimit)
             throw new InvalidDataException("Subtitle exceeds its size limit.");
@@ -333,7 +337,10 @@ internal static partial class SubtitleFile
                 .ConfigureAwait(false);
         }
         cancellation.ThrowIfCancellationRequested();
-        var text = Text(bytes, charset);
+        // Suppliers pass on the uploader's file without naming its encoding.
+        // Latin-1 reads every byte, and the numbers and times that Cue checks
+        // are the same in each encoding that extends ASCII.
+        var text = Text(bytes, Encoding.Latin1.WebName);
         if (text.IndexOf('\0') >= 0 || !Cue().IsMatch(text))
             throw new InvalidDataException("The supplier did not return an SRT subtitle.");
         return bytes;
@@ -377,20 +384,28 @@ internal static partial class SubtitleFile
     }
 
     // Throws as Publish would when the folder refuses a new file beside path.
+    // The probe reserves room for a subtitle, because a full disk still accepts
+    // an empty file.
     internal static void Probe(string path)
     {
         using var probe = new FileStream(
             Temporary(path),
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            1,
-            FileOptions.DeleteOnClose
+            new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                BufferSize = 1,
+                Options = FileOptions.DeleteOnClose,
+                PreallocationSize = 1024 * 1024,
+            }
         );
     }
 
+    // Without the subtitle's own name, because a longer name can exceed the
+    // length Windows allows where the subtitle's name still fits.
     private static string Temporary(string path) =>
-        path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        Path.Join(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
 
     internal static async Task<bool> Publish(
         string path,
@@ -444,7 +459,7 @@ internal static partial class SubtitleFile
                 path,
                 FileMode.Open,
                 FileAccess.Read,
-                FileShare.Read,
+                FileShare.ReadWrite | FileShare.Delete,
                 HashRange,
                 FileOptions.Asynchronous | FileOptions.RandomAccess
             );
@@ -478,8 +493,11 @@ internal static partial class SubtitleFile
     [GeneratedRegex(@"^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$", RegexOptions.CultureInvariant)]
     private static partial Regex Language();
 
+    // The blanks before the number leave out line breaks. With them, a search
+    // through a file of empty lines takes time that grows with the square of
+    // its size.
     [GeneratedRegex(
-        @"(?m)^\s*\d+\s*\r?\n\d{2,}:\d{2}:\d{2},\d{3}\s*-->\s*\d{2,}:\d{2}:\d{2},\d{3}[^\r\n]*\r?\n\S",
+        @"(?m)^[^\S\n]*\d+\s*\r?\n\d{2,}:\d{2}:\d{2},\d{3}\s*-->\s*\d{2,}:\d{2}:\d{2},\d{3}[^\r\n]*\r?\n\S",
         RegexOptions.CultureInvariant
     )]
     private static partial Regex Cue();

@@ -4,7 +4,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:Syno.TinyTorrent.Controls"
 >
-  <Grid RowSpacing="12">
+  <Grid RowSpacing="{StaticResource Size120}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
@@ -26,7 +26,7 @@
           </Grid>
         </controls:SettingsRow>
         <controls:SettingsRow x:Name="YearRow" Style="{StaticResource TinyTorrentFieldRowStyle}">
-          <Grid Width="{StaticResource TinyTorrentFieldWidth}" ColumnSpacing="8">
+          <Grid Width="{StaticResource TinyTorrentFieldWidth}" ColumnSpacing="{StaticResource Size80}">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />

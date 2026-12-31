@@ -59,14 +59,21 @@ function Require([bool] $Condition, [string] $Failure) {
 }
 
 function Sql([string] $Text, [hashtable] $Values = @{}, $Connection = $null) {
-    $connection = if ($null -ne $Connection) { $Connection } else { $database.GetType().GetField('_connection', $flags).GetValue($database) }
-    $command = $connection.CreateCommand()
+    # A SQLite connection serves one thread at a time, and background work can
+    # use this one, so the command waits for its turn as Database.Run does.
+    $turn = if ($null -eq $Connection) { $database.GetType().GetField('_access', $flags).GetValue($database) }
+    if ($turn -and !$turn.Wait([TimeSpan]::FromSeconds(30))) { throw 'The database was not free for a check within 30 seconds.' }
     try {
-        $command.CommandText = $Text
-        foreach ($key in $Values.Keys) { $command.Parameters.AddWithValue($key, $Values[$key]) | Out-Null }
-        return $command.ExecuteScalar()
+        $connection = if ($null -ne $Connection) { $Connection } else { $database.GetType().GetField('_connection', $flags).GetValue($database) }
+        $command = $connection.CreateCommand()
+        try {
+            $command.CommandText = $Text
+            foreach ($key in $Values.Keys) { $command.Parameters.AddWithValue($key, $Values[$key]) | Out-Null }
+            return $command.ExecuteScalar()
+        }
+        finally { $command.Dispose() }
     }
-    finally { $command.Dispose() }
+    finally { if ($turn) { $turn.Release() | Out-Null } }
 }
 
 $database = New-Value 'Shared.Storage.Database' @($directory)
@@ -844,7 +851,7 @@ INSERT INTO identifications SELECT origin,file_index,'tmdb','movie/9',1,17000000
         foreach ($case in @(@(1, 'Exact'), @(2, 'None'), @(3, 'Likely'))) {
             $target = $primary[$case[0]]
             Sql 'INSERT INTO subtitle_jobs(path,language,stage,outcome,match) VALUES($path,''en'',1,1,$match); INSERT INTO subtitle_job_sources(path,language,origin,file_index) VALUES($path,''en'',''first'',$index);' @{
-                '$path' = $target.Path; '$index' = $case[0]; '$movie' = $target.Videos[0].GetType().GetProperty('FinalPath', $flags).GetValue($target.Videos[0]); '$match' = [int][Enum]::Parse($matchType, $case[1])
+                '$path' = $target.Path; '$index' = $case[0]; '$match' = [int][Enum]::Parse($matchType, $case[1])
             } | Out-Null
         }
         # Count gives the movies of each scope, in the scopes' order.

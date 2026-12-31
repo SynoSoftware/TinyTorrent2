@@ -125,7 +125,7 @@ shared hold; force preserves its failure streak so another failure does not
 restart at the shortest delay.
 
 Equivalent files share protection, so resetting one request can make others
-eligible. Reset does not invoke Fetch/Find or start a new batch. Existing
+eligible. Reset does not invoke Fetch/Search or start a new batch. Existing
 automatic settings and already accepted jobs keep their normal scheduling, so
 accepted work can resume after its local hold is cleared. Reset never enables a
 disabled feature, creates subtitle jobs for old torrents or searches every

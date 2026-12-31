@@ -218,6 +218,7 @@ bool Window::Open()
     }
     CloseHandle(process.hThread);
     process_.reset(process.hProcess);
+    starting_ = true;
     AllowForeground(process.dwProcessId);
     return true;
 }
@@ -286,9 +287,19 @@ bool Window::Close()
         wait_.reset();
         return false;
     }
+    // A window that has not appeared holds nothing the person entered, and
+    // it can take many seconds to start, so Exit does not wait for it.
+    if (starting_ && !Shown())
+    {
+        TerminateProcess(process_.get(), 0);
+        wait_.reset();
+        return false;
+    }
     Await(WindowWait::Closing);
     if (client_)
     {
+        // The window may need to come forward to ask about an unfinished edit.
+        AllowForeground(client_->processId);
         client_->Send(Json{{"type", "close"}});
     }
     return true;
@@ -375,6 +386,7 @@ void Window::OnReady(std::shared_ptr<Pipe::Connection> const& client, Reply cons
         return;
     }
     client_ = client;
+    starting_ = false;
     if (auto processId = client->processId)
     {
         // The window of a headless engine is a test's own process, which Exit
@@ -476,9 +488,11 @@ void Window::OnCloseReply(std::shared_ptr<Pipe::Connection> const& client, Close
         return;
     }
     reply(Success());
+    // A window that answers has not stopped responding, and after `closing`
+    // it may still save its last file.
+    wait_->deadline.reset();
     if (state == CloseState::Waiting)
     {
-        wait_->deadline.reset();
         splash_.Close();
         return;
     }
@@ -610,8 +624,12 @@ void Window::OnTimer()
     }
     if (IsClosing())
     {
-        // The final save starts without the frozen window, which Exit's
-        // watchdog ends.
+        // A frozen window cannot hide itself. One that is hidden without a
+        // connection was closed before Exit and may still save its state. The
+        // window of a headless engine is a test's own process, which this
+        // handle has no right to end.
+        if (client_ || Shown())
+            TerminateProcess(process_.get(), 2);
         wait_->deadline.reset();
         commands_.shutdown();
         return;

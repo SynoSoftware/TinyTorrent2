@@ -41,7 +41,7 @@ query and write, downloads TMDB information and subtitles, and manages created
 subtitle files. The existing engine pipe supplies ordinary torrent/file facts
 only. There is no exception for a small native helper, generic byte interface,
 subtitle-aware payload operation or feature-specific invalidation cache. The
-pipe carries no subtitle-settings, supplier Check, Find, Recheck, credential,
+pipe carries no subtitle-settings, supplier Check, Search, Recheck, credential,
 provider-search, job-status or database messages: views call their C# owners
 directly, and SQLite is not linked into the engine. Lookups use filename and
 release evidence and a movie hash computed in C#; no engine piece demand or
@@ -59,7 +59,7 @@ on its own. It checks for subtitle files only in the folders of a torrent that
 just finished and of the movies Library displays, as the
 [no-scan ruling](library.md#purpose-and-experience) allows. When a subtitle
 does not exist, the person selects the movies in Library and chooses Download
-subtitles, or uses Find in Settings.
+subtitles, or uses Search in Settings.
 
 When TinyTorrent sees a torrent finish, it looks for bundled subtitles in that
 torrent's folders. When the switch Download when a torrent finishes is On, it
@@ -127,11 +127,11 @@ season, episode or year. Whatever a supplier throws while it reads an answer
 is an answer it cannot read, because a supplier can change an answer's shape at
 any time. The host's own failures, such as a cancellation, a held request or a
 database error, keep their meaning.
-The host records each operation's outcome: success, and a backoff when the supplier cannot read an answer, for a search as for
-Check and Download. An unreadable download-link reply holds that account's
-downloads. A missing file or a broken subtitle archive affects only the
-reference that named it. A search also backs off once when its pages together take
-more than 60 seconds; a single request that times out holds through the shared
+The host records each operation's outcome: success, and a backoff when the
+supplier cannot read an answer, for a search and for a download. An unreadable
+download-link reply holds that account's downloads. A missing file or a broken
+subtitle archive affects only the reference that named it. A search also backs
+off once when its pages together take more than 60 seconds; a single request that times out holds through the shared
 HTTP path instead. An [ISupplier](../../app/src/Subtitles/ISupplier.cs) keeps only what
 differs: request shapes, language mappings, how it signs in, and reading its
 answers into facts, such as a listing's title, whether a subtitle is forced,
@@ -195,12 +195,11 @@ supplier problem, such as refused access, an incomplete configuration, an
 unavailable supplier or an unusable proxy route, shows in the
 [message bar](ui/feedback.md#message-bar) with Settings. Subtitle files that
 cannot be saved show there with Retry, because the folder is fixed outside the
-app. A waiting batch's status names the same problem instead of
-Searching. A subtitle that could
-not be downloaded or saved for one movie is an event: one error toast names the
-latest subtitle file and counts the others, and stays until the person closes
-it. Retrying a failed save in the background does not repeat the event for
-that path until the file is saved, the job ends or the person selects Find or
+app, until no subtitle waits for its folder. A waiting batch's status names the
+same problem instead of Searching. A subtitle that could not be downloaded or
+saved for one movie is an event: one error toast names the latest subtitle file
+and counts the others, and stays until the person closes it. Retrying a failed save in the background does not repeat the event for
+that path until the file is saved, the job ends or the person selects Search or
 Retry. Settings shows only state: whether access was checked and when a used-up
 allowance returns. This lets the person understand missing subtitles without
 reading logs; routine success and transient retries remain invisible.

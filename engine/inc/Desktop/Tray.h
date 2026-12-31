@@ -31,6 +31,8 @@ public:
     ~Tray();
     Tray(Tray const&) = delete;
     Tray& operator=(Tray const&) = delete;
+    // Windows can refuse the icon, such as at sign-in before the taskbar is
+    // ready; Update then tries again.
     void Add();
     // Takes the icon off the screen before the process ends.
     void Remove();
@@ -77,6 +79,9 @@ private:
     bool pausable_ = false;
     HICON errorIcon_;
     std::wstring tooltip_;
+    // When to try the refused icon again, in GetTickCount64 time; none while
+    // it shows, and after Remove.
+    std::optional<ULONGLONG> retry_;
     HMENU menu_ = nullptr;
     HFONT font_ = nullptr;
     Row rates_;

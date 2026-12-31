@@ -228,6 +228,15 @@ std::wstring Target(std::wstring const& command)
     return programs.empty() ? command.substr(0, command.find(L' ')) : programs.front();
 }
 
+// Whether registration wrote this open command, for this copy or another.
+bool IsTinyTorrent(std::wstring const& command)
+{
+    auto target = Target(command);
+    return command == OpenCommand(target) &&
+        SameName(std::filesystem::path(target).filename().wstring(),
+            std::filesystem::path(Executable()).filename().wstring());
+}
+
 // Which program the command starts; this copy also through another path to
 // it, such as a junction. Missing means Windows reports that the file or its
 // folder does not exist, because a missing program's entries are removed: a
@@ -838,10 +847,26 @@ void Registration::Repair() const
             }
             return;
         }
-        bool kept = current && Identify(handlers) == Copy::Other;
-        if (!kept && !HandlersComplete())
+        if (current && Identify(handlers) == Copy::Other)
+        {
+            return;
+        }
+        bool changed = !HandlersComplete();
+        if (changed)
         {
             RegisterHandlers();
+        }
+        // The table does not hold the direct magnet command, so it can start a
+        // missing copy while the table is complete.
+        auto key = Key(L"magnet") + L"\\shell\\open\\command";
+        auto magnet = Read(key);
+        if (IsTinyTorrent(magnet) && Identify(magnet) == Copy::Missing)
+        {
+            Write(key, nullptr, OpenCommand());
+            changed = true;
+        }
+        if (changed)
+        {
             SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         }
     });
@@ -874,6 +899,17 @@ void Registration::RegisterHandlers() const
 void Registration::UnregisterHandlers() const
 {
     Remove(registered, productName);
+    // The direct associations that Execute writes go before the table, whose
+    // remains make the next start finish a removal that failed.
+    auto magnet = Key(L"magnet") + L"\\shell\\open";
+    if (IsTinyTorrent(Read(magnet + L"\\command")))
+    {
+        Check(RegDeleteTreeW(HKEY_CURRENT_USER, magnet.c_str()));
+    }
+    if (SameName(Read(Key(L".torrent")), torrentClass))
+    {
+        Remove(Key(L".torrent"), nullptr);
+    }
     // A key's subkeys follow it in the table, so they are gone when their own
     // entries come, and Check accepts the missing key.
     for (auto const& entry : Handlers())
@@ -927,7 +963,7 @@ Outcome Registration::Execute(RegistrationAction action) const
     }
     catch (std::exception const& error)
     {
-        return {ErrorCode::RegistrationFailed, error.what()};
+        return {ErrorCode::RegistrationFailed, Describe(error)};
     }
 }
 }

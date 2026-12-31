@@ -52,39 +52,26 @@ internal sealed partial class Acquisition
             var group in associations.GroupBy(value => value.Path, StringComparer.OrdinalIgnoreCase)
         )
         {
-            var destinations = targets.Order(
-                group
-                    .Select(source =>
-                        targets.Find(
-                            source.Language,
-                            SubtitleFile.Rank(source.Path, source.Language),
-                            source.Origin,
-                            source.Index
-                        )
-                    )
-                    .OfType<Target>()
-            );
             if (!group.Any(source => source.Created))
             {
+                // A found file stays where it is, so only the movies that left
+                // it need the database.
+                var outdated = new List<(Association Source, Video Video)>();
+                foreach (var source in group)
+                    if (
+                        targets.Find(source.Origin, source.Index) is { } video
+                        && !StringComparer.OrdinalIgnoreCase.Equals(source.Movie, video.FinalPath)
+                    )
+                        outdated.Add((source, video));
+                if (outdated.Count == 0)
+                    continue;
                 changed |= await Run(
                         connection =>
                         {
                             var removed = false;
-                            foreach (var source in group)
+                            foreach (var (source, video) in outdated)
                             {
-                                var video = destinations
-                                    .SelectMany(target => target.Videos)
-                                    .FirstOrDefault(video =>
-                                        video.Origin == source.Origin && video.Index == source.Index
-                                    );
-                                if (
-                                    video is null
-                                    || !Current(connection, (Video[])[video])
-                                    || StringComparer.OrdinalIgnoreCase.Equals(
-                                        source.Movie,
-                                        video.FinalPath
-                                    )
-                                )
+                                if (!Current(connection, (Video[])[video]))
                                     continue;
                                 Execute(
                                     connection,
@@ -108,6 +95,18 @@ internal sealed partial class Acquisition
                     .ConfigureAwait(false);
                 continue;
             }
+            var destinations = targets.Order(
+                group
+                    .Select(source =>
+                        targets.Find(
+                            source.Language,
+                            SubtitleFile.Rank(source.Path, source.Language),
+                            source.Origin,
+                            source.Index
+                        )
+                    )
+                    .OfType<Target>()
+            );
             var moved = destinations
                 .Where(target => !StringComparer.OrdinalIgnoreCase.Equals(target.Path, group.Key))
                 .ToArray();

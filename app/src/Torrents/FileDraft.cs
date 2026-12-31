@@ -11,6 +11,10 @@ namespace Syno.TinyTorrent.Torrents;
 // sends one command. Each subclass owns its own input and command.
 public abstract class FileDraft : IDraft
 {
+    // How long a dialog waits for the sizes of the .torrent files. A drive that
+    // sleeps or a share that does not answer holds them for seconds.
+    private static readonly TimeSpan MeasureLimit = TimeSpan.FromMilliseconds(300);
+
     private string[] _torrentIds = [];
     private Dictionary<string, Torrent> _selection = [];
     private bool _reading;
@@ -129,7 +133,11 @@ public abstract class FileDraft : IDraft
             );
             var torrents = ReadLocations(scope.GetProperty("torrents"));
             if (MeasuresSources)
-                torrents = await Task.Run(() => MeasureTorrentFiles(torrents));
+            {
+                var measuring = Task.Run(() => MeasureTorrentFiles(torrents));
+                if (await Task.WhenAny(measuring, Task.Delay(MeasureLimit)) == measuring)
+                    torrents = await measuring;
+            }
             if (torrentIds != _torrentIds)
                 return;
             var changed = !Locations
@@ -273,15 +281,15 @@ public abstract class FileDraft : IDraft
             )
             .ToArray();
 
-    // TorrentFile is the .torrent file the torrent was added from, with its
-    // size; empty for a magnet, for a file that has gone, and until the scope
-    // is read.
+    // TorrentFile is the .torrent file the torrent was added from; empty for a
+    // magnet, for a file that was measured and has gone, and until the scope is
+    // read. Its size is null until it is measured.
     private protected sealed record FileLocation(
         string TorrentId,
         string Name,
         string SavePath,
         string TorrentFile,
-        long TorrentFileSize = 0
+        long? TorrentFileSize = null
     );
 }
 

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
-using static Syno.TinyTorrent.Torrents.MapRenderer;
 
 namespace Syno.TinyTorrent.Torrents;
 

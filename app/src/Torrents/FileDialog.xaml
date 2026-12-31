@@ -10,7 +10,7 @@
   <UserControl.Resources>
     <DataTemplate x:Key="FileDialogTorrentTemplate" x:DataType="torrents:Torrent">
       <Grid
-        ColumnSpacing="16"
+        ColumnSpacing="{StaticResource Size160}"
         MinHeight="32"
         ToolTipService.ToolTip="{x:Bind SavePath, Mode=OneWay}"
       >
@@ -55,7 +55,7 @@
          count and size of the missing files. A check box without content
          keeps its label gap, so the name sits where a label would. -->
     <DataTemplate x:Key="FileDialogQuestionTemplate" x:DataType="torrents:ShownQuestion">
-      <Grid ColumnSpacing="16" MinHeight="32">
+      <Grid ColumnSpacing="{StaticResource Size160}" MinHeight="32">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
@@ -173,14 +173,14 @@
         <ItemsControl ItemsSource="{x:Bind Draft.Groups, Mode=OneWay}" IsTabStop="False">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
-              <StackPanel Spacing="12" />
+              <StackPanel Spacing="{StaticResource Size120}" />
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="torrents:FolderGroup">
               <StackPanel>
                 <Grid
-                  ColumnSpacing="8"
+                  ColumnSpacing="{StaticResource Size80}"
                   MinHeight="32"
                   Visibility="{x:Bind controls:Visibilities.HasText(Heading)}"
                 >
@@ -215,7 +215,7 @@
     </Border>
     <!-- One torrent's name is in the title, so the body is its folder and its
          count. -->
-    <Grid Grid.Row="1" ColumnSpacing="16" Visibility="{x:Bind ShowsMissingFolder}">
+    <Grid Grid.Row="1" ColumnSpacing="{StaticResource Size160}" Visibility="{x:Bind ShowsMissingFolder}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -240,9 +240,9 @@
       Margin="{x:Bind CardMargin}"
       Visibility="{x:Bind ShowsRemoval}"
     >
-      <StackPanel Spacing="8">
+      <StackPanel Spacing="{StaticResource Size80}">
         <Grid
-          ColumnSpacing="8"
+          ColumnSpacing="{StaticResource Size80}"
           MinHeight="32"
           Visibility="{x:Bind controls:Visibilities.Unless(Draft.ShowsList)}"
         >
@@ -278,7 +278,7 @@
               Value="{x:Bind Removal.DownloadedSize, Mode=OneWay}"
             />
           </CheckBox>
-          <StackPanel Margin="{StaticResource FileDialogUnderCheckBox}" Spacing="4">
+          <StackPanel Margin="{StaticResource FileDialogUnderCheckBox}" Spacing="{StaticResource Size40}">
             <ContentPresenter
               Content="{x:Bind Removal.Downloaded, Mode=OneWay}"
               ContentTemplate="{StaticResource FileDialogResultTemplate}"
@@ -309,7 +309,7 @@
               Value="{x:Bind Removal.TorrentFilesSize, Mode=OneWay}"
             />
           </CheckBox>
-          <StackPanel Margin="{StaticResource FileDialogUnderCheckBox}" Spacing="4">
+          <StackPanel Margin="{StaticResource FileDialogUnderCheckBox}" Spacing="{StaticResource Size40}">
             <ContentPresenter
               Content="{x:Bind Removal.TorrentFiles, Mode=OneWay}"
               ContentTemplate="{StaticResource FileDialogResultTemplate}"
@@ -321,7 +321,7 @@
     </Border>
     <StackPanel
       Grid.Row="1"
-      Spacing="12"
+      Spacing="{StaticResource Size120}"
       Margin="{x:Bind CardMargin}"
       Visibility="{x:Bind ShowsMove}"
     >
@@ -365,7 +365,7 @@
         </StackPanel>
       </Border>
       <Border Style="{StaticResource TinyTorrentSectionStyle}" Padding="16,8">
-        <Grid ColumnSpacing="8">
+        <Grid ColumnSpacing="{StaticResource Size80}">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" MinHeight="40" />
             <RowDefinition Height="Auto" MinHeight="40" />

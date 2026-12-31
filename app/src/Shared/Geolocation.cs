@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
@@ -226,9 +227,10 @@ internal sealed class Geolocation : IDataset, IDisposable
 
         async Task Get(DateTime month)
         {
+            var published = month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                new Uri($"https://download.db-ip.com/free/dbip-city-lite-{month:yyyy-MM}.mmdb.gz")
+                new Uri($"https://download.db-ip.com/free/dbip-city-lite-{published}.mmdb.gz")
             );
             var call = new ProviderCall(request, policy, new(Access))
             {

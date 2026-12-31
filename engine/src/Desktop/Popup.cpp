@@ -752,26 +752,30 @@ void Popup::SetTooltips()
         SendMessageW(tooltip_, TTM_DELTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
     }
     tool.uFlags = TTF_SUBCLASS;
-    for (std::size_t index = 0; index < actions_.size(); ++index)
+    tool.uId = 0;
+    auto add = [this, &tool](RECT const& bounds, std::wstring const& text)
     {
-        tool.uId = index;
-        tool.rect = actions_[index];
-        tool.lpszText = const_cast<LPWSTR>(content_.actions[index].tooltip.c_str());
-        SendMessageW(tooltip_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
-    }
-    tool.uId = actions_.size();
-    if (content_.location)
-    {
-        tool.rect = detail_;
-        tool.lpszText = const_cast<LPWSTR>(content_.location->path.c_str());
+        tool.rect = bounds;
+        tool.lpszText = const_cast<LPWSTR>(text.c_str());
         SendMessageW(tooltip_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
         ++tool.uId;
+    };
+    for (std::size_t index = 0; index < actions_.size(); ++index)
+    {
+        add(actions_[index], content_.actions[index].tooltip);
+    }
+    if (content_.location)
+    {
+        add(detail_, content_.location->path.native());
     }
     if (cut_)
     {
-        tool.rect = subject_;
-        tool.lpszText = const_cast<LPWSTR>(content_.subject.c_str());
-        SendMessageW(tooltip_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+        add(subject_, content_.subject);
+    }
+    add(close_, strings_.Text("notification", "close"));
+    if (!content_.menu.empty())
+    {
+        add(more_, strings_.Text("notification", "more"));
     }
 }
 
@@ -948,8 +952,8 @@ void Popup::Run(Target target)
     switch (target.part)
     {
     case PopupPart::More:
-        // The More button toggles its menu, which a click on a toast does
-        // not close, because a toast never takes the focus.
+        // Accessibility toggles the menu here. A click on More closes an open
+        // menu with its press.
         if (menu_.IsOpen())
         {
             menu_.Close();
@@ -1202,6 +1206,13 @@ LRESULT Popup::Handle(HWND window, UINT message, WPARAM first, LPARAM second)
         // A disabled button takes no press.
         if (target && target->part == PopupPart::Action && !content_.actions[target->index].enabled)
         {
+            target.reset();
+        }
+        // A press on a popup that takes the focus also closes the menu, so by
+        // the release More would find it closed and open it again.
+        if (target && target->part == PopupPart::More && menu_.IsOpen())
+        {
+            menu_.Close();
             target.reset();
         }
         // Captured first, because taking the capture from this window would

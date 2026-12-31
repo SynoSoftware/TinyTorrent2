@@ -153,7 +153,7 @@ public sealed partial class MainViewModel
     // Library shows: a failure, or a drive whose files may be missing.
     private Status? DiscoveryStatus()
     {
-        if (Page != WindowPage.Library || Disk?.State is not { } state)
+        if (Disk?.State is not { } state)
             return null;
         var (title, severity) = state.Status switch
         {
@@ -165,6 +165,7 @@ public sealed partial class MainViewModel
         if (title is null)
             return null;
         return new(
+            StatusKind.Discovery,
             Text.Get("discovery", title),
             state.Describe(Text),
             severity,

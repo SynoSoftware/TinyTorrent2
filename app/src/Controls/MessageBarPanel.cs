@@ -11,8 +11,8 @@ namespace Syno.TinyTorrent.Controls;
 public sealed partial class MessageBarPanel : Panel
 {
     private const double Edge = 12;
-    private const double IconGap = 8;
-    private const double ActionGap = 16;
+    private static double IconGap => Fluent.Size80;
+    private static double ActionGap => Fluent.Size160;
 
     // The narrowest text beside the actions; a shorter text needs only its own
     // width.

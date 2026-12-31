@@ -6,10 +6,9 @@ namespace tt
 namespace
 {
 // Bounds the wait for the moves to stop, storage reloads, additions, pending
-// priority edits, torrent pauses and the final transfer sample, so that a
-// lost acknowledgement or a drive that stopped responding cannot keep Exit
-// from saving well within the 10 seconds after which the desktop ends the
-// process.
+// priority edits and torrent pauses, so that a lost acknowledgement or a drive
+// that stopped responding cannot keep Exit from saving well within the 10
+// seconds after which the desktop ends the process.
 constexpr auto phaseTimeout = std::chrono::seconds(2);
 // The jobs that still run after the final save end in milliseconds unless
 // their drive stopped responding, and then they may never return.
@@ -27,7 +26,15 @@ void Engine::State::Shutdown(std::function<void(ShutdownEnd end)> report)
     if (connectionTest)
         ReleaseConnectionTest(connectionTest->connectionId, ConnectionPhase::Cancelled);
     bool ready = startup == Startup::Ready;
-    StartFinalSave();
+    // Set first, so a hash save that is refused at once fails the final save.
+    shutdownPhase = ShutdownPhase::Draining;
+    for (auto& [id, torrent] : torrents)
+    {
+        if (torrent.hashError)
+        {
+            RecordHashes(torrent);
+        }
+    }
     CancelFileWork();
     // An addition's disk work can wait on a share that does not answer: its
     // names on the drive's worker, and its new folder or its renames on
@@ -95,21 +102,6 @@ void Engine::State::CancelFileWork()
             job.progress->cancel.compare_exchange_strong(none, MoveCancel::Keep);
     });
     exitStop.request_stop();
-}
-
-void Engine::State::StartFinalSave()
-{
-    saveFailure.reset();
-    // Set first, so a hash save that is refused at once fails this attempt.
-    shutdownPhase = ShutdownPhase::Draining;
-    phaseStarted.reset();
-    for (auto& [id, torrent] : torrents)
-    {
-        if (torrent.hashError)
-        {
-            RecordHashes(torrent);
-        }
-    }
 }
 
 // Records that a save during shutdown failed; it does nothing before
@@ -227,13 +219,17 @@ void Engine::State::ContinueShutdown()
             {
                 if (!torrent.waiting && !torrent.control.Recovers() && !torrent.PathWork() &&
                     !bool(torrent.handle.flags() & lt::torrent_flags::paused) &&
-                    torrent.status.state != lt::torrent_status::checking_files)
+                    !Checks(torrent.status.state))
                 {
                     pausing.push_back(torrent.handle);
                 }
             }
         }
         session->pause();
+        // Runs after the pause, so the totals are final. The document that
+        // ends the final save holds them unless they arrive after it, and
+        // nothing waits for them.
+        session->post_session_stats();
     }
     if (shutdownPhase == ShutdownPhase::Pausing)
     {
@@ -258,25 +254,13 @@ void Engine::State::ContinueShutdown()
         {
             log.Write("shutdown", handles.at(handle)->torrentId, "pause_timeout");
         }
-        shutdownPhase = ShutdownPhase::Sampling;
-        phaseStarted = now;
-        expired = false;
-        transfersRequested = lt::clock_type::now();
-        session->post_session_stats();
+        shutdownPhase = ShutdownPhase::Saving;
         log.Write("shutdown", "", "checkpoint");
         for (auto& [id, torrent] : torrents)
         {
             torrent.unsaved = true;
             torrent.retryAt = {};
         }
-    }
-    if (shutdownPhase == ShutdownPhase::Sampling)
-    {
-        if (!expired)
-            return;
-        // The transfers keep the totals of the last sample.
-        log.Write("shutdown", "", "sample_timeout");
-        shutdownPhase = ShutdownPhase::Saving;
     }
     if (shutdownPhase == ShutdownPhase::Saving)
     {

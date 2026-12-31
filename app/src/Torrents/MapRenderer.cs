@@ -2,7 +2,6 @@ using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
-using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.ViewManagement;
 using static Syno.TinyTorrent.Torrents.MapModel;
@@ -23,7 +22,7 @@ internal sealed class MapRenderer : IDisposable
     private readonly MapFade _fade = new();
     private readonly MapLand _land;
     private readonly MapArcs _arcs;
-    private Presentation _model;
+    private MapMotion.Input _input;
     private bool _prepared;
     private MapMotion.Traffic? _traffic;
     // What the arcs were last drawn with, which the dots and the targets follow.
@@ -35,12 +34,12 @@ internal sealed class MapRenderer : IDisposable
         CanvasDevice device,
         float dpi,
         Action invalidate,
-        MapModel.Presentation model,
+        MapMotion.Input input,
         MapViewport viewport,
         Dictionary<string, Geography.Country> world
     )
     {
-        _model = model;
+        _input = input;
         _canvas = new(device, dpi, viewport);
         _budget = new(invalidate);
         _land = new(_canvas, _budget, world);
@@ -59,17 +58,11 @@ internal sealed class MapRenderer : IDisposable
     internal static bool SystemAnimates => Motion.IsEnabled && !SystemAccessibility.HighContrast;
     internal static bool SystemHighContrast => SystemAccessibility.HighContrast;
 
-    internal bool Animates { get; set; }
-    internal bool HighContrast { get; set; }
-    internal MapAnimation Animation { get; set; } = MapAnimation.Normal;
-    internal MapDotTotal DotTotal { get; set; } = MapDotTotal.Normal;
-    internal int ArcLimit { get; set; } = DefaultLimit;
-
     /// <summary>
     /// Whether the map animates: activity fades and dots move. Without it the
     /// arcs and the Speed numbers still show speed.
     /// </summary>
-    private bool Animated => Animates && Animation != MapAnimation.Off;
+    private bool Animated => _input.Animates && _input.Animation != MapAnimation.Off;
 
     /// <summary>What the moving dots draw from, or null without an origin or animation.</summary>
     internal MapMotion.Scene? Scene { get; private set; }
@@ -110,7 +103,8 @@ internal sealed class MapRenderer : IDisposable
         return true;
     }
 
-    internal void UseModel(MapModel.Presentation model) => _model = model;
+    /// <summary>Takes the facts, choices and colours that the next preparation and drawing read.</summary>
+    internal void UseInput(MapMotion.Input input) => _input = input;
 
     /// <returns>Whether the map must be drawn again, for a fade step or for the work its motion left to the view's rest.</returns>
     internal bool Advance()
@@ -150,13 +144,14 @@ internal sealed class MapRenderer : IDisposable
     {
         var pending = _fade.NextStep;
         var prepared = _prepared;
-        if (_model.Meridian != _canvas.View.Meridian)
+        var model = _input.Model;
+        if (model.Meridian != _canvas.View.Meridian)
         {
             ReleaseGeometry();
-            _canvas.View.Meridian = _model.Meridian;
+            _canvas.View.Meridian = model.Meridian;
         }
-        var arranged = _land.Arrange(_model);
-        arranged |= _arcs.Arrange(_model, ArcLimit);
+        var arranged = _land.Arrange(model);
+        arranged |= _arcs.Arrange(model, _input.ArcLimit);
         var change = Math.Max(_land.Change, _arcs.Change);
         // Strength sets colours with at most 255 levels. Below one level the
         // drawn strengths stay, so small changes add up until one shows.
@@ -181,14 +176,14 @@ internal sealed class MapRenderer : IDisposable
         _traffic = !Animated ? null : new MapMotion.Traffic(
             _arcs.Lanes(),
             _canvas.View.FrameSize.Width * _canvas.View.FrameSize.Height,
-            _model.Ceiling,
-            Animation switch
+            _input.Model.Ceiling,
+            _input.Animation switch
             {
                 MapAnimation.Slow => .25,
                 MapAnimation.Fast => 1,
                 _ => .5,
             },
-            DotTotal switch
+            _input.DotTotal switch
             {
                 MapDotTotal.Low => .5,
                 MapDotTotal.High => 4,
@@ -200,12 +195,12 @@ internal sealed class MapRenderer : IDisposable
     internal bool CanDraw => _prepared && _canvas.View.ViewScale > 0;
 
     /// <returns>Whether it drew the map, which it does once prepared and sized.</returns>
-    internal bool Draw(CanvasDrawingSession land, CanvasDrawingSession arcs, Palette palette, MapHighlight highlight, CancellationToken cancellation = default)
+    internal bool Draw(CanvasDrawingSession land, CanvasDrawingSession arcs, MapHighlight highlight, CancellationToken cancellation = default)
     {
         if (!CanDraw)
             return false;
-        DrawScene(land, arcs, palette, highlight, cancellation);
-        ShowColours(palette, highlight);
+        DrawScene(land, arcs, highlight, cancellation);
+        ShowColours(highlight);
         return true;
     }
 
@@ -213,19 +208,19 @@ internal sealed class MapRenderer : IDisposable
     /// The first of a new subject's two drawings: land, country shading and borders. Call it
     /// after <see cref="PrepareRoutes"/>, once <see cref="CanDraw"/>.
     /// </summary>
-    internal void DrawLand(CanvasDrawingSession land, Palette palette, MapHighlight highlight, CancellationToken cancellation) =>
-        DrawScene(land, null, palette, highlight, cancellation);
+    internal void DrawLand(CanvasDrawingSession land, MapHighlight highlight, CancellationToken cancellation) =>
+        DrawScene(land, null, highlight, cancellation);
 
     /// <summary>The second drawing: the glow and cores of the arcs <see cref="PrepareArcs"/> built.</summary>
-    internal void DrawArcs(CanvasDrawingSession arcs, Palette palette, MapHighlight highlight, CancellationToken cancellation)
+    internal void DrawArcs(CanvasDrawingSession arcs, MapHighlight highlight, CancellationToken cancellation)
     {
-        DrawScene(null, arcs, palette, highlight, cancellation);
-        ShowColours(palette, highlight);
+        DrawScene(null, arcs, highlight, cancellation);
+        ShowColours(highlight);
     }
 
-    private void ShowColours(Palette palette, MapHighlight highlight)
+    private void ShowColours(MapHighlight highlight)
     {
-        _dotColours = (palette.Download, palette.Upload);
+        _dotColours = (_input.Palette.Download, _input.Palette.Upload);
         _highlight = highlight;
         ShowDots();
     }
@@ -235,7 +230,7 @@ internal sealed class MapRenderer : IDisposable
     // not change.
     private void ShowDots() =>
         Scene =
-            _traffic is { } traffic && _model.Origin is { } origin
+            _traffic is { } traffic && _input.Model.Origin is { } origin
                 ? new MapMotion.Scene(traffic, origin, _arcs.OriginOpacity, _dotColours.Download, _dotColours.Upload)
                     { Highlight = _highlight }
                 : null;
@@ -249,7 +244,7 @@ internal sealed class MapRenderer : IDisposable
     /// land drawn after the guides would keep its coarser detail. The arcs come next, and the
     /// borders the land drew from another scale take what is left.
     /// </remarks>
-    private void DrawScene(CanvasDrawingSession? land, CanvasDrawingSession? arcs, Palette palette, MapHighlight highlight, CancellationToken cancellation)
+    private void DrawScene(CanvasDrawingSession? land, CanvasDrawingSession? arcs, MapHighlight highlight, CancellationToken cancellation)
     {
 #if CAPTURE
         _canvas.StartLap();
@@ -258,9 +253,9 @@ internal sealed class MapRenderer : IDisposable
         if (land is not null && arcs is not null)
             _budget.WaitsForRest = false;
         var shown = _canvas.Shown;
-        var frame = new Frame(_model, palette, highlight)
+        var frame = new Frame(_input.Model, _input.Palette, highlight)
         {
-            HighContrast = HighContrast,
+            HighContrast = _input.HighContrast,
             Progress = _fade.Progress,
             Shown = shown,
             // The margin covers a border's width.
@@ -313,35 +308,24 @@ internal sealed class MapRenderer : IDisposable
     internal void RebuildStrokes(CancellationToken cancellation = default)
     {
         _budget.Start();
-        try
-        {
-            _land.RebuildBorders(cancellation);
-            _arcs.RebuildStrokes(cancellation);
-        }
-        catch (Exception error) when (_canvas.Device.IsDeviceLost(error.HResult))
-        {
-            // Drawing the next picture finds the device lost, and the map's
-            // layer makes a new one.
-            _land.ForgetStaleBorders();
-            _arcs.ForgetUnstyled();
-            _budget.Redraw();
-        }
+        _land.RebuildBorders(cancellation);
+        _arcs.RebuildStrokes(cancellation);
     }
 
-    internal Inspection Inspect(Presentation presentation, MapView? view = null) =>
+    internal Inspection Inspect(Presentation presentation, MapView view) =>
         Inspect(presentation, presentation.Destinations, view);
 
     /// <summary>
     /// The inspection of a picture that shows only <paramref name="places"/>, as a new
     /// subject's first picture does while it is published in phases.
     /// </summary>
-    internal Inspection Inspect(Presentation presentation, IReadOnlyList<Destination> places, MapView? view)
+    internal Inspection Inspect(Presentation presentation, IReadOnlyList<Destination> places, MapView view)
     {
         var targets = _arcs.Targets(
             ReferenceEquals(places, presentation.Destinations)
                 ? presentation.ByKey : places.ToDictionary(destination => destination.Key),
             out var connected);
-        return new(view ?? _canvas.View.View, targets)
+        return new(view, targets)
         {
             Highlight = _highlight,
             Origin = connected ? presentation.Origin : null,
@@ -385,9 +369,8 @@ internal sealed class MapRenderer : IDisposable
         internal IReadOnlyList<Destination> Destinations { get; init; } = [];
         internal sealed record Target(Destination Destination, Extent Reach, Vector2[] Segments);
 
-        internal Destination? HitTest(Vector2 point, MapView? currentView = null)
+        internal Destination? HitTest(Vector2 point, MapView current)
         {
-            var current = currentView ?? view;
             Destination? nearest = null;
             if (current.Size != view.Size || current.Meridian != view.Meridian || point.X < 0 || point.Y < 0
                 || point.X > current.Size.Width || point.Y > current.Size.Height)
@@ -418,7 +401,7 @@ internal sealed class MapRenderer : IDisposable
                     {
                         var from = target.Segments[index] * scale;
                         var line = target.Segments[index + 1] * scale - from;
-                        if (DistanceSquared(scaled, from, line) > 16)
+                        if (MapView.DistanceSquared(scaled, from, line) > 16)
                         {
                             continue;
                         }
@@ -429,64 +412,5 @@ internal sealed class MapRenderer : IDisposable
             return nearest;
         }
 
-    }
-
-    /// <summary>
-    /// The squared distance from <paramref name="point"/> to the segment that runs from
-    /// <paramref name="start"/> by <paramref name="line"/>, its end minus its start.
-    /// </summary>
-    internal static float DistanceSquared(Vector2 point, Vector2 start, Vector2 line)
-    {
-        var fraction = line.LengthSquared() > 0
-            ? Math.Clamp(Vector2.Dot(point - start, line) / line.LengthSquared(), 0, 1)
-            : 0;
-        return Vector2.DistanceSquared(point, start + fraction * line);
-    }
-
-    /// <summary>An axis-aligned box in map coordinates.</summary>
-    internal readonly record struct Extent(Vector2 Low, Vector2 High)
-    {
-        internal static Extent Empty => new(new Vector2(float.MaxValue), new Vector2(float.MinValue));
-
-        internal static Extent Of(ReadOnlySpan<Vector2> points)
-        {
-            var extent = Empty;
-            foreach (var point in points)
-                extent = new(Vector2.Min(extent.Low, point), Vector2.Max(extent.High, point));
-            return extent;
-        }
-
-        internal static Extent Of(Rect bounds) =>
-            new(
-                new Vector2((float)bounds.Left, (float)bounds.Top),
-                new Vector2((float)bounds.Right, (float)bounds.Bottom)
-            );
-
-        internal Extent With(Extent other) =>
-            new(Vector2.Min(Low, other.Low), Vector2.Max(High, other.High));
-
-        internal Extent Moved(float longitude) =>
-            new(Low + new Vector2(longitude, 0), High + new Vector2(longitude, 0));
-
-        internal Extent Grown(Vector2 margin) => new(Low - margin, High + margin);
-
-        /// <summary>The part of this box inside another; callers pass boxes that overlap.</summary>
-        internal Extent Within(Extent other) =>
-            new(Vector2.Max(Low, other.Low), Vector2.Min(High, other.High));
-
-        internal bool Overlaps(Extent other) =>
-            High.X >= other.Low.X
-            && Low.X <= other.High.X
-            && High.Y >= other.Low.Y
-            && Low.Y <= other.High.Y;
-
-        internal bool Contains(Vector2 point) =>
-            point.X >= Low.X && point.X <= High.X && point.Y >= Low.Y && point.Y <= High.Y;
-
-        internal bool Contains(Extent other) =>
-            other.Low.X >= Low.X
-            && other.High.X <= High.X
-            && other.Low.Y >= Low.Y
-            && other.High.Y <= High.Y;
     }
 }

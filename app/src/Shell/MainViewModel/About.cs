@@ -28,7 +28,6 @@ public sealed partial class MainViewModel
     public string AboutDescription => Text.Get("about", "description");
     public string AboutPromises => Text.Get("about", "promises");
     public string Version => App.Version.ToString();
-    public string VersionText => Text.Format("about", "version", Version);
     internal bool IsAbout => Page is WindowPage.About or WindowPage.Credits;
     internal bool ShowsMemory => IsAbout || Settings.ShowMemory.ConfirmedOn == true;
     internal string EngineMemory =>

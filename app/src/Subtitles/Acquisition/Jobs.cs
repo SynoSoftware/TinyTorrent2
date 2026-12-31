@@ -305,6 +305,7 @@ internal sealed partial class Acquisition
             DropReferences(connection);
         }
         MakeDue(connection, SubtitleOutcome.Blocked);
+        MakeDue(connection, SubtitleOutcome.Pending);
     }
 
     // References cannot cross suppliers; extra jobs only download their
@@ -455,10 +456,9 @@ internal sealed partial class Acquisition
                         if (
                             target is null
                             || target.IsAmbiguous
+                            || StringComparer.OrdinalIgnoreCase.Equals(source.Path, target.Path)
                             || !Current(connection, target.Videos)
                         )
-                            continue;
-                        if (StringComparer.OrdinalIgnoreCase.Equals(source.Path, target.Path))
                             continue;
                         Execute(
                             connection,

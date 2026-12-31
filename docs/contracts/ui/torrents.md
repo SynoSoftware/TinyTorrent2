@@ -119,9 +119,13 @@ cannot be restored without its torrent file or magnet link. Two check boxes, one
 under the other, say what else goes: Delete files, with the total size of the
 downloaded files, and the .torrent files the torrents were added from, with
 their size, shown only when a selected torrent's .torrent file still exists,
-with n of m when only some do. As in File Explorer, the key chooses the
-deletion mode and the dialog never asks it: Delete, or a click on Remove, sends
-ticked files to the Recycle Bin, and Shift with either deletes them permanently.
+with n of m when only some do. The dialog waits 300 ms at most for the disk
+that holds the .torrent files, because a sleeping drive or an unreachable share
+answers after seconds. Without its answer the check box counts the .torrent
+files the engine recorded and gives no size. As in File Explorer, the key
+chooses the deletion mode and the dialog never asks it: Delete, or a click on
+Remove, sends ticked files to the Recycle Bin, and Shift with either deletes them
+permanently.
 
 A line under each check box states the result for its files, so the button
 stays Remove and each result has its own label: Kept on disk while the box is
@@ -159,8 +163,8 @@ The check box always gives the size of all the downloaded files, because it
 names the files; a size of only the recyclable part would read "Delete files
 0 B" for files on a network share. Its label is the same in every mode, because
 the line under it says how the files go. A .torrent file that cannot be
-recycled follows the downloaded files: it is deleted permanently only when they
-are.
+recycled stays on disk, because the line under its check box says that it goes
+to the Recycle Bin.
 
 Only Remove
 saves the check boxes for the next removal. Add, Remove torrents, the
@@ -213,7 +217,10 @@ setting.
 Retain recognizable identity and last-known read-only values on disconnect, mark
 them stale, and disable writes until the engine is available. Current speed is
 unknown while disconnected and displays an em dash; old rates must not appear
-current. Show loading separately from an empty list. Progress fills its column
+current. A peer that was connected keeps its row, progress and totals, and shows
+the state Unknown and an em dash for both speeds. The Speed chart keeps its
+samples and its view, stands at the newest sample, and its legend names the time
+of the value it shows. Show loading separately from an empty list. Progress fills its column
 through the shared active and muted styles in `App.xaml`. Torrent rows, the
 inspector summary and file rows consume those styles rather than choosing their
 own progress colours. Torrent rows draw the bar as two rectangles with the
@@ -351,15 +358,23 @@ folder on the open dialog makes it the destination. Free space for the destinati
 drive appears under it, and a warning replaces it when the wanted files do not
 fit; the warning never blocks Add, because the person may free space first.
 Below free space, Set as default download folder is a draft choice saved through
-Settings after Add succeeds; Cancel leaves the saved default unchanged. It is
+Settings after Add succeeds; Cancel leaves the saved default unchanged. When
+that save fails, the dialog still closes, because the torrents are added, and
+the error toast says that the setting was not saved. It is
 disabled when the entered folder is empty or already the configured default.
 Two paths name the same folder when they are equal after `/` becomes `\` and a
 trailing directory separator is removed, ignoring case; the comparison reads no
 disk, so a sleeping drive never holds the window. The recent folders, Move's
 From and Remove's folder groups compare folders the same way.
 Enter in the folder field commits the typed path and invokes Add through the
-dialog's default button. When the recent-folders list is open, Enter only selects
-its folder, so choosing a recent folder does not submit the dialog.
+dialog's default button. Add itself asks the engine which torrents use files at
+a folder the person just typed, so it never waits for the once-a-second check.
+When the answer names torrents that the dialog did not show yet, Add stops and
+the dialog names them; the next Add goes through. Their line stands under both
+sides, above the error bar, because a narrow window hides the folder's side.
+When the recent-folders list
+is open, Enter only selects its folder, so choosing a recent folder does not
+submit the dialog.
 Free-space reads run off the UI thread, including for network paths. An unavailable
 drive or share shows an error icon and explanation in the free-space row; other
 failed reads remain unknown rather than declaring the destination invalid.
@@ -423,15 +438,16 @@ The results show the matching files with the folders on their paths, and each
 matching folder with its contents, within the window; beyond it, a line under
 the list says how many matches are not shown, and sorting orders only the shown
 matches. Clearing the search shows the tree again and opens the folders that
-were open, in the order they were opened. Bulk selection has an explicit
-scope: Select all/none acts on every file matching the search, and its label
-gives their count. Folders form an expandable hierarchy. A folder's wanted
+were open, in the order they were opened; the others stay closed. Bulk selection
+has an explicit scope: Select all/none acts on every file matching the search,
+and its label gives their count. Folders form an expandable hierarchy. A folder's wanted
 checkbox and priority apply to every descendant, including collapsed and
 unloaded files.
 Folder priority offers Leave unchanged to preserve individual child priorities;
 Normal, High, and Low apply once to all descendants. Mixed wanted choices show
-an indeterminate checkbox. The same file browser serves Add and the inspector, so these rules have
-one owner. Keep its summary, search, and bulk actions on one compact row and give
+an indeterminate checkbox, which a click or Space turns into wanted, as Select
+all does. The same file browser serves Add and the inspector, so these rules
+have one owner. Keep its summary, search, and bulk actions on one compact row and give
 the list the remaining viewport, because files are the task's primary content.
 Collapse all appears when the list has folders, and Expand all when it also
 holds the whole tree, because expanding unloaded folders would read the whole
@@ -467,7 +483,11 @@ rows at once and goes to the engine, because the product has no Apply step: Add
 sends each choice to the preview at once, and Add waits for those replies before
 it adds the torrent; the inspector's draft sends one edit at a time, as
 [Unfinished input](#unfinished-input) describes. A refused choice shows the
-host's error; in Add the rows are then read again.
+host's error; in Add the rows are then read again. That error in Add has its own
+first sentence as its title, not Torrent not added, because nobody pressed Add.
+It never disables Add, and it goes when a later choice or preview succeeds. After a choice the results of
+a search keep their rows and take new values only, so a folder that the person
+closed stays closed.
 
 ## Inspector and edits
 
@@ -731,7 +751,8 @@ depend on a normal window close.
 With no torrent selected, Peers shows all torrents and Speed shows session
 history. With multiple torrents selected, both sections combine only that
 selection. General, Files, Trackers and Pieces require one torrent and are
-disabled otherwise; leaving one of them for an aggregate scope selects Peers.
+disabled otherwise. When the selection changes to several torrents, the chosen
+section stays, and the pane shows how many torrents are selected.
 Scope normally follows the selection. The toolbar and View menu offer Selected
 connections map (Ctrl+M) and All connections map (Ctrl+Shift+M). Selected is
 available only with a transfer selection on Torrents; All is also available from
@@ -740,8 +761,9 @@ choose Map only and maximise the pane. The selected scope stays on those
 transfers even when a table filter drops their rows; All includes new transfers
 as they arrive. Neither command changes the table's selection or filters.
 Another torrent, selection, scope or place on the map is another list, so the
-peers table shows it at once, from its first row and without animation. A
-torrent that joins or leaves the scope by itself changes the rows in place,
+peers table shows it at once, from its first row and without animation. When the
+window has the peers of only some of the chosen torrents, the table starts with
+those, and the others join as they arrive. A torrent that joins or leaves the scope by itself changes the rows in place,
 because a jump to the first row would then come from nothing the person did.
 The window layout remembers an open map and its scope, so a window closed on
 the map opens on it again, over the restored workspace that Back returns to.
@@ -749,7 +771,9 @@ A new installation, which has no saved window layout, opens on All connections
 map, because the world map makes a better first view than an empty table; the
 menu bar keeps Add, and a drop anywhere on the window adds a torrent.
 One temporary entry in window navigation restores the caller's workspace,
-filter pane and inspector presentation through Back, Alt+Left or Escape. Choosing
+filter pane and inspector presentation through Back, Alt+Left or Escape. With
+focus on the map, Escape first cancels a drag or clears a choice in the map.
+Choosing
 another map scope retains that original return point. An explicit layout change,
 including filters, toolbar, inspector open/close, compact/restore, section or peer
 view, discards the return point and continues with the chosen layout, because
@@ -806,8 +830,8 @@ Files, Peers and Trackers have no extra horizontal table padding: TableView owns
 their row and header spacing. A table directly below the pane header has an
 eight-pixel top gap, so its header stays distinct from the pane divider.
 Toolbars and non-table content keep their content insets. Edit and Reannounce
-sit above the table at the right, with equal widths and twelve-pixel spacing
-between buttons and above and below the command row. They are immediate table
+sit above the table at the right, with equal widths, eight pixels between the
+buttons, and twelve above and below the command row. They are immediate table
 commands, not dialog completion actions.
 
 Apply individual choices and explicit file commands through the same commit
@@ -863,7 +887,8 @@ title, and its folder leads the card of the check boxes. Several torrents stand
 in a list card, each with its size, and the line under the title gives their
 folder, or the number of folders; with several folders, each heads its group in
 the list. The list scrolls while the check boxes stay visible. The dialog opens
-once the file scope arrives, which the engine answers from memory, and Remove is
+once the file scope arrives, which the engine answers from memory, and the
+[.torrent files are measured](#remove-and-unfinished-tasks), and Remove is
 always available, following [the deletion ruling](../engine/files.md#removal-and-moves).
 Its default follows [Buttons](../ui.md#buttons).
 
@@ -976,8 +1001,11 @@ the edges.
 
 The live view slides left at the speed of the clock, like a conveyor belt,
 instead of jumping at each update, because such jumps read as separate
-pictures. The history is read once per refresh interval, so the view ends that
-interval and one second before the clock: two seconds at the default interval.
+pictures. The last five minutes are read once per refresh interval, so the view
+ends that interval and one second before the clock: two seconds at the default
+interval. The day is read when the chart opens, and again only when no sample of
+the day ends where a recent sample ends, so a refresh of an active torrent does
+not read the whole day.
 The newest average, which arrives with the next read, then enters from beyond
 the right edge rather than leaving an empty strip. The marker stands only on
 averages inside the plot. A whole bucket beyond each edge is drawn and clipped,
@@ -988,8 +1016,8 @@ in 300 ms while the scale label shows the new value at once. A scale that grows
 more than four times changes at once, because the ease also stretches the
 lines' strokes, which would fill the chart with colour. Each update extends the
 slide by the refresh interval and two seconds, so the chart stops soon after
-updates stop, as when the view is hidden or the engine is gone. A past view
-stays still, and with Windows animation effects off the live view moves once
+updates stop, as when the view is hidden. When the engine is gone, the live view
+stands at the newest sample at once. A past view stays still, and with Windows animation effects off the live view moves once
 per update, as before.
 A WinUI Composition animation moves the chart on the compositor's thread, so
 the motion stays even while the UI thread is busy; the chart needs no game
@@ -1126,10 +1154,13 @@ rule below preserve its visual language. Change that design only with
   square, which a click and the arrow keys, Home, and End set; the first arrow
   key selects the first square, and Up and Down stay put at the first and last
   rows, as a Fluent grid does. The selection stays on the same pieces when a
-  resize regroups the squares; leaving the view or choosing another torrent
-  clears it with the map's data. The selected square keeps its accent outline,
-  as Fluent marks selection, when the map loses focus, because the detail line
-  can still describe it. Pointing at a square gives it a thinner outline without
+  resize regroups the squares, and when the person opens another section of the
+  inspector and comes back. It is cleared with the map's data: when the
+  inspector closes, another page opens, several torrents are selected, or a
+  torrent with another number of pieces is chosen. The selected square keeps its
+  accent outline, as Fluent marks selection, when the map loses focus, because
+  the detail line can still describe it. Pointing at a square gives it a thinner
+  outline without
   moving the selection, because a pointer passing over the map must not move the
   keyboard's place. A key press is the latest input, so it shows the selected
   square until the pointer moves again. The selected square's detail line is the

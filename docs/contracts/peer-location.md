@@ -393,7 +393,9 @@ selected routes use the same transparency and fades with a two-DIP stroke.
 They retain transfer colours while table rows are selected; every route that
 holds a chosen place uses highlight ink when no table rows are selected. Location marks remain
 outside it. Drawing stops when the map leaves the visible inspector.
-Redraws follow changed observations, view transforms, inspection or appearance.
+Redraws follow changed observations, view transforms, the chosen places, the
+selected peers or appearance. The pointed place changes only its marker, which
+the game loop draws over the picture.
 An unchanged, clamped pan or zoom does not request another frame. Navigation
 requests redraw directly through Win2D so dragging does not wait for the activity
 timer; that timer runs only while visible activity styling is interpolating.
@@ -535,9 +537,12 @@ control with a new device stays hidden until it has shown its first frame,
 because until then it can show black.
 
 The map's picture is drawn again only when the view needs a new one, as
-described above, or the appearance, inspection, a pending
-rebuild or what it draws of the places changes: their arcs, role kinds,
-activity, colour and strengths. A strength change below one colour level is
+described above, or the appearance, the chosen places, the selected peers, a
+pending rebuild or what it draws of the places changes: which places have an
+arc, the order and direction of the arcs, the shading of estimated countries,
+and the strengths of both. A pointed place, a peer's role or a place without an
+arc changes only the markers, so the map publishes them with the picture it has.
+A strength change below one colour level is
 kept for later, so a steady transfer redraws nothing. Border strokes that a
 picture drew from another scale are replaced on the render worker.
 `MapRenderer` composes a drawing from `MapLand` and `MapArcs`, which each own the
@@ -605,11 +610,13 @@ select peers in the replacement subject.
 
 Only the worker creates, reuses or disposes map bitmaps. The presenter returns
 its previous bitmap after presentation, and a replaced pending result returns
-its bitmap at once. There are at most three full-size targets; incompatible
-returned targets are disposed before another is created. Unload cancels work
-without joining the worker on WinUI. The worker retires geometry after its
-native call finishes and retires returned targets after the game loop stops.
-Worker device-loss errors use CanvasDevice.RaiseDeviceLost to initiate recovery.
+its bitmaps at once. There are at most three pictures, each with two full-size
+targets; incompatible returned pictures are disposed before another is created.
+Unload cancels work without joining the worker on WinUI. The worker retires
+geometry after its native call finishes and retires returned targets after the
+game loop stops. A device-loss error ends the worker's pass and uses
+CanvasDevice.RaiseDeviceLost to initiate recovery; the next pass starts with new
+geometry, because the failed one can leave disposed geometry behind.
 Country tracing prepares border strokes inside the overscan window before
 publishing the complete outline. A visible arc creates its first cached stroke
 once on the worker, avoiding repeated uncached tessellation when the refinement
@@ -707,7 +714,7 @@ interpolation.
 | Fit to window | Corner button | Ctrl+0, main keyboard or numpad |
 | View and map detail menu | Right-click or inspector ellipsis | Menu key or Shift+F10 |
 | Inspect locations | Click or hover as before | Plain arrows continue location inspection and reveal an off-screen destination |
-| Cancel drag | — | Escape restores the view from before the drag; outside a drag, existing selection clearing remains available |
+| Cancel drag | — | Escape restores the view from before the drag; outside a drag, it clears the chosen place and the selected peers, and with nothing to clear it leaves the full-window map |
 
 Right-click shows the inspector's existing flyout instance, so right-click and the
 ellipsis share commands, live state and the same icon-led native menu headings.
@@ -745,8 +752,8 @@ after a zoom. Beside it, the zoom
 factor, such as 2×, answers how far that zoom went. It shows and hides with the
 Fit button by the same rule, because the two read as one control.
 Fit shows the whole world with the origin in the centre and returns
-focus to the map when its button disappears. The menu exposes Zoom in, Zoom out
-and Fit, including shortcut text. No permanent toolbar or on-map hint is added.
+focus to the map when its button disappears. No permanent toolbar or on-map hint
+is added.
 
 Left and right panning continues without end at every zoom, as in established
 map applications; the view always shows one turn of longitude. Vertically, the

@@ -19,7 +19,7 @@
         Header="{x:Bind Model.Text.Get('settings', 'open_defaults'), Mode=OneWay}"
         Caution="{x:Bind Model.Registration.HandlersCaution, Mode=OneWay}"
       >
-        <StackPanel Orientation="Horizontal" Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size120}">
           <controls:ActionButton
             x:Name="FixHandlers"
             Text="{x:Bind Model.Text.Word(Model.Registration.DefaultsAct), Mode=OneWay}"
@@ -31,9 +31,8 @@
             AutomationProperties.AutomationId="FixHandlers"
           />
           <TextBlock
-            Text="{x:Bind controls:SettingsRow.State(Model.Registration.Handlers, Model.OnText, Model.OffText), Mode=OneWay}"
+            Text="{x:Bind Model.Registration.HandlersState, Mode=OneWay}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
-            VerticalAlignment="Center"
             AutomationProperties.AccessibilityView="Raw"
           />
           <ToggleSwitch
@@ -47,7 +46,7 @@
           />
         </StackPanel>
         <controls:SettingsRow.Detail>
-          <Grid ColumnSpacing="16" RowSpacing="8">
+          <Grid ColumnSpacing="{StaticResource Size160}" RowSpacing="{StaticResource Size80}">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" MinWidth="140" />
               <ColumnDefinition Width="*" />
@@ -88,7 +87,7 @@
         Header="{x:Bind Model.Text.Get('settings', 'start_signin'), Mode=OneWay}"
         Caution="{x:Bind Model.Registration.StartupCaution, Mode=OneWay}"
       >
-        <StackPanel Orientation="Horizontal" Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size120}">
           <controls:ActionButton
             Text="{x:Bind Model.Text.Word(shared:Act.Switch), Mode=OneWay}"
             Glyph="{x:Bind shared:Act.Switch.Glyph}"
@@ -99,9 +98,8 @@
             AutomationProperties.AutomationId="UseStartup"
           />
           <TextBlock
-            Text="{x:Bind controls:SettingsRow.State(Model.Registration.Startup, Model.OnText, Model.OffText), Mode=OneWay}"
+            Text="{x:Bind Model.Registration.StartupState, Mode=OneWay}"
             Style="{StaticResource TinyTorrentBodyTextStyle}"
-            VerticalAlignment="Center"
             AutomationProperties.AccessibilityView="Raw"
           />
           <ToggleSwitch

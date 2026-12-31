@@ -13,7 +13,7 @@ public sealed partial class MainViewModel
     private bool _resettingProtection;
     private IReadOnlyList<ProtectionScope> _protectionScopes = [];
     private string? _protectionProviderId;
-    public bool HasIncoming { get; private set; }
+    private bool HasIncoming { get; set; }
     private string _externalIpv4 = string.Empty;
     private string _externalIpv6 = string.Empty;
     internal string PublicAddress =>
@@ -71,7 +71,6 @@ public sealed partial class MainViewModel
     public bool IsIncomingClosed =>
         IncomingState is IncomingState.MissingAdapter or IncomingState.Closed;
     public string SelectionText => Text.Format("window", "selected", _selected.Length);
-    public bool HasSelection => _selected.Length > 0;
     public bool CanReorder => CanEdit;
     private bool CanMove => CanEdit && _selected.Any(torrent => torrent.IsQueued);
     public string EmptyTitle =>
@@ -669,7 +668,7 @@ public sealed partial class MainViewModel
         Changed(nameof(ProtectionScope));
     }
 
-    public bool CanResetProtection => !_resettingProtection;
+    public bool CanResetProtection => !_resettingProtection && Subtitles is not null;
 
     /// <summary>
     /// Resets request protection for <see cref="ProtectionScope"/>, and

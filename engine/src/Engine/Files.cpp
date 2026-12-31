@@ -1200,15 +1200,17 @@ void Engine::State::Extent::Add(std::vector<std::string> const& folders, std::ve
     {
         std::filesystem::path root = Wide(folder);
         for (auto const& top : tops)
-        {
-            auto path = FullPath(root / Wide(top));
-            places_[path] = true;
-            // A folder that is already here has the folders above it here too.
-            do
-                path = path.parent_path();
-            while (places_.try_emplace(path, false).second);
-        }
+            Add(FullPath(root / Wide(top)));
     }
+}
+
+void Engine::State::Extent::Add(std::filesystem::path top)
+{
+    places_[top] = true;
+    // A folder that is already here has the folders above it here too.
+    do
+        top = top.parent_path();
+    while (places_.try_emplace(top, false).second);
 }
 
 void Engine::State::Extent::Add(Extent const& other)
@@ -1430,6 +1432,64 @@ Engine::State::Scope Engine::State::FileScope(std::vector<std::string> const& id
     return scope;
 }
 
+std::set<std::filesystem::path, FullPathLess> Engine::State::UsedFiles(
+    std::vector<std::filesystem::path> const& files, std::optional<std::string> const& givingBack) const
+{
+    if (files.empty())
+        return {};
+    // One spelling of a path always gives one real path, so comparing the real
+    // paths also finds every file that both sides spell alike.
+    std::map<std::filesystem::path, std::filesystem::path, FullPathLess> folders;
+    auto real = [this, &folders](std::filesystem::path const& file)
+    {
+        auto [found, added] = folders.try_emplace(file.parent_path());
+        if (added)
+            found->second = Wide(locations.RealPath(Utf8(found->first.wstring())));
+        return found->second / file.filename();
+    };
+    // Both spellings count here, because a lookup can know where a folder
+    // inside a torrent's folder really is, which its tops do not show.
+    Extent extent;
+    std::set<std::filesystem::path, FullPathLess> wanted;
+    for (auto const& file : files)
+    {
+        auto path = real(file);
+        extent.Add(file);
+        extent.Add(path);
+        wanted.insert(std::move(path));
+    }
+    std::set<std::filesystem::path, FullPathLess> found;
+    EachWorking([this, &givingBack, &real, &extent, &wanted, &found](Torrent const& torrent)
+    {
+        if (givingBack && (torrent.torrentId == *givingBack || !torrents.contains(torrent.torrentId)))
+            return;
+        auto own = torrent.Folders();
+        for (auto const& folder : torrent.Folders())
+        {
+            if (auto path = locations.RealPath(folder); path != folder)
+                own.push_back(std::move(path));
+        }
+        Extent tops;
+        for (bool logical : {true, false})
+            tops.Add(own, torrent.Tops(logical));
+        if (!tops.Overlaps(extent))
+            return;
+        for (auto const& file : Footprint(torrent))
+        {
+            auto path = real(file);
+            if (wanted.contains(path))
+                found.insert(std::move(path));
+        }
+    });
+    std::set<std::filesystem::path, FullPathLess> used;
+    for (auto const& file : files)
+    {
+        if (found.contains(real(file)))
+            used.insert(file);
+    }
+    return used;
+}
+
 std::vector<std::filesystem::path> Engine::State::Scope::Deleted() const
 {
     std::vector<std::filesystem::path> deleted;
@@ -1454,13 +1514,14 @@ Json Engine::State::Describe(std::vector<std::string> const& ids, Scope const& s
     return {{"torrents", describe(ids)}, {"shared", describe(scope.shared)}, {"kept_files", scope.kept.size()}};
 }
 
-// The torrents of the running file operations that hold a file this content
-// would use at the destination.
+// The deletions that still hold a file this content would use at the
+// destination, by the names of their torrents. SharedFiles itself sees the
+// torrents of the other file operations.
 std::vector<std::string> Engine::State::Holders(std::shared_ptr<lt::torrent_info const> const& metadata,
     std::string const& destination) const
 {
     std::vector<std::string> names;
-    if (!metadata || destination.empty() || (renames.empty() && moves.empty() && deletions.empty()))
+    if (!metadata || destination.empty() || deletions.empty())
     {
         return names;
     }
@@ -1468,29 +1529,8 @@ std::vector<std::string> Engine::State::Holders(std::shared_ptr<lt::torrent_info
     auto holds = [&files](std::vector<std::filesystem::path> const& held)
     {
         return std::any_of(files.begin(), files.end(), [&held](auto const& file)
-        {
-            return std::any_of(held.begin(), held.end(), [&file](auto const& other) { return SamePath(file, other); });
-        });
+            { return std::binary_search(held.begin(), held.end(), file, PathBefore); });
     };
-    for (auto const& [root, rename] : renames)
-    {
-        if (!holds({rename.source, rename.target}))
-            continue;
-        for (auto const& owner : rename.owners)
-            names.push_back(Working(owner.torrentId).Name());
-    }
-    // A member leaves the session once its own move has ended; the deletion
-    // of its sources names it while that runs.
-    for (auto const& moving : moves)
-    {
-        if (!holds(moving.holds))
-            continue;
-        for (auto const& id : moving.ids)
-        {
-            if (auto found = FindWorking(id))
-                names.push_back(found->Name());
-        }
-    }
     // A removal that keeps the files holds them only until libtorrent lets go
     // and never changes them, so it shares nothing with new content.
     for (auto const& deleting : deletions)

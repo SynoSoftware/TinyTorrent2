@@ -221,21 +221,9 @@ internal sealed class DataDownload : INotifyPropertyChanged
         }
         finally
         {
-            try
-            {
-                if (!run.Installed)
-                    await Task.Run(() => Discard(building));
-            }
-            catch (Exception error)
-            {
-                run.Operation.Outcome = WorkOutcome.Failed;
-                run.Operation.Error = error;
-                Report(error);
-            }
-            finally
-            {
-                await run.End();
-            }
+            if (!run.Installed)
+                await Task.Run(() => Discard(building));
+            await run.End();
         }
     }
 

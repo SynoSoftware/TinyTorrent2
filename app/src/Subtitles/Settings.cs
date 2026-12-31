@@ -138,13 +138,13 @@ internal sealed class Settings : UserControl
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 8,
+                    Spacing = Fluent.Size80,
                     Children = { _supplier, _information },
                 },
                 _edit
             ),
         };
-        var status = new Grid { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var status = new Grid { ColumnSpacing = Fluent.Size80, VerticalAlignment = VerticalAlignment.Center };
         status.ColumnDefinitions.Add(
             new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }
         );
@@ -157,7 +157,7 @@ internal sealed class Settings : UserControl
         _languageMode.Items.Add(_languageCustom);
         _languageChoices = new StackPanel
         {
-            Spacing = 8,
+            Spacing = Fluent.Size80,
             Children = { _language, _languages, _selected },
         };
         _languageRow.Content = _selection;
@@ -169,7 +169,7 @@ internal sealed class Settings : UserControl
             Padding = new Thickness(0, 0, 0, 16),
             Content = new StackPanel
             {
-                Spacing = 12,
+                Spacing = Fluent.Size120,
                 Children = { _languageMode, _languageChoices },
             },
         };
@@ -230,7 +230,7 @@ internal sealed class Settings : UserControl
             Glyph = Segoe.Captions,
             Content = new StackPanel
             {
-                Spacing = 8,
+                Spacing = Fluent.Size80,
                 Children = { _tasks, _pages },
             },
         };
@@ -342,6 +342,10 @@ internal sealed class Settings : UserControl
         _filesTab.Text = T("existing_files");
         AutomationProperties.SetName(_tasks, _section.Header);
         _automatic.Refresh();
+        // The box keeps the text its item had when it was selected.
+        _refreshing = true;
+        var extras = _extras.SelectedItem;
+        _extras.SelectedItem = null;
         foreach (ComboBoxItem item in _extras.Items)
             item.Content = (int)item.Tag switch
             {
@@ -349,6 +353,8 @@ internal sealed class Settings : UserControl
                 1 => T("extras_one"),
                 var count => F("extras_count", count),
             };
+        _extras.SelectedItem = extras;
+        _refreshing = false;
         _extrasRow.Header = T("extras");
         _extrasRow.Description = T("extras_hint");
         _supplierRow.Header = T("supplier");
@@ -496,16 +502,12 @@ internal sealed class Settings : UserControl
 
     private void FilterLanguages()
     {
+        var text = _language.Text.Trim();
+        var words = FileName.SearchWords(text);
         foreach (var choice in _languages.Items.Cast<ListViewItem>())
             choice.Visibility =
-                ((TextBlock)choice.Content).Text.Contains(
-                    _language.Text.Trim(),
-                    StringComparison.CurrentCultureIgnoreCase
-                )
-                || ((string)choice.Tag).StartsWith(
-                    _language.Text.Trim(),
-                    StringComparison.OrdinalIgnoreCase
-                )
+                FileName.Matches(FileName.Normalize(((TextBlock)choice.Content).Text), words)
+                || ((string)choice.Tag).StartsWith(text, StringComparison.OrdinalIgnoreCase)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
         _language.ItemsSource = _languages
@@ -620,7 +622,7 @@ internal sealed class Settings : UserControl
     {
         var grid = new Grid
         {
-            ColumnSpacing = 12,
+            ColumnSpacing = Fluent.Size120,
             MinWidth = 280,
             MaxWidth = 520,
             HorizontalAlignment = HorizontalAlignment.Stretch,

@@ -90,7 +90,7 @@ public sealed partial class MainWindow
                 (MapModel.Placement[])[new MapModel.Placement(new MapModel.Group(new PeerPlace("XX", point, false), () => "Fixture", point), point, 1, null)],
                 Model.Text);
             var inspection = new MapRenderer.Inspection(view,
-                [new(destination, new MapRenderer.Extent(new Vector2(50, 40), new Vector2(100, 40)),
+                [new(destination, new Extent(new Vector2(50, 40), new Vector2(100, 40)),
                     [new Vector2(50, 40), new Vector2(100, 40)])]);
             var navigated = view with { AxisScale = new Vector2(2, 1.5f),
                 Transform = Matrix3x2.CreateScale(2, 1.5f) * Matrix3x2.CreateTranslation(-30, 0) };

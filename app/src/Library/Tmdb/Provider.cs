@@ -89,7 +89,15 @@ internal sealed class Provider(string key) : IProvider
         if (!int.TryParse(choice.VideoId, out var identity) || identity <= 0)
             throw new VideoException(VideoFailure.InvalidResult);
         var root = (choice.Kind == VideoKind.Movie ? "movie/" : "tv/") + choice.VideoId;
-        var record = await Read(root, request, value => Information(choice, value), cancellation)
+        var record = await Read(
+                root,
+                request,
+                value => Information(choice, value),
+                cancellation,
+                choice.Kind == VideoKind.Movie
+                    ? "credits,keywords,recommendations"
+                    : "credits,keywords,recommendations,external_ids"
+            )
             .ConfigureAwait(false);
         var information = Information(choice, record);
         if (choice.Kind == VideoKind.Movie)
@@ -110,8 +118,23 @@ internal sealed class Provider(string key) : IProvider
             records.Add(detail);
             episodes.Add(ReadEpisode(detail, season, episode));
         }
+        var identifiers = Child(record.Content, "external_ids");
+        // A series saved by an earlier version lacks its IDs in other catalogues.
+        if (identifiers.ValueKind == JsonValueKind.Undefined)
+        {
+            var external = await Read(
+                    root + "/external_ids",
+                    request,
+                    value => value.Content.GetProperty("id"),
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            records.Add(external);
+            identifiers = external.Content;
+        }
         return information with
         {
+            ImdbId = VideoInformation.ParseImdbId(Text(identifiers, "imdb_id")),
             VideoId = $"tv/{choice.VideoId}/{season}/{string.Join(',', release.Episodes)}",
             Kind = VideoKind.Episode,
             Series = choice,
@@ -177,10 +200,8 @@ internal sealed class Provider(string key) : IProvider
                     : [],
             // TMDB writes 0 for takings it does not know.
             BoxOffice = Number(data, "revenue") is > 0 and var takings ? takings : null,
-            ImdbId =
-                choice.Kind == VideoKind.Movie
-                    ? VideoInformation.ParseImdbId(Text(data, "imdb_id"))
-                    : null,
+            // TMDB lists a series' IMDb ID under external_ids, which Describe reads.
+            ImdbId = VideoInformation.ParseImdbId(Text(data, "imdb_id")),
             Related = related,
         };
     }
@@ -222,11 +243,13 @@ internal sealed class Provider(string key) : IProvider
         return await get(request, cancellation).ConfigureAwait(false);
     }
 
+    // TMDB adds the appended resources to its answer, which saves their requests.
     private Task<VideoRecord> Read(
         string path,
         VideoRequest request,
         Action<VideoRecord> decode,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        string? appended = null
     ) =>
         request.Read(
             path,
@@ -236,9 +259,9 @@ internal sealed class Provider(string key) : IProvider
                         request.Get,
                         path
                             + (
-                                path.Contains("/season/", StringComparison.Ordinal)
+                                appended is null
                                     ? "?language="
-                                    : "?append_to_response=credits,keywords,recommendations&language="
+                                    : "?append_to_response=" + appended + "&language="
                             )
                             + Uri.EscapeDataString(request.Language),
                         token

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Syno.TinyTorrent.Shared;
@@ -39,7 +38,8 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
 
     internal bool Supports(string language) => supplier.Codes.ContainsKey(language);
 
-    internal string Question(SubtitleLookup lookup) => supplier.Question(lookup);
+    internal string Question(SubtitleLookup lookup) =>
+        supplier.Question(FileName.Interpret(lookup.FileName), lookup.FileName);
 
     internal bool Configured(Account account) => Available && Accepts(account);
 
@@ -158,7 +158,8 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
         {
             throw await Backoff(access).ConfigureAwait(false);
         }
-        var bytes = await Answer(() => Decode(reply, cancellation)).ConfigureAwait(false);
+        var bytes = await Answer(() => SubtitleFile.Decode(reply.Bytes, cancellation))
+            .ConfigureAwait(false);
         await policy.Succeed(Scope(account, "download")).ConfigureAwait(false);
         return bytes;
     }
@@ -258,7 +259,7 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
                 candidates.AddRange(reply.Candidates.Where(candidate => Fits(query, candidate)));
             }
             // A title that is not the file's costs no further page.
-            if ((reply.Candidates.Count > 0 && !named) || page >= reply.Pages)
+            if (!named || page >= reply.Pages)
             {
                 break;
             }
@@ -296,16 +297,6 @@ internal sealed class Supplier(ISupplier supplier, RequestPolicy policy)
             System.Diagnostics.Debug.WriteLine($"Unreadable supplier answer: {error}");
             throw new SubtitleException(SubtitleFailure.Format);
         }
-    }
-
-    private static Task<byte[]> Decode(ProviderReply reply, CancellationToken cancellation)
-    {
-        var content = reply.Header("Content-Type");
-        var charset =
-            content is not null && MediaTypeHeaderValue.TryParse(content, out var media)
-                ? media.CharSet?.Trim('"')
-                : null;
-        return SubtitleFile.Decode(reply.Bytes, charset, cancellation);
     }
 
     private SupplierClient Client(Operation operation) =>

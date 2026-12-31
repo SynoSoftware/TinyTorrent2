@@ -201,8 +201,9 @@ failed changes truthfully.
 - Register per-user handlers for `.torrent` and `magnet:`, with the entries
   Windows needs to list TinyTorrent in Default apps. Handler commands enter the
   engine's ordinary activation path and treat the opened file or URI as input,
-  never as engine maintenance options. Unregister only TinyTorrent's entries;
-  leave shared keys and other applications untouched.
+  never as engine maintenance options. Unregister only TinyTorrent's entries,
+  the direct `.torrent` association and `magnet` command included while they are
+  TinyTorrent's; leave shared keys and other applications untouched.
 - Start at sign-in uses one per-user
   [Run entry](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys),
   which starts the engine with WinUI closed. Windows may delay or disable it.
@@ -295,7 +296,7 @@ must not take them from the installed copy and leave them broken when that
 copy is deleted. Switch in Settings moves an entry to
 this copy. A copy that is not on a fixed local drive counts as existing,
 because checking a network path can stall the engine and a removable drive
-can return. Handler entries without the recorded request are the remains of a
+can return. The direct `magnet` command counts as a handler entry. Handler entries without the recorded request are the remains of a
 partial change and are removed; a start never re-registers what the person
 turned off. An engine started with its own store (`--data`), such as a
 test's, is not the person's copy and leaves the entries alone. Observation
@@ -326,8 +327,9 @@ silently drop changes already committed in the window but still being submitted.
 before it waits for anything, unless a draft, dialog or picker needs the person,
 because a window that stays on screen while it closes looks frozen and holds the
 screen for no one. Show it again only if an edit decision or failed close needs
-the person's attention. Waiting for accepted work, saving and shutdown happen
-with the window hidden; the tray icon stays until the final save ends.
+the person's attention, and then restored and in front, because a question in a
+minimized window is not seen. Waiting for accepted work, saving and shutdown
+happen with the window hidden; the tray icon stays until the final save ends.
 Accepted operations and transfers continue in the engine. Window-only snapshots and
 detail collection stop or are released with their last consumer; tray status,
 queue policy, swarm activity, [speed history](../engine.md#state-and-work), and persistence
@@ -376,7 +378,19 @@ The final save also starts when the window's process has ended, or when the
 window has not responded to `close` within 5 seconds, because a frozen window
 must not cost the engine its final save. The window sends `close_reply` with
 `waiting` as soon as it starts to close, so only a frozen one stays silent. It
-has the rest of the 10 seconds to end by itself.
+cannot hide itself either, so the engine ends it after those 5 seconds.
+
+A window that answered, or that the person closed before Exit and that still
+saves its state, has until 1 second before the limit to end by itself.
+Once everything is saved, the engine ends it then and uses that second to wait
+until Windows has removed it, because `--exit` reports a window that still
+runs, and Setup stops there. When the limit itself ends Exit, nothing waits for
+that.
+
+Exit ends a window that has not appeared yet at once and saves without waiting
+for it. Such a window has not sent `ready` and is not on screen, so the person
+entered nothing in it, and on a busy computer it can take longer to start than
+Exit has. One that is on screen without a connection keeps the 5 seconds.
 
 At 10 seconds the engine and the window are both ended, whatever they still do,
 even when unsaved work is lost: a window that stopped responding, a prompt that
@@ -411,9 +425,9 @@ replaced its torrent's handle stops: once Exit starts, its end leaves the old
 handle in place, which Exit pauses and saves. From the probe or check that
 finds lost files until a reload succeeds, each save of the torrent leaves out
 the pieces of those files, so the next start downloads only those files again instead of checking
-every file. Pending priority edits, the torrents' pauses and the final
-transfer sample get 2 seconds each; one that times out is logged and Exit
-continues, because the resume data still records what each torrent has.
+every file. Pending priority edits and the torrents' pauses get 2 seconds
+each; one that times out is logged and Exit continues, because the resume data
+still records what each torrent has.
 
 After the final save, the work that still runs gets 1 second to end: a job on
 a drive's worker, such as a rename to a final name, a mark of the web or a
@@ -487,7 +501,7 @@ cannot use; resuming it finds peers through trackers, DHT and local
 discovery. Session pause, the schedule and temporary holds keep peers, because
 they end by themselves.
 
-A hung window never cancels Exit. It is ended at the 10 seconds, and its
+A hung window never cancels Exit. It is ended within the 10 seconds, and its
 unfinished input is lost, because a person who chose Exit must not have to end
 a program that does not respond. Windows logoff/shutdown uses a bounded persistence path
 that does not depend on an interactive confirmation, and closes an open Exit

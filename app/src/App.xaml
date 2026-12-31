@@ -202,7 +202,6 @@
       <x:Double x:Key="ContentDialogButtonMinWidth">120</x:Double>
       <x:Double x:Key="TinyTorrentCaptionHeight">48</x:Double>
       <x:Double x:Key="TinyTorrentSettingsWidth">1200</x:Double>
-      <x:Double x:Key="TinyTorrentTitleDetailSpacing">12</x:Double>
       <x:Double x:Key="TinyTorrentCaptionButtonWidth">48</x:Double>
       <x:Double x:Key="TinyTorrentFieldWidth">280</x:Double>
       <!-- Every application-authored icon takes its size from one of these
@@ -607,6 +606,23 @@
         <Setter Property="TextWrapping" Value="NoWrap" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
       </Style>
+      <!-- A child page's breadcrumb is the page's title. As a tab stop it takes
+                 the focus itself when the page opens, so Narrator reads its name;
+                 WinUI gives the focus to the parent's link instead. -->
+      <Thickness x:Key="BreadcrumbBarChevronPadding">8,0</Thickness>
+      <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
+      <Style TargetType="BreadcrumbBar">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="IsTabStop" Value="True" />
+        <Setter Property="AutomationProperties.HeadingLevel" Value="Level1" />
+        <Setter Property="ItemTemplate">
+          <Setter.Value>
+            <DataTemplate>
+              <TextBlock Text="{Binding}" Style="{StaticResource TinyTorrentPageTitleTextStyle}" />
+            </DataTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
       <Style
         x:Key="TinyTorrentSurfaceTitleTextStyle"
         TargetType="TextBlock"
@@ -665,7 +681,7 @@
         <Setter Property="FontWeight" Value="SemiBold" />
       </Style>
       <DataTemplate x:Key="TinyTorrentVideoChoiceTemplate">
-        <Grid ColumnSpacing="12" AutomationProperties.Name="{Binding Label}">
+        <Grid ColumnSpacing="{StaticResource Size120}" AutomationProperties.Name="{Binding Label}">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
@@ -708,7 +724,6 @@
         BasedOn="{StaticResource TinyTorrentBodyTextStyle}"
       >
         <Setter Property="TextLineBounds" Value="Tight" />
-        <Setter Property="VerticalAlignment" Value="Center" />
       </Style>
       <Style
         x:Key="TinyTorrentSecondaryStatusStyle"
@@ -897,7 +912,10 @@
                         Margin="12,0"
                         Visibility="Collapsed"
                       />
-                      <StackPanel Orientation="Horizontal" Spacing="4">
+                      <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource Size80}"
+                      >
                         <Button
                           x:Name="Collapse"
                           Style="{StaticResource TinyTorrentSubtleButtonStyle}"
@@ -1187,18 +1205,16 @@
                       VerticalAlignment="Center"
                       AutomationProperties.AccessibilityView="Raw"
                     />
-                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" Spacing="{StaticResource Size40}" VerticalAlignment="Center">
                       <TextBlock
                         Text="{TemplateBinding Header}"
                         Style="{StaticResource TinyTorrentBodyTextStyle}"
-                        TextTrimming="CharacterEllipsis"
                         controls:Trimming.ShowsToolTip="True"
                         AutomationProperties.HeadingLevel="Level2"
                       />
                       <TextBlock
                         x:Name="SummaryLabel"
                         Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-                        TextTrimming="CharacterEllipsis"
                         controls:Trimming.ShowsToolTip="True"
                       />
                     </StackPanel>
@@ -1224,19 +1240,17 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="controls:SettingsSection">
-              <StackPanel Spacing="8">
-                <StackPanel Spacing="8">
+              <StackPanel Spacing="{StaticResource Size80}">
+                <StackPanel Spacing="{StaticResource Size80}">
                   <TextBlock
                     Text="{TemplateBinding Header}"
                     Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-                    TextTrimming="CharacterEllipsis"
                     controls:Trimming.ShowsToolTip="True"
                     AutomationProperties.HeadingLevel="Level2"
                   />
                   <TextBlock
                     x:Name="SummaryLabel"
                     Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-                    TextTrimming="CharacterEllipsis"
                     Visibility="Collapsed"
                     controls:Trimming.ShowsToolTip="True"
                   />
@@ -1279,7 +1293,7 @@
                 x:Name="RowRoot"
                 Padding="{TemplateBinding Padding}"
                 MinHeight="{TemplateBinding MinHeight}"
-                ColumnSpacing="16"
+                ColumnSpacing="{StaticResource Size160}"
                 BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="{TemplateBinding BorderThickness}"
               >
@@ -1303,7 +1317,7 @@
                     VerticalAlignment="Center"
                     Visibility="Collapsed"
                   />
-                  <StackPanel Grid.Column="1" Spacing="4">
+                  <StackPanel Grid.Column="1" Spacing="{StaticResource Size40}">
                     <controls:FieldHeader
                       Label="{TemplateBinding Header}"
                       Error="{TemplateBinding Error}"
@@ -1333,7 +1347,6 @@
                     Text="{TemplateBinding StateText}"
                     Margin="0,0,12,0"
                     Style="{StaticResource TinyTorrentBodyTextStyle}"
-                    VerticalAlignment="Center"
                     AutomationProperties.AccessibilityView="Raw"
                   />
                   <ContentPresenter
@@ -1351,7 +1364,6 @@
                     Text="{TemplateBinding Unit}"
                     Margin="12,0,0,0"
                     Style="{StaticResource TinyTorrentBodyTextStyle}"
-                    VerticalAlignment="Center"
                     AutomationProperties.AccessibilityView="Raw"
                   />
                   <ContentPresenter
@@ -1399,8 +1411,8 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="controls:Section">
-              <StackPanel Spacing="12">
-                <Grid ColumnSpacing="12" VerticalAlignment="Center">
+              <StackPanel Spacing="{StaticResource Size120}">
+                <Grid ColumnSpacing="{StaticResource Size120}" VerticalAlignment="Center">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -1412,7 +1424,7 @@
                     FontFamily="{ThemeResource SegoeFont}"
                     Style="{StaticResource TinyTorrentGroupIconStyle}"
                   />
-                  <StackPanel Grid.Column="1" Spacing="4">
+                  <StackPanel Grid.Column="1" Spacing="{StaticResource Size40}">
                     <Grid HorizontalAlignment="Left">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -1505,13 +1517,13 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="controls:Field">
-              <Grid ColumnSpacing="8" VerticalAlignment="Center">
+              <Grid ColumnSpacing="{StaticResource Size80}" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid
-                  ColumnSpacing="8"
+                  ColumnSpacing="{StaticResource Size80}"
                   Padding="{TemplateBinding Padding}"
                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                 >
@@ -1534,7 +1546,7 @@
                 <Grid
                   Grid.Column="1"
                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                  ColumnSpacing="4"
+                  ColumnSpacing="{StaticResource Size40}"
                 >
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -1564,7 +1576,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="controls:Field">
-              <StackPanel Orientation="Horizontal" Spacing="12" Background="Transparent">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size120}" Background="Transparent">
                 <FontIcon
                   FontFamily="{ThemeResource SegoeFont}"
                   Glyph="{TemplateBinding Glyph}"
@@ -1593,7 +1605,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="controls:Field">
-              <Grid ColumnSpacing="6" Background="Transparent">
+              <Grid ColumnSpacing="{StaticResource Size60}" Background="Transparent">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
@@ -1645,7 +1657,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="controls:Field">
-              <Grid ColumnSpacing="12">
+              <Grid ColumnSpacing="{StaticResource Size120}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
@@ -1668,14 +1680,12 @@
                 </Grid>
                 <StackPanel
                   Grid.Column="1"
-                  Spacing="{StaticResource TinyTorrentTitleDetailSpacing}"
+                  Spacing="{StaticResource Size120}"
                   VerticalAlignment="Center"
                 >
                   <TextBlock
                     Text="{TemplateBinding Label}"
                     Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-                    TextWrapping="NoWrap"
-                    TextTrimming="CharacterEllipsis"
                     controls:Trimming.ShowsToolTip="True"
                   />
                   <ContentPresenter Content="{TemplateBinding Content}" />
@@ -1960,7 +1970,7 @@
                           Padding="{ThemeResource ContentDialogPadding}"
                           BorderThickness="{ThemeResource ContentDialogSeparatorThickness}"
                           BorderBrush="{ThemeResource ContentDialogSeparatorBorderBrush}"
-                          ColumnSpacing="12"
+                          ColumnSpacing="{StaticResource Size120}"
                         >
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />

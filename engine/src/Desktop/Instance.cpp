@@ -221,7 +221,7 @@ void Conflict::Exit()
     {
         request_ = std::async(std::launch::async, [sid = sid_, process = GetProcessId(other_.process.get())]
         {
-            return Pipe::Forward(sid, {{"command", "exit"}}, std::nullopt, process);
+            return Pipe::Forward(sid, nullptr, {{"command", "exit"}}, std::nullopt, process);
         });
         state_ = Recovery::Exiting;
     }
@@ -292,12 +292,12 @@ Refusal OtherEngine(Forwarded const& forwarded)
 
 // Hands the launch's request to the running engine. A launch that only starts
 // the engine in the background asks nothing of a running one.
-Forwarded Forward(std::wstring const& sid, Arguments const& arguments)
+Forwarded Forward(std::wstring const& sid, HANDLE lock, Arguments const& arguments)
 {
     auto const& store = arguments.directory;
     if (std::holds_alternative<Arguments::Exit>(arguments.request))
     {
-        return Pipe::Forward(sid, {{"command", "exit"}});
+        return Pipe::Forward(sid, lock, {{"command", "exit"}});
     }
     if (auto request = std::get_if<Arguments::Register>(&arguments.request))
     {
@@ -305,24 +305,24 @@ Forwarded Forward(std::wstring const& sid, Arguments const& arguments)
             &std::pair<std::string_view, RegistrationAction>::second);
         // An engine of another store, such as a test's, would register its
         // own program with Windows.
-        return Pipe::Forward(sid, {{"command", "registration"}, {"action", std::string(action->first)}}, store);
+        return Pipe::Forward(sid, lock, {{"command", "registration"}, {"action", std::string(action->first)}}, store);
     }
     auto const& open = std::get<Arguments::Open>(arguments.request);
     if (!open.sources.empty())
     {
-        return Pipe::Forward(sid, {{"command", "activate_sources"}, {"sources", open.sources}}, store);
+        return Pipe::Forward(sid, lock, {{"command", "activate_sources"}, {"sources", open.sources}}, store);
     }
 #ifdef _DEBUG
     // The running engine shows the sample, as it takes another launch's
     // sources.
     if (open.sample)
     {
-        return Pipe::Forward(sid, {{"command", "sample_toast"}});
+        return Pipe::Forward(sid, lock, {{"command", "sample_toast"}});
     }
 #endif
     if (!open.background && !arguments.headless)
     {
-        return Pipe::Forward(sid, {{"command", "open"}}, store);
+        return Pipe::Forward(sid, lock, {{"command", "open"}}, store);
     }
     return {Forwarding::Accepted};
 }
@@ -482,7 +482,12 @@ Ownership Claim(std::wstring const& sid, Arguments const& arguments)
     auto acquired = WaitForSingleObject(lock.get(), 0);
     while (acquired == WAIT_TIMEOUT)
     {
-        auto forwarded = Forward(sid, arguments);
+        auto forwarded = Forward(sid, lock.get(), arguments);
+        if (forwarded.acquired)
+        {
+            acquired = WAIT_OBJECT_0;
+            break;
+        }
         if (forwarded.outcome == Forwarding::OtherStore && !arguments.headless)
         {
             // Exit and Force exit need the identified process and program.

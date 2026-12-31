@@ -20,6 +20,14 @@ public sealed partial class SettingsPage
     {
         RefreshSubtitleCoverage();
         var visible = IsLoaded && Main.Navigation.Current == WindowPage.Settings;
+        // Windows and other programs change these while Settings is hidden, and
+        // hiding the page does not unload it.
+        if (visible && !_visible)
+        {
+            _ = Model.RefreshAdapters();
+            _ = Model.Registration.Observe();
+        }
+        _visible = visible;
         if (visible && _category == PluginsCategory)
             Model.ShowPlugins(database: _showAdvanced);
         else

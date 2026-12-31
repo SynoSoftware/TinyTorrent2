@@ -238,12 +238,7 @@ public sealed partial class Pane : ContentControl
     private static void OnChromeChanged(
         DependencyObject sender,
         DependencyPropertyChangedEventArgs args
-    )
-    {
-        var pane = (Pane)sender;
-        pane.RefreshChrome();
-        pane.InvalidateMeasure();
-    }
+    ) => ((Pane)sender).RefreshChrome();
 
     private void OnActionsSize(object sender, SizeChangedEventArgs args) => RefreshSeparator();
 
@@ -261,7 +256,10 @@ public sealed partial class Pane : ContentControl
     private void RefreshChrome()
     {
         if (
-            _expanded is null
+            _identity is null
+            || _navigation is null
+            || _actions is null
+            || _expanded is null
             || _collapse is null
             || _maximize is null
             || _close is null
@@ -271,6 +269,15 @@ public sealed partial class Pane : ContentControl
             || _maximizeGlyph is null
         )
             return;
+        // The tabs and actions sit in Auto columns, so the identity only gets the width they leave.
+        _identity.HorizontalAlignment = Navigation is null
+            ? HorizontalAlignment.Stretch
+            : HorizontalAlignment.Center;
+        _identity.Margin = Navigation is null ? new Thickness(0) : new Thickness(12, 0, 0, 0);
+        _actions.Margin = Actions is null ? new Thickness(0) : new Thickness(12, 0, 0, 0);
+        // An empty presenter can fall back to the templated parent's body content.
+        _navigation.Visibility = Navigation is null ? Visibility.Collapsed : Visibility.Visible;
+        _actions.Visibility = Actions is null ? Visibility.Collapsed : Visibility.Visible;
         var compact = IsCompact && Dock != Syno.TinyTorrent.Dock.None;
         _expanded.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         _toggle.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
@@ -314,22 +321,5 @@ public sealed partial class Pane : ContentControl
             void Name(Button button, string key) => IconButton.Name(button, text.Get(section, key));
         }
         RefreshSeparator();
-    }
-
-    protected override Size MeasureOverride(Size availableSize)
-    {
-        if (_identity is not null && _navigation is not null && _actions is not null)
-        {
-            // The tabs and actions sit in Auto columns, so the identity only gets the width they leave.
-            _identity.HorizontalAlignment = Navigation is null
-                ? HorizontalAlignment.Stretch
-                : HorizontalAlignment.Center;
-            _identity.Margin = Navigation is null ? new Thickness(0) : new Thickness(12, 0, 0, 0);
-            _actions.Margin = Actions is null ? new Thickness(0) : new Thickness(12, 0, 0, 0);
-            // An empty presenter can fall back to the templated parent's body content.
-            _navigation.Visibility = Navigation is null ? Visibility.Collapsed : Visibility.Visible;
-            _actions.Visibility = Actions is null ? Visibility.Collapsed : Visibility.Visible;
-        }
-        return base.MeasureOverride(availableSize);
     }
 }

@@ -47,14 +47,14 @@ public sealed partial class WindowsIntegration : UserControl
     private async void OnStartup(object sender, RoutedEventArgs args)
     {
         var registration = Model.Registration;
-        if (!_refreshing && registration.IsKnown && Startup.IsOn != registration.Startup)
+        if (!_refreshing && Startup.IsOn != registration.Startup)
             await registration.SetStartup(Startup.IsOn);
     }
 
     private async void OnHandlers(object sender, RoutedEventArgs args)
     {
         var registration = Model.Registration;
-        if (!_refreshing && registration.IsKnown && Handlers.IsOn != registration.Handlers)
+        if (!_refreshing && Handlers.IsOn != registration.Handlers)
             await registration.SetHandlers(Handlers.IsOn);
     }
 }

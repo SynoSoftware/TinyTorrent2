@@ -51,7 +51,7 @@ public sealed partial class DatasetRow : UserControl
         _row.Content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
+            Spacing = Fluent.Size80,
             Children = { _work, _delete, _start },
         };
         Content = _row;

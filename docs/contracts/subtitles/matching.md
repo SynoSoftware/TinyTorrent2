@@ -36,7 +36,9 @@ so existing subtitles and accepted jobs govern whether a lookup is needed.
    reads the required ranges and computes the hash locally. For OpenSubtitles
    these are the first and last 64 KiB plus file size. A preallocated file's length
    is not proof of completion. Missing, inaccessible or changed files yield no
-   hash; neither torrent info hashes nor partial bytes substitute for it.
+   hash; neither torrent info hashes nor partial bytes substitute for it. The
+   search then uses the release name and the best guess, so a file that stays
+   unreadable does not hold the movie's search.
 5. Download and save a suitable result for each missing language immediately.
    Once that language is satisfied, stop searching for upgrades so background
    work cannot replace a subtitle the person is already using.
@@ -78,12 +80,12 @@ subtitle due, so they never delay one. Batch status counts movies across request
 One search serves a movie and language, however many extras are wanted. The
 first subtitle's job searches and ranks the candidates and downloads at once.
 Each extra becomes a pending job that holds its candidate's supplier reference
-and downloads without searching again. Find and automatic acceptance create
+and downloads without searching again. A Search batch and automatic acceptance create
 only first-subtitle jobs, while recorded extra files still follow their movie
 when it moves.
 
 The person's own subtitle work goes first: the Download Subtitle dialog's
-search and download, Find, Scan torrent folders, the account Check and a
+search and download, a Search batch, Scan torrent folders, the account Check and a
 change of the subtitle settings. When
 one waits for a worker's job, that job stops before its next search request,
 and its job stays due without a retry delay, so it runs again right after. A

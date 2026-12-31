@@ -140,9 +140,10 @@ both hides the arrow and disables Back. Page content and inspector state stay
 with their existing owners when navigating.
 
 A second window launch forwards Open to the existing application. Check its outcome
-before exiting. If forwarding fails before a WinUI window exists, a native
-Windows error dialog explains the failure; it does not create a second workspace
-or block the engine.
+before exiting. If forwarding fails, the second launch brings the open window to
+the front, because that window already says why the engine is unavailable and
+offers Restart; an error dialog would add a step. It does not create a second
+workspace or block the engine.
 
 ## Saved workspace
 
@@ -185,9 +186,9 @@ Resume all and Speed limits. **Owner ruling:** Speed limits opens Settings at
 the speed limits, as its search result does; there is no separate limits dialog,
 because two editors for one setting disagree about when it applies. Commands
 retain their selection availability and shortcuts. View contains checkable
-Filters and Toolbar items; Help contains About. Every menu item has a localized
-access key that is unique in its menu, as in other Windows applications: in
-English, Alt+F, X exits.
+Filters and Toolbar items; Help holds Check for updates and About. Every menu
+item has a localized access key that is unique in its menu, as in other Windows
+applications: in English, Alt+F, X exits.
 Add is available in File and through the existing keyboard and search paths.
 The first window has a 560 effective-pixel minimum height; its minimum width
 keeps the complete title-bar row usable, starting at 720 effective pixels. A
@@ -278,9 +279,7 @@ sortable in the table. Tracker information
 belongs in the selected torrent's inspector. TableView owns generic interaction.
 Settings opens from File and About from Help. Close and Exit
 are File commands and keep their existing pending-work and draft guards.
-Help places subtitle setup before application updates and About. Subtitle setup
-opens Settings directly at Subtitles through the existing category navigation,
-so the command never adds an introductory stop. The [Settings index card](settings.md#cards-and-categories) keeps its
+The [Settings index card](settings.md#cards-and-categories) keeps its
 approved introductory text and transitions.
 
 ## About and Credits

@@ -21,8 +21,8 @@ public sealed class FolderTree : INotifyPropertyChanged
     private readonly MainViewModel _main;
     private CancellationTokenSource _open = new();
 
-    // gozler's failure, which ends the tree until the page opens again, and
-    // the drives whose index is still being built or cannot keep up.
+    // gozler's failure, which ends the tree until the next visit to the page,
+    // and the drives whose index is still being built or cannot keep up.
     private DiskState? _failure;
     private readonly SortedSet<string> _indexing = new(StringComparer.OrdinalIgnoreCase);
     private readonly SortedSet<string> _stuck = new(StringComparer.OrdinalIgnoreCase);
@@ -38,6 +38,12 @@ public sealed class FolderTree : INotifyPropertyChanged
     internal event EventHandler<IReadOnlyList<FolderNode>>? Filled;
 
     public IReadOnlyList<FolderNode> Roots { get; private set; } = [];
+
+    /// <summary>
+    /// Whether gozler could not give the tree, or some of its drives were not
+    /// ready, so another read can show more.
+    /// </summary>
+    internal bool IsIncomplete => _failure is not null || _indexing.Count > 0 || _stuck.Count > 0;
 
     /// <summary>The roots of the drives in the tree, for the summary.</summary>
     internal IReadOnlyList<string> Drives => Roots.Select(root => root.Path).ToArray();

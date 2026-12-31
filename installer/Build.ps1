@@ -250,7 +250,7 @@ try {
         Check-Executable $file $expected $metadata.Company 'TinyTorrent'
     }
     $assembly = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path $publish "$window.dll")))
-    foreach ($symbol in 'ConfigureCapture', 'get_IsCaptureReview', '_captureDirectory', 'PrepareTiming', 'get_CanStartFeatures') {
+    foreach ($symbol in 'ConfigureCapture', 'get_IsCaptureReview', '_captureDirectory', 'PrepareTiming') {
         if ($assembly.Contains($symbol)) {
             throw "The published application contains diagnostic code ($symbol). The installer was not generated."
         }

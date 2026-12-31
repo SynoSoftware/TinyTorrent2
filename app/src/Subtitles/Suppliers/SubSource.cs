@@ -23,10 +23,8 @@ internal sealed partial class SubSource : ISupplier
     public Uri Terms { get; } = new("https://subsource.net/terms");
     public IReadOnlyDictionary<string, string> Codes => LanguageCodes;
 
-    public string Question(SubtitleLookup lookup)
-    {
-        var release = FileName.Interpret(lookup.FileName);
-        return JsonSerializer.Serialize(
+    public string Question(Release release, string fileName) =>
+        JsonSerializer.Serialize(
             new
             {
                 release.Title,
@@ -35,7 +33,6 @@ internal sealed partial class SubSource : ISupplier
                 release.Episodes,
             }
         );
-    }
 
     public string? BuiltInKey { get; } = ApiKey.BuiltIn("SubSourceKey");
 

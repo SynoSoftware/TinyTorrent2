@@ -132,59 +132,9 @@ public sealed class Notifications
         var torrentId = message.GetProperty("torrent_id").GetString() ?? string.Empty;
         var count = message.TryGetProperty("count", out var total) ? total.GetInt32() : 1;
         var @switch = message.GetProperty("switch").GetString();
-        // Only conditions and failures carry a folder.
+        // Only failures and a followed torrent carry a folder.
         string? Folder() =>
             message.GetProperty("folder").GetString() is { Length: > 0 } named ? named : null;
-        // A lasting problem shows in the message bar instead of a toast.
-        if (message.TryGetProperty("condition", out var condition) && condition.ValueKind == JsonValueKind.Object)
-        {
-            var key = condition.GetProperty("key").GetString()!;
-            var resolved = condition.GetProperty("change").GetString() == "resolved";
-            var cause = message.GetProperty("code").GetString() ?? string.Empty;
-            var reason = message.GetProperty("detail").GetString() ?? string.Empty;
-            // For the stopped condition the engine describes one torrent; for
-            // several it sends only the code they share, empty when their
-            // problems differ.
-            if (key == "missing")
-                _owner.ObserveMissing(
-                    resolved
-                        ? null
-                        : new MainViewModel.MissingCondition(
-                            name,
-                            message
-                                .GetProperty("questions")
-                                .EnumerateArray()
-                                .ToDictionary(
-                                    asked => asked.GetProperty("torrent_id").GetString()!,
-                                    asked => new Torrents.Question(
-                                        asked.GetProperty("question").GetUInt64(),
-                                        asked.GetProperty("files").GetInt32(),
-                                        asked.GetProperty("size").GetInt64()
-                                    )
-                                )
-                        )
-                );
-            else if (key != "stopped")
-                _owner.ObserveLocation(
-                    key,
-                    resolved
-                        ? null
-                        : new MainViewModel.LocationCondition(
-                            Folder() ?? string.Empty,
-                            reason.Length > 0 ? reason : null,
-                            count
-                        )
-                );
-            else if (resolved)
-                _owner.ObserveStopped(null);
-            else if (count == 1)
-                _owner.ObserveStopped(new MainViewModel.StoppedCondition.One(name, cause, reason));
-            else
-                _owner.ObserveStopped(
-                    new MainViewModel.StoppedCondition.Several(count, cause.Length > 0 ? cause : null)
-                );
-            return;
-        }
         if (kind == "completed")
             ShowCompletion(torrentId, name, @switch);
         else if (kind == "followed" && Folder() is { } followed)
@@ -273,7 +223,6 @@ public sealed class Notifications
             {
                 Toasts.Remove(toast);
                 _owner.RequestOpen(folder);
-                return Task.CompletedTask;
             },
             () => true
         );
@@ -344,7 +293,7 @@ public sealed class Notifications
             () =>
             {
                 Toasts.Remove(toast);
-                return _owner.RequestSettings(new(SettingsCategory.Plugins, "lookups"));
+                _owner.RequestSettings(new(SettingsCategory.Plugins, "lookups"));
             },
             () => true
         );

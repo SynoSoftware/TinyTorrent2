@@ -321,7 +321,7 @@ settings.
 disk discovery and to locate moved torrent files. It never replaces an installed
 Gozler and never runs a second service. Text that people read writes the name
 with a capital G; file, service and repository names keep their lowercase.
-_Avoid_: Find, which is the subtitle batch command.
+_Avoid_: Search, which is the subtitle batch command.
 
 **File presence**: the observed existence or absence of a file at its location,
 distinct from a torrent's continued claim to that file. An unavailable drive or
@@ -445,12 +445,12 @@ and outbound pacing remain binding after a local reset.
 
 **Force fetch**: the person's request for one fresh answer despite local
 protection. It does not clear history or bypass a provider's remote wait.
-Subtitles show it as Search again.
 
 **Library subtitle search**: the person's request to download subtitles for
 finished movies, chosen as New, Missing data or All selected. Its command is
-Find, which becomes Stop while the batch runs.
-_Avoid_: gozler, which is the program that disk discovery runs.
+Search, which becomes Stop while the batch runs.
+_Avoid_: gozler, which is the program that disk discovery runs; Library's search
+box, which filters the list by text.
 
 **Missing data**: unresolved questions, including both New and locally blocked
 ones. Subtitle matching options still determine what satisfies the request.

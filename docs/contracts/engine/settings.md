@@ -61,10 +61,13 @@ it does not unexpectedly throttle transfers. The interface owns the
 [speed-mode choices](../ui/settings.md#speed-limits).
 A fixed choice saves `schedule_enabled: false` with `limit_mode`; Weekly schedule
 enables the saved periods. Turning limits off keeps the caps the person typed.
-Outside scheduled periods, the schedule applies standard limits. Both pairs include LAN and loopback peers: global means all torrent
+Outside scheduled periods, the schedule applies standard limits. By default both
+pairs include LAN and loopback peers: global means all torrent
 traffic, with no undisclosed local-network exemption. The engine assigns every
 peer socket type to libtorrent's global peer class while retaining its other
 class defaults. This makes the displayed limits apply to local transfers too.
+With `limit_lan` off, the engine takes that assignment away, so both pairs leave
+LAN and loopback peers out.
 The deliberately small tray menu contains only its immediate session
 controls.
 
@@ -87,8 +90,11 @@ schedule's, so the adapter is the reason only when nothing else pauses
 transfers, and the window then offers Settings instead of Resume.
 
 Queue limits start at libtorrent's defaults: three downloads, five seeds and
-200 connections. Zero means unlimited in these controls. Ratio and seeding-time
-limits start disabled; reaching either pauses through the saved intent owner.
+200 connections. Zero means unlimited in these controls. The three seeding
+limits, a share ratio, a seeding time and an inactivity time without upload,
+start disabled. `seed_rule` decides whether a torrent must reach one of the
+limits that are set (`any`, the default) or all of them (`all`); then the engine
+pauses it through the saved intent owner.
 Automatic seed stopping waits until completion work has settled, because pausing
 between the final flush or move and finish-time verification can prevent that
 verification from running. Verification after the final-folder move also satisfies
@@ -104,7 +110,9 @@ large library neither floods the alert queue nor waits a timer interval between
 batches. A dropped status alert releases pending requests for retry on the next
 round. Replies update the ordinary torrent status,
 so policy reads one authority without holding up window commands.
-The ratio denominator is the greater of downloaded and verified bytes; seeding
+The ratio denominator is the greater of downloaded and verified bytes, and the
+Ratio column uses the same denominator, so the person can compare it with the
+limit; seeding
 time excludes paused time. Explicit Resume or Force of completed content saves a
 per-torrent exemption, so it does not pause again immediately or after restart.
 

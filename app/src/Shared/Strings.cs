@@ -218,8 +218,13 @@ public sealed class Strings
             ? string.Format(CultureInfo.CurrentCulture, format, values)
             : Get(group, key);
 
+    // French and Portuguese write zero in the singular.
     internal string FormatCount(string group, string key, long count, params object[] values) =>
-        Format(group, key + (count == 1 ? "_one" : "_other"), [count, .. values]);
+        Format(
+            group,
+            key + (count == 1 || count == 0 && Language is "fr" or "pt" ? "_one" : "_other"),
+            [count, .. values]
+        );
 
     public string Error(string code, string? detail)
     {
@@ -274,6 +279,10 @@ public sealed class Strings
     public string RateUnit(RateScale scale) =>
         Get("units", scale == RateScale.KibPerSecond ? "kib_per_second" : "mb_per_second");
 
+    /// <summary>A progress from 0 to 1 as a percentage, which reads 100% only when it is complete.</summary>
+    internal static string Percent(double progress) =>
+        (progress < 1 ? Math.Min(progress, .999) : progress).ToString("P1", CultureInfo.CurrentCulture);
+
     // A speed limit in bytes per second, or NoValue while it is not known.
     public string SpeedLimit(double? bytes)
     {
@@ -306,13 +315,10 @@ public sealed class Strings
         )
         && number >= 0;
 
+    // Refuses digit grouping, because where a dot groups digits, 2.5 typed for
+    // two and a half would read as 25.
     internal static bool TryNumber(string input, out double number) =>
-        double.TryParse(
-            input,
-            NumberStyles.Float | NumberStyles.AllowThousands,
-            CultureInfo.CurrentCulture,
-            out number
-        )
+        double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out number)
         && double.IsFinite(number)
         && number >= 0;
 

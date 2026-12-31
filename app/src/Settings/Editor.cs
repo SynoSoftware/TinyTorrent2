@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Net.NetworkInformation;
 using System.Text.Json;
+using Microsoft.UI.Dispatching;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Engine;
 using Syno.TinyTorrent.Shell;
@@ -293,6 +294,10 @@ public sealed partial class Editor : INotifyPropertyChanged
                 ? path
                 : Text.Get("settings", "watch_off_summary")
             : Strings.NoValue;
+    public string ExcludeSummary =>
+        Exclude.ConfirmedOn is { } exclude ? (exclude ? OnText : OffText) : Strings.NoValue;
+    public string RefreshIntervalSummary => Measure(RefreshInterval, "milliseconds");
+    public string MemorySummary => Measure(DiskBuffer, "mebibytes");
     public string CheckingSummary =>
         HashingThreads.ConfirmedNumber is { } threads
             ? Text.FormatCount("settings", "checking_threads", (int)threads)
@@ -323,6 +328,11 @@ public sealed partial class Editor : INotifyPropertyChanged
         setting.Condition?.Invoke() == false ? Text.Get("settings", disabled)
         : enabled is null ? string.Empty
         : Text.Get("settings", enabled);
+
+    private string Measure(Setting setting, string unit) =>
+        setting.ConfirmedText is { } value
+            ? value + " " + Text.Get("units", unit)
+            : Strings.NoValue;
 
     private string DurationText(Setting setting) =>
         setting.ConfirmedText is { } duration
@@ -387,7 +397,7 @@ public sealed partial class Editor : INotifyPropertyChanged
     /// <summary>Raised after a snapshot or a save changed a saved value.</summary>
     internal event EventHandler? Saved;
 
-    internal Editor(MainViewModel owner, PipeClient client)
+    internal Editor(MainViewModel owner, PipeClient client, DispatcherQueue dispatcher)
     {
         _owner = owner;
         _client = client;
@@ -399,7 +409,7 @@ public sealed partial class Editor : INotifyPropertyChanged
             error => error is CommandException
         );
         Registration = new(this, owner, client);
-        Overview = new(this, owner);
+        Overview = new(this, owner, dispatcher);
         Proxy = new(this, owner, client);
         Schedule = new(this);
         // Settings register in the order search lists them.
@@ -897,6 +907,15 @@ public sealed partial class Editor : INotifyPropertyChanged
                     .Select(adapter => new AdapterChoice(adapter.Id, adapter.Name))
                     .ToArray()
             );
+            // Each visit to Settings reads the adapters, and the same ones keep
+            // the list as it is, so it does not close under the person.
+            if (
+                Adapters
+                    .Where(choice => choice.AdapterId.Length > 0 && choice != _unavailableAdapter)
+                    .Select(choice => (choice.AdapterId, choice.Text))
+                    .SequenceEqual(choices.Select(choice => (choice.AdapterId, choice.Text)))
+            )
+                return;
             Adapters = (AdapterChoice[])[new(string.Empty, Text.Get("settings", "any_adapter")), .. choices];
             _unavailableAdapter = null;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Adapters)));
@@ -988,11 +1007,17 @@ public sealed partial class Editor : INotifyPropertyChanged
 
     public async Task PrepareLeave()
     {
-        var saves = All.Select(setting => setting.Depart()).ToArray();
+        var fields = DepartFields();
         var schedule = Schedule.Depart();
-        await Task.WhenAll(saves);
+        await fields;
         await schedule;
     }
+
+    /// <summary>
+    /// Finishes the input of every setting's own field, and leaves the open
+    /// period of the schedule as it is.
+    /// </summary>
+    internal Task DepartFields() => Task.WhenAll(All.Select(setting => setting.Depart()));
 
     public Task CancelDraft() => Schedule.Close();
 

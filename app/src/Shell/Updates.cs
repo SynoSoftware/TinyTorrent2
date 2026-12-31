@@ -140,8 +140,6 @@ internal sealed class Updates
     {
         // So a manual check keeps the version that an earlier one found.
         await Load();
-        _releaseCheck = new(DateTimeOffset.UtcNow, _releaseCheck?.Version);
-        await SaveCheck(_releaseCheck);
         var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         _request = cancellation;
         var work = new CancellableWork(
@@ -163,6 +161,9 @@ internal sealed class Updates
                 operation.Outcome = WorkOutcome.Cancelled;
                 return;
             }
+            // Saved before the request, so one that fails is still the day's check.
+            _releaseCheck = new(DateTimeOffset.UtcNow, _releaseCheck?.Version);
+            await SaveCheck(_releaseCheck);
             using var release = await Release.Latest(_http, App.Repository, work.Token);
             if (!CanCheck || automatic && !_setting.IsOn)
             {
@@ -186,10 +187,12 @@ internal sealed class Updates
         }
         catch (OperationCanceledException)
         {
-            // Only the person's Cancel shows Cancelling; the timeout, Observe
-            // and Close cancel the token directly and fail the check.
-            operation.Outcome = work.IsCancelling ? WorkOutcome.Cancelled : WorkOutcome.Failed;
-            if (!work.IsCancelling)
+            // The person stops a check with Cancel, or an automatic one by
+            // turning its setting off. The timeout, a lost route and Close
+            // fail it.
+            var stopped = work.IsCancelling || automatic && !_setting.IsOn;
+            operation.Outcome = stopped ? WorkOutcome.Cancelled : WorkOutcome.Failed;
+            if (!stopped)
                 operation.Error = new UpdateException(UpdateFailure.Unavailable);
             Debug.WriteLine("Update check cancelled.");
         }
@@ -277,13 +280,15 @@ internal sealed class Updates
                 )
             );
             // OPEN tells Setup to open the window again, not only the engine.
+            // OFFLINE stops its own downloads, which would not use the chosen
+            // route. Setup shows its errors itself, because it closes this
+            // window before it replaces the files.
+            var options = "/SILENT /NORESTART /OPEN=1";
+            if (!_http.IsDirect)
+                options += " /OFFLINE=1";
             using var setup =
-                Process.Start(
-                    new ProcessStartInfo(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /OPEN=1")
-                    {
-                        UseShellExecute = false,
-                    }
-                ) ?? throw new UpdateException(UpdateFailure.Setup);
+                Process.Start(new ProcessStartInfo(path, options) { UseShellExecute = false })
+                ?? throw new UpdateException(UpdateFailure.Setup);
             await setup.WaitForExitAsync(CancellationToken.None);
             if (setup.ExitCode != 0)
             {

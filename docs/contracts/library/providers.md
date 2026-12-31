@@ -19,10 +19,13 @@ Default provider selection is exclusive, so changing it cancels automatic
 work belonging to the previous provider. Accepted manual work keeps its chosen
 provider and continues. The background sweep asks the online provider first,
 while its automatic downloads are on, and then the IMDb data for the files it
-did not identify. Both use the same identification workflow; TMDB and the IMDb
-data also support series and episodes, and the others support movies only.
-An earlier version saved IMDb as a provider; Library starts that choice as the
-first online provider with automatic downloads off.
+did not identify. While the online provider waits for a retry time, the IMDb
+data identifies the files on screen, so the person sees titles and ratings
+meanwhile; the online provider takes its turn again when the wait ends. Both
+use the same identification workflow; TMDB and the IMDb data also support series
+and episodes, and the others support movies only. An earlier version saved IMDb
+as a provider; Library starts that choice as the first online provider with
+automatic downloads off.
 
 The providers differ in what they return:
 
@@ -63,7 +66,8 @@ synopsis and cast.
 **Owner ruling: downloaded IMDb data rates every video it can name, whatever
 the provider.** A movie or episode whose provider returned its IMDb ID shows
 the IMDb rating from that data, which is newer than a provider's saved rating.
-TMDB returns no IMDb rating, so its movies get one this way. A video without
+TMDB returns no IMDb rating, so its movies and episodes get one this way; an
+episode shows its series' rating. A video without
 an IMDb ID, because no provider matched it, automatic downloads are off, or the
 provider gave none, is found in the data by its file name, as
 [rating by file name](../imdb-datasets.md#rating-by-file-name) describes. That
@@ -264,29 +268,31 @@ and removing IMDb changes them too.
 #### Identification order
 
 Library owns automatic identification, and SQLite answers before the provider.
-It first reads the saved choices of the provider's catalogue whose title or
-original title has the release title's key (`FileName.TitleKey`), through an
-index on each.
-One saved choice of the release's kind and year is described without a search.
-Otherwise it searches the provider for the release's title, keeps choices of
-the release's kind whose title or original title and year agree, and describes
-the one remaining choice. When the search keeps none, one saved choice still
-answers before the lookup reports no match. A saved choice decides alone only
-with the year, because without it the provider's search could list a second
-movie of the same title that no page has shown yet. The description must agree
-with that choice, because a search result can lack its year or carry a looser
-title. A provider whose `Kinds` lack the release's kind is not asked. The
+Saved information about one movie with the release's title and year answers
+without a search. Otherwise Library searches the provider for the release's
+title, keeps choices of the release's kind whose title or original title and
+year agree, and describes the one remaining choice. The complete answer of an
+earlier search is saved, also across sessions, and answers the same search
+without a request. The description must agree with that choice, because a
+search result can lack its year or carry a looser title. When a search gives no
+match, Library marks the answer that it used, so
+[Reset search protection](../search-protection/reset.md) lets the provider be
+asked again. A provider whose `Kinds` lack the release's kind is not asked. The
 series hint comes from Library's current, accepted sibling decisions, and
 Library describes it directly. Library describes a series choice only for a
 file whose name gives a season, and refuses any other as `EpisodeRequired`. No
 unique match ends the attempt as a miss, so restarting does not repeat the
 lookup. `Describe` returns information or a failure; it does not return null.
 
-An automatic search runs once a session, and the files of one movie reuse its
-result. Fetch metadata's dialog always searches again, because the person
-repeats a search after an empty or failed answer. It lists the saved choices of
-the typed title with the search results, and only those when the provider
-fails.
+The files of one movie reuse one search answer. Saved choices serve only Fetch
+metadata's dialog: they come from every page that listed the title, so they can
+miss another movie of that title and never decide a match. The dialog reads the
+choices of the provider's catalogue whose title or original title has the
+searched title's key (`FileName.TitleKey`), through an index on each. Its first
+search lists them with the search results, and lists them alone when the
+provider fails or waits. That search uses a saved answer. A search that the
+person starts there lists only its own results, and asks the provider again
+when the file already has metadata or the person overrides a local block.
 
 #### Lookup execution and failures
 
@@ -337,15 +343,16 @@ which [search protection](../search-protection.md) counts. The sweep starts only
 after the delay that observing files creates for it and for the subtitle
 worker.
 
-A miss permits background work on the next eligible file. A provider failure
-with a retry time suspends background work until that time; without one, it
-suspends automatic work until explicit Retry or a relevant configuration
-change. This prevents a blocked provider receiving the same request for every
-file. An on-demand failure ends the attempt without scheduling another request.
-A later explicit request before a retry deadline reports the remaining wait
-without contacting the provider. Library owns these decisions and cancellable
-waits; adapters own no retry loop. The shared HTTP path reads each reply and
-records its hold once, as
+A miss permits background work on the next eligible file. A failure with a
+retry time suspends the background work of that provider until that time;
+without one, it suspends the provider's automatic work until explicit Retry, a
+later success or a relevant configuration change, which for the IMDb data is a
+new download. This prevents a blocked provider receiving the same request for
+every file, and the other source continues. An on-demand failure ends the
+attempt without scheduling another request. A later explicit request before a
+retry deadline reports the remaining wait without contacting the provider.
+Library owns these decisions and cancellable waits; adapters own no retry loop.
+The shared HTTP path reads each reply and records its hold once, as
 [search protection](../search-protection.md#answers-holds-and-recovery) lists,
 and a failure's retry time is that hold's. The full retry deadline is kept and
 each cancellable worker wait is bounded, because a valid long provider delay

@@ -6,13 +6,13 @@
   xmlns:table="using:Syno.TableView"
   xmlns:local="using:Syno.TinyTorrent.Controls"
 >
-  <Grid RowSpacing="12">
+  <Grid RowSpacing="{StaticResource Size120}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <Grid x:Name="Toolbar" ColumnSpacing="12">
+    <Grid x:Name="Toolbar" ColumnSpacing="{StaticResource Size120}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -21,9 +21,12 @@
       <TextBlock
         Text="{x:Bind Model.Summary, Mode=OneWay}"
         Style="{StaticResource TinyTorrentBodyTextStyle}"
-        VerticalAlignment="Center"
       />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+      <StackPanel
+        Grid.Column="1"
+        Orientation="Horizontal"
+        Spacing="{StaticResource Size80}"
+      >
         <Button
           Style="{StaticResource TinyTorrentSubtleButtonStyle}"
           Click="OnExpand"
@@ -68,7 +71,7 @@
       <table:Table.Columns>
         <table:Column x:Name="NameColumn" Id="name" Width="360" CellAlignment="Stretch">
           <table:Column.Header>
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size80}">
               <CheckBox
                 x:Name="All"
                 IsChecked="{x:Bind Model.AllMatching, Mode=OneWay}"
@@ -85,7 +88,7 @@
           </table:Column.Header>
           <table:Column.CellTemplate>
             <DataTemplate x:DataType="local:FileNode">
-              <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind PathTip}">
+              <Grid ColumnSpacing="{StaticResource Size80}" ToolTipService.ToolTip="{x:Bind PathTip}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="Auto" />
@@ -94,7 +97,9 @@
                 </Grid.ColumnDefinitions>
                 <CheckBox
                   MinWidth="0"
-                  IsChecked="{x:Bind Wanted, Mode=TwoWay}"
+                  IsChecked="{x:Bind Wanted, Mode=OneWay}"
+                  Tag="{x:Bind}"
+                  Click="OnWanted"
                   IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
                   AutomationProperties.Name="{x:Bind Path}"
                 />
@@ -110,8 +115,6 @@
                   Grid.Column="2"
                   Text="{x:Bind Name}"
                   Style="{StaticResource TinyTorrentIdentityTextStyle}"
-                  VerticalAlignment="Center"
-                  TextTrimming="CharacterEllipsis"
                   local:Trimming.ShowsToolTip="{x:Bind IsTopLevel}"
                 />
                 <ProgressRing
@@ -144,7 +147,7 @@
         <table:Column x:Name="ProgressColumn" Id="progress" Width="148" CanShrink="False" CellAlignment="Stretch">
           <table:Column.CellTemplate>
             <DataTemplate x:DataType="local:FileNode">
-              <Grid VerticalAlignment="Center" RowSpacing="4">
+              <Grid VerticalAlignment="Center" RowSpacing="{StaticResource Size40}">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />

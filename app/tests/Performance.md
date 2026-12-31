@@ -150,10 +150,12 @@ pwsh -NoProfile -File .\app\tests\Capture.ps1 -Review performance-selection -Con
 
 The native desktop-input procedure described below is retained for its existing
 evidence and safety guards. **Do not run it on the owner's desktop.** `-InputOnly`
-alone still sends global input. PresentMon 2.3.1 records ETW presentation events
-passively; it does not supply benchmark gestures. Recorder-only work is separate
-from `Capture.ps1`, uses existing ETW rights only, and permits no further UAC,
-elevation or permission changes. Do not capture screenshots or video.
+alone still sends global input, so `Capture.ps1` refuses a performance review
+without `-Replay` unless `-DesktopInput` allows it. PresentMon 2.3.1 records ETW
+presentation events passively; it does not supply benchmark gestures.
+Recorder-only work is separate from `Capture.ps1`, uses existing ETW rights
+only, and permits no further UAC, elevation or permission changes. Do not
+capture screenshots or video.
 
 The visible 1920×1080 journey uses 50 disposable torrents: 40 have 50–1,000
 leechers, seven have 1,000–3,000, and three have 3,000; each has twice as many
@@ -277,11 +279,11 @@ present. `-InputOnly` validates the same scenarios without a recorder or UAC;
 it produces diagnostic timings and no displayed-FPS verdict. A failed recorder
 run remains failed and waits for its safety timer to finish cleanup, without
 requesting another elevation.
-Use `-Review performance-selection -InputOnly -Configuration Release` to repeat
-only the docked-map, selection and marquee cases without elevation or replaying
-the unchanged full-screen journeys. Render-only reports identify that limitation.
-Use `-Review performance-map` for the full-screen cases alone; add `-InputOnly`
-for draw timings without a display recorder. Both modes use the full 50-torrent fixture.
+Use `-Review performance-selection -InputOnly -DesktopInput -Configuration Release`
+to repeat only the docked-map, selection and marquee cases without elevation or
+replaying the unchanged full-screen journeys. Render-only reports identify that
+limitation. Use `-Review performance-map -DesktopInput` for the full-screen cases
+alone; add `-InputOnly` for draw timings without a display recorder. Both modes use the full 50-torrent fixture.
 The full journey stops if returning to the docked map leaves it blank. The focused
 mode measures a fresh docked view; retain the transition failure as a separate finding.
 Scenario-ready time includes current peer rows; first-render time separately

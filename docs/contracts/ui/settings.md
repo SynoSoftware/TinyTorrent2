@@ -14,12 +14,12 @@ connected-server scopes in this local product.
 not to offer this setting, so later work does not add it back. New downloads use
 libtorrent's default sparse files.
 
-**Owner ruling: the Settings page background is the window's acrylic with two
+**Owner ruling: the Settings page background is the window's background with two
 translucent gear marks.** The page sets no background of its own, so the
-window's background, acrylic by default, shows between and around the cards. Two large Segoe Cog glyphs
-in the accent colour overhang the top-left and bottom-right corners behind the
-content, at 4% opacity in the light theme and 3% in the dark theme, and hidden
-in High Contrast. They take no input and screen readers skip them. This is the
+background that the person chose in Settings shows between and around the cards.
+Two large Segoe Cog glyphs in the accent colour overhang the top-left and
+bottom-right corners behind the content, at 4% opacity in the light theme and 3%
+in the dark theme, and hidden in High Contrast. They take no input and screen readers skip them. This is the
 owner's chosen look for the page, and nothing in the layout depends on it, so a
 redesign that does not know about it deletes it. A change to the page keeps
 both; only the owner removes them.
@@ -108,8 +108,8 @@ values and the single-line page title keep their full text in tooltips. A fact
 reads like a Windows Settings header fact: a Body Strong label above a Body
 value, both using the 14-DIP `BodyTextBlockFontSize` token. Neutral values use
 the secondary text brush rather than smaller type, so they stay readable.
-The header's summary and fact pairs use `TinyTorrentTitleDetailSpacing` from
-`App.xaml` between their lines, so their spacing changes in one place.
+The header's summary and fact pairs both have `Size120` between their lines, so
+they look alike.
 A Statistic icon sits at its native size in a shared square centred on both
 lines. Tight text bounds align the text blocks by their visible capitals and
 baselines, rather than the font's leading, so the Home title and its facts
@@ -198,7 +198,8 @@ Transfers contains Download locations, Adding torrents, Queue, Seeding limits,
 Watched folder, and Skip files. Skip files
 hides its pattern editor while off, retaining the saved patterns. Network begins with adapter
 and proxy cards, then peer connections; advanced groups contain encryption,
-discovery and incoming connections. The running torrents share the peer
+discovery and incoming connections. Each visit to Settings reads the adapters
+again, because a VPN's adapter can exist only while it is connected. The running torrents share the peer
 connections, so Queue's collapsed summary ends with the connection limit and
 its last row is a link to Peer connections that shows their summary. Library settings use collapsed Media
 discovery, Video information, Subtitles and Search protection expanders to keep
@@ -271,9 +272,9 @@ engine snapshot. The picker shows a pending choice at once,
 keeps that choice focusable and temporarily disables the other choices. The
 rest of the page shows the engine's confirmed choice, so it changes once, when
 the choice applies.
-Failure restores the confirmed selection and appears beside it; recovery clears
-an obsolete connection error. Native keyboard and accessibility behavior is
-retained. Colour is not the indication of applied limits.
+Failure restores the confirmed selection and is a notification, as every
+unsaved setting is; recovery clears an obsolete connection error. Native
+keyboard and accessibility behavior is retained. Colour is not the indication of applied limits.
 
 Speed limits puts Limits to use before equally sized Standard and Alternative
 profiles, then Connection setup. Both profiles remain editable in every mode,
@@ -451,8 +452,7 @@ remain visible, because the connection cap decides how fast the running torrents
 download together.
 Advanced reveals listening port and router mapping, peer protocols and discovery,
 connection attempt rate, slow-torrent thresholds, bandwidth accounting,
-allocation, exclusion patterns, and
-storage, checking, refresh, and history tuning. Switch is ordinary when
+exclusion patterns, and storage, checking, refresh, and history tuning. Switch is ordinary when
 another TinyTorrent copy owns startup, because otherwise the visible switch
 cannot select this copy.
 Closing offers confirmation before Exit stops active transfers;
@@ -531,8 +531,8 @@ at a time: opening a period closes the one open before, as one expander at a
 time stays open, so the page never holds two unfinished periods. Each period's
 header describes its days, times and mode. The native expander owns its arrow
 and content visibility; opening a period does not replace the control. Its
-content holds the mode ComboBox, days, start and end times, duration and Delete,
-so editing controls do not compete with the header's expand gesture.
+content holds the mode's two radio buttons, days, start and end times, duration
+and Delete, so editing controls do not compete with the header's expand gesture.
 Every change applies at once, like every other setting, so the
 editor has no Save or Cancel. Input the schedule cannot take, such as a period
 with no day or a duplicate of another period, stays on screen beside its error.
@@ -540,8 +540,10 @@ Closing the period or leaving Settings drops that invalid input. Settings
 navigation continues immediately while valid input saves in the background.
 Closing or switching periods, Add and Delete apply valid input made during an
 earlier save before replacing the editor, so save timing cannot discard a change.
-Period changes
-run in the order they are asked for, so a click made during one is never lost.
+Period changes run in the order they are asked for, so the week takes clicks,
+drags, keys and the context menu while a period saves. An Add or Delete that finishes first ends a
+change still waiting for a saved period, because that change could then reach
+another period.
 Add saves Monday to Friday, 09:00 to 17:00, with alternative limits, and opens
 it; when the schedule already holds that period, Add opens it instead.
 The scheduler is one control embedded in Settings, sharing its period and
@@ -587,7 +589,8 @@ without a navigation delay.
 Full-day descriptions say All day rather than midnight to midnight, and a
 period's length reads as every length of time does, so a full day is one day.
 Each period has days, start/end times, and a choice of alternative limits
-or pause, edited with native checkboxes, TimePicker controls, and a ComboBox.
+or pause, edited with native checkboxes, TimePicker controls, and radio buttons,
+which show both modes at once.
 Standard limits apply outside periods; pause takes precedence on overlap. Overnight
 periods end on the following day. Weekly schedule is not chosen by default; the
 schedule repeats in local time. Its engine owner preserves torrents paused individually and manual
@@ -599,8 +602,11 @@ Settings offers a Start when I sign in switch and an Open torrents with
 TinyTorrent switch covering `.torrent` files and magnet links. Both call the
 engine's [registration owner](../engine/lifetime.md#windows-registration) and show its
 observed state, which Editor's `Registration` keeps for General, Home and the
-Settings header, so the three never disagree. Each switch works at once and
-never opens Windows Settings
+Settings header, so the three never disagree. Each visit to Settings reads it
+again, because Windows Settings and other apps change it. Until the engine first
+answers, the switches are disabled and their state and the app names show an em
+dash, because Off or No default app set could be false. Each switch works at
+once and never opens Windows Settings
 ([owner ruling](../engine/lifetime.md#windows-registration)). The handler switch is on only
 while Windows opens both kinds with TinyTorrent; turning it on registers the
 current copy and makes it the default for both. Two read-only rows under the

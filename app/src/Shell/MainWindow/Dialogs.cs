@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Syno.TinyTorrent.Controls;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Torrents;
 
@@ -63,6 +64,15 @@ public sealed partial class MainWindow
         ShowDeferredUnfinished();
         ShowDeferredAdd();
         return completed;
+    }
+
+    // Completes at once while no dialog is open.
+    private async Task DialogsClosed()
+    {
+        while (_interaction is { } interaction)
+        {
+            await interaction.Completion.Task;
+        }
     }
 
     // The engine holds the unfinished work until it is answered, so this dialog
@@ -314,6 +324,9 @@ public sealed partial class MainWindow
             case ClosePolicy.Save:
                 return await draft.Submit();
             case ClosePolicy.Ask question:
+                // The person can close or exit from the taskbar or the tray
+                // while the window is minimized, where a question is not seen.
+                BringToFront();
                 return await AskDraft(draft, question);
             default:
                 await draft.Discard();
@@ -458,7 +471,7 @@ public sealed partial class MainWindow
         IEnumerable<string>? support = null
     )
     {
-        var lines = new StackPanel { Spacing = 4 };
+        var lines = new StackPanel { Spacing = Fluent.Size40 };
         foreach (var text in facts)
             lines.Children.Add(Line(text));
         foreach (var text in support ?? [])
@@ -486,7 +499,7 @@ public sealed partial class MainWindow
         Grid.SetColumn(path, 1);
         return new Grid
         {
-            ColumnSpacing = 8,
+            ColumnSpacing = Fluent.Size80,
             ColumnDefinitions =
             {
                 new ColumnDefinition { Width = GridLength.Auto },

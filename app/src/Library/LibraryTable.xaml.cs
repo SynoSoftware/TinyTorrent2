@@ -90,7 +90,7 @@ public sealed partial class LibraryTable : UserControl
         foreach (var column in table.Columns)
             column.DisplayName = _model.Text.Get(
                 "library",
-                column.Id == "title" ? "content_title" : column.Id!
+                column.Id == Definition.Title.Id ? "content_title" : column.Id!
             );
         if (table.IsEnabled && _model.Rows.Count == 0 && _model.EmptyText.Length > 0)
         {
@@ -130,118 +130,24 @@ public sealed partial class LibraryTable : UserControl
         _configuration = _model.RowsConfiguration;
         var table = new Table();
         AutomationProperties.SetAutomationId(table, "LibraryTable");
-        var columns = Columns(_configuration);
-        for (var index = 0; index < columns.Length; index++)
-        {
-            var (id, shown) = columns[index];
-            table.Columns.Add(Define(id, shown, canHide: index > 0));
-        }
         var schema = table.Schema<LibraryRow>().Key(row => row.Entry.EntryId);
-        foreach (var column in table.Columns)
+        foreach (var (definition, shown) in Columns(_configuration))
         {
-            if (RatingSource.All.FirstOrDefault(source => source.Id == column.Id) is { } rating)
+            var column = new Column
             {
-                schema.SortKey(column, row => rating.Read(row.Entry.Ratings)?.Value);
-                continue;
-            }
-            switch (column.Id)
+                Id = definition.Id,
+                CellTemplate = (DataTemplate)Resources[definition.Template],
+                CellAlignment = definition.Alignment,
+                CanShrink = definition.CanShrink,
+                CanHide = table.Columns.Count > 0,
+                IsVisible = shown,
+            };
+            if (definition.Width is { } width)
             {
-                case "size":
-                    schema.SortKey(column, row => row.Entry.Size);
-                    break;
-                case "year":
-                    schema.SortKey(column, row => row.Entry.Year);
-                    break;
-                case "track":
-                    schema.SortKey(column, row => row.Entry.Track);
-                    break;
-                case "duration":
-                    schema.SortKey(column, row => row.Entry.Duration);
-                    break;
-                case "bitrate":
-                    schema.SortKey(column, row => row.Entry.Bitrate);
-                    break;
-                case "resolution":
-                    schema.SortKey(
-                        column,
-                        row =>
-                            row.Entry.Width is { } width && row.Entry.Height is { } height
-                                ? (long?)width * height
-                                : null
-                    );
-                    break;
-                case "modified":
-                    schema.SortKey(column, row => row.Entry.Modified);
-                    break;
-                case "artist":
-                    schema.SortKey(column, row => row, ArtistOrder.Instance);
-                    break;
-                case "name":
-                    schema.SortKey(
-                        column,
-                        row => row.Name,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                case "folder":
-                    schema.SortKey(
-                        column,
-                        row => row.Folder,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                case "title":
-                    schema.SortKey(
-                        column,
-                        row => row.Title,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                case "type":
-                    schema.SortKey(
-                        column,
-                        row => row.Type,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                case "genres":
-                    schema.SortKey(
-                        column,
-                        row => row.Genres,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                case "cast":
-                    schema.SortKey(
-                        column,
-                        row => row.Cast,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                case "album":
-                    schema.SortKey(
-                        column,
-                        row => row.Album,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                case "subtitles":
-                    schema.SortKey(
-                        column,
-                        row => row.Subtitles,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                case "kind":
-                    schema.SortKey(
-                        column,
-                        row => row.Kind,
-                        StringComparer.CurrentCultureIgnoreCase
-                    );
-                    break;
-                default:
-                    throw new InvalidOperationException($"Unknown Library column: {column.Id}");
+                column.Width = width;
             }
+            table.Columns.Add(column);
+            definition.Sort(schema, column);
         }
         table.SelectionChanged += (sender, selection) =>
         {
@@ -257,16 +163,11 @@ public sealed partial class LibraryTable : UserControl
         };
         table.ItemInvoked += (_, _) => _model.Properties.Execute(null);
         table.ItemContextRequested += (_, args) => ItemContextRequested?.Invoke(this, args);
-        table.Sort = new Sort(
-            table.Columns.First(column =>
-                column.Id
-                == (
-                    _configuration == LibraryConfiguration.Music ? "artist"
-                    : _configuration == LibraryConfiguration.Videos ? "title"
-                    : "name"
-                )
-            )
-        );
+        var sorted =
+            _configuration == LibraryConfiguration.Music ? Definition.Artist
+            : _configuration == LibraryConfiguration.Videos ? Definition.Title
+            : Definition.Name;
+        table.Sort = new Sort(table.Columns.First(column => column.Id == sorted.Id));
         if (Layouts.TryGetValue(_configuration, out var layout))
             table.Layout = layout;
         _table = table;
@@ -274,140 +175,155 @@ public sealed partial class LibraryTable : UserControl
 
     // Each configuration's columns in their default order. The first one
     // cannot be hidden.
-    private static (string Id, bool Shown)[] Columns(LibraryConfiguration configuration) =>
+    private static (Definition Definition, bool Shown)[] Columns(
+        LibraryConfiguration configuration
+    ) =>
         configuration switch
         {
             LibraryConfiguration.Videos =>
             [
-                ("title", true),
-                ("type", true),
-                ("year", true),
-                ("duration", true),
-                ("resolution", false),
-                ("bitrate", false),
-                ("subtitles", true),
-                ("imdb", true),
-                ("tmdb", true),
-                ("rottentomatoes", true),
-                ("popcornmeter", true),
-                ("metacritic", false),
-                ("genres", true),
-                ("cast", false),
-                ("size", false),
-                ("name", false),
-                ("folder", false),
-                ("modified", false),
+                (Definition.Title, true),
+                (Definition.Type, true),
+                (Definition.Year, true),
+                (Definition.Duration, true),
+                (Definition.Resolution, false),
+                (Definition.Bitrate, false),
+                (Definition.Subtitles, true),
+                (Definition.Imdb, true),
+                (Definition.Tmdb, true),
+                (Definition.RottenTomatoes, true),
+                (Definition.Popcornmeter, true),
+                (Definition.Metacritic, false),
+                (Definition.Genres, true),
+                (Definition.Cast, false),
+                (Definition.Size, false),
+                (Definition.Name, false),
+                (Definition.Folder, false),
+                (Definition.Modified, false),
             ],
             LibraryConfiguration.Music =>
             [
-                ("title", true),
-                ("artist", true),
-                ("album", true),
-                ("track", true),
-                ("duration", true),
-                ("year", true),
-                ("bitrate", false),
-                ("genres", false),
-                ("name", false),
-                ("folder", false),
-                ("size", false),
-                ("modified", false),
+                (Definition.Title, true),
+                (Definition.Artist, true),
+                (Definition.Album, true),
+                (Definition.Track, true),
+                (Definition.Duration, true),
+                (Definition.Year, true),
+                (Definition.Bitrate, false),
+                (Definition.Genres, false),
+                (Definition.Name, false),
+                (Definition.Folder, false),
+                (Definition.Size, false),
+                (Definition.Modified, false),
             ],
             LibraryConfiguration.Files =>
             [
-                ("name", true),
-                ("folder", true),
-                ("size", true),
-                ("modified", true),
-                ("kind", false),
-                ("title", false),
-                ("duration", false),
-                ("resolution", false),
-                ("bitrate", false),
+                (Definition.Name, true),
+                (Definition.Folder, true),
+                (Definition.Size, true),
+                (Definition.Modified, true),
+                (Definition.Kind, false),
+                (Definition.Title, false),
+                (Definition.Duration, false),
+                (Definition.Resolution, false),
+                (Definition.Bitrate, false),
             ],
             _ => throw new InvalidOperationException("Unknown Library configuration."),
         };
 
-    private Column Define(string id, bool shown, bool canHide)
+    // One column that the views can show. Saved layouts name a column by its
+    // ID, so an ID stays the same. Template names the cell's template in XAML,
+    // and Sort gives the column its sort key.
+    private sealed record Definition(
+        string Id,
+        string Template,
+        Action<Schema<LibraryRow>, Column> Sort
+    )
     {
-        var column = id switch
-        {
-            "title" => new Column { CellTemplate = Cell("Title"), Width = 300 },
-            "name" => new Column { CellTemplate = Cell("Name"), Width = 300 },
-            "folder" => new Column { CellTemplate = Cell("Folder"), Width = 300 },
-            "type" => new Column { CellTemplate = Cell("Type"), CanShrink = false },
-            "year" => new Column { CellTemplate = Cell("Year"), CanShrink = false },
-            "resolution" => new Column { CellTemplate = Cell("Resolution"), CanShrink = false },
-            "subtitles" => new Column { CellTemplate = Cell("Subtitles"), CanShrink = false },
-            "modified" => new Column { CellTemplate = Cell("Modified"), CanShrink = false },
-            "kind" => new Column { CellTemplate = Cell("Kind"), CanShrink = false },
-            "track" => new Column { CellTemplate = Cell("Track"), CanShrink = false },
-            "duration" => new Column
+        internal static Definition Title { get; } =
+            Text("title", "Title", row => row.Title) with { Width = 300 };
+        internal static Definition Name { get; } =
+            Text("name", "Name", row => row.Name) with { Width = 300 };
+        internal static Definition Folder { get; } =
+            Text("folder", "Folder", row => row.Folder) with { Width = 300 };
+        internal static Definition Genres { get; } = Text("genres", "Genres", row => row.Genres);
+        internal static Definition Cast { get; } = Text("cast", "Cast", row => row.Cast);
+        internal static Definition Album { get; } = Text("album", "Album", row => row.Album);
+        internal static Definition Artist { get; } =
+            new(
+                "artist",
+                "Artist",
+                (schema, column) => schema.SortKey(column, row => row, ArtistOrder.Instance)
+            );
+        internal static Definition Type { get; } =
+            Text("type", "Type", row => row.Type) with { CanShrink = false };
+        internal static Definition Subtitles { get; } =
+            Text("subtitles", "Subtitles", row => row.Subtitles) with { CanShrink = false };
+        internal static Definition Kind { get; } =
+            Text("kind", "Kind", row => row.Kind) with { CanShrink = false };
+        internal static Definition Year { get; } = Value("year", "Year", row => row.Entry.Year);
+        internal static Definition Track { get; } = Value("track", "Track", row => row.Entry.Track);
+        internal static Definition Modified { get; } =
+            Value("modified", "Modified", row => row.Entry.Modified);
+        internal static Definition Resolution { get; } =
+            Value(
+                "resolution",
+                "Resolution",
+                row =>
+                    row.Entry.Width is { } width && row.Entry.Height is { } height
+                        ? (long?)width * height
+                        : null
+            );
+        internal static Definition Duration { get; } =
+            Value("duration", "Duration", row => row.Entry.Duration) with
             {
-                CellTemplate = Cell("Duration"),
-                CanShrink = false,
-                CellAlignment = HorizontalAlignment.Right,
-            },
-            "bitrate" => new Column
+                Alignment = HorizontalAlignment.Right,
+            };
+        internal static Definition Bitrate { get; } =
+            Value("bitrate", "Bitrate", row => row.Entry.Bitrate) with
             {
-                CellTemplate = Cell("Bitrate"),
-                CanShrink = false,
-                CellAlignment = HorizontalAlignment.Right,
-            },
-            "size" => new Column
+                Alignment = HorizontalAlignment.Right,
+            };
+        internal static Definition Size { get; } =
+            Value("size", "Size", row => row.Entry.Size) with
             {
-                CellTemplate = Cell("Size"),
-                CanShrink = false,
+                Alignment = HorizontalAlignment.Right,
                 Width = 110,
-                CellAlignment = HorizontalAlignment.Right,
-            },
-            "imdb" => new Column
-            {
-                CellTemplate = Cell("ImdbRating"),
-                CanShrink = false,
-                Width = 110,
-                CellAlignment = HorizontalAlignment.Right,
-            },
-            "tmdb" => new Column
-            {
-                CellTemplate = Cell("TmdbRating"),
-                CanShrink = false,
-                Width = 110,
-                CellAlignment = HorizontalAlignment.Right,
-            },
-            "metacritic" => new Column
-            {
-                CellTemplate = Cell("MetacriticRating"),
-                CanShrink = false,
-                Width = 110,
-                CellAlignment = HorizontalAlignment.Right,
-            },
-            "rottentomatoes" => new Column
-            {
-                CellTemplate = Cell("RottenTomatoesRating"),
-                CanShrink = false,
-                Width = 140,
-                CellAlignment = HorizontalAlignment.Right,
-            },
-            "popcornmeter" => new Column
-            {
-                CellTemplate = Cell("PopcornmeterRating"),
-                CanShrink = false,
-                Width = 120,
-                CellAlignment = HorizontalAlignment.Right,
-            },
-            "genres" => new Column { CellTemplate = Cell("Genres") },
-            "cast" => new Column { CellTemplate = Cell("Cast") },
-            "artist" => new Column { CellTemplate = Cell("Artist") },
-            "album" => new Column { CellTemplate = Cell("Album") },
-            _ => throw new InvalidOperationException($"Unknown Library column: {id}"),
-        };
-        column.Id = id;
-        column.IsVisible = shown;
-        column.CanHide = canHide;
-        return column;
+            };
+        internal static Definition Imdb { get; } = Rating(RatingSource.Imdb, "ImdbRating", 110);
+        internal static Definition Tmdb { get; } = Rating(RatingSource.Tmdb, "TmdbRating", 110);
+        internal static Definition RottenTomatoes { get; } =
+            Rating(RatingSource.RottenTomatoes, "RottenTomatoesRating", 140);
+        internal static Definition Popcornmeter { get; } =
+            Rating(RatingSource.Popcornmeter, "PopcornmeterRating", 120);
+        internal static Definition Metacritic { get; } =
+            Rating(RatingSource.Metacritic, "MetacriticRating", 110);
 
-        DataTemplate Cell(string key) => (DataTemplate)Resources[key];
+        // Null keeps the table's own default width.
+        internal double? Width { get; private init; }
+        internal bool CanShrink { get; private init; } = true;
+        internal HorizontalAlignment Alignment { get; private init; } = HorizontalAlignment.Left;
+
+        private static Definition Text(string id, string template, Func<LibraryRow, string> key) =>
+            new(
+                id,
+                template,
+                (schema, column) =>
+                    schema.SortKey(column, key, StringComparer.CurrentCultureIgnoreCase)
+            );
+
+        private static Definition Value<T>(string id, string template, Func<LibraryRow, T> key) =>
+            new(id, template, (schema, column) => schema.SortKey(column, key))
+            {
+                CanShrink = false,
+            };
+
+        private static Definition Rating(RatingSource source, string template, double width) =>
+            Value(source.Id, template, row => source.Read(row.Entry.Ratings)?.Value) with
+            {
+                Alignment = HorizontalAlignment.Right,
+                Width = width,
+            };
     }
 
     private sealed class ArtistOrder : IComparer<LibraryRow>

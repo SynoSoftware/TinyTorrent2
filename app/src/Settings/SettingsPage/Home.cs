@@ -15,7 +15,6 @@ public sealed partial class SettingsPage
         Func<string> Value,
         NavigationViewItem? Page
     )> _links = [];
-    private readonly TurnCallback _home;
 
     private void InitializeHome()
     {
@@ -154,15 +153,6 @@ public sealed partial class SettingsPage
         panel.Children.Add(button);
         // Links are added while their page loads.
         _links.Add((button, key, value, _category));
-    }
-
-    private void QueueHome()
-    {
-        if (!IsLoaded || Main.Navigation.Current != WindowPage.Settings)
-        {
-            return;
-        }
-        _home.Request();
     }
 
     private void RefreshHome()

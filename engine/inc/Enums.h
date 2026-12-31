@@ -567,7 +567,6 @@ enum class ShutdownPhase
     Idle,
     Draining,
     Pausing,
-    Sampling,
     Saving,
     Ending,
     Cutting,

@@ -303,13 +303,8 @@ internal sealed class MapLand(MapCanvas canvas, MapBudget budget, Dictionary<str
             Gather();
             foreach (var piece in pieces)
             {
-                for (var turn = -1; turn <= 1; turn++)
-                {
-                    if (!piece.Extent.Moved(360 * turn).Overlaps(_window))
-                        continue;
+                if (piece.Extent.OverlapsTurned(_window))
                     Restroke(piece);
-                    break;
-                }
                 yield return null;
             }
             published = true;
@@ -565,8 +560,6 @@ internal sealed class MapLand(MapCanvas canvas, MapBudget budget, Dictionary<str
 #endif
         _budget.Redraw();
     }
-
-    internal void ForgetStaleBorders() => _staleBorders.Clear();
 
     private void Restroke(Piece piece)
     {

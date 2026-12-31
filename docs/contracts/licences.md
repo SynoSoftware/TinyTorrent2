@@ -47,7 +47,7 @@ links and does not embed licence texts.
 
 | Shipped component | Required material and source | Distribution owner |
 | --- | --- | --- |
-| libtorrent and bundled implementations | BSD and bundled-component notices in the pinned checkout's composite `LICENSE`. Its shorter `COPYING` omits those bundled notices. [Pinned source](https://github.com/SynoSoftware/libtorrent/blob/464f12919bee03de42e56fe1c891a9d1772bc913/LICENSE). | Installer copies the composite `LICENSE`. |
+| libtorrent and bundled implementations | BSD and bundled-component notices in the pinned checkout's composite `LICENSE`. Its shorter `COPYING` omits those bundled notices. [Pinned source](https://github.com/SynoSoftware/libtorrent/blob/a32bca7cdf6597b13334876fb2a5e56f289ac134/LICENSE). | Installer copies the composite `LICENSE`. |
 | OpenSSL | Apache-2.0 text in the pinned checkout's `LICENSE.txt`; no root `NOTICE` file exists there. [Licence](https://www.apache.org/licenses/LICENSE-2.0). | Installer reads the existing dependency owner. |
 | nlohmann/json | MIT permission, copyright and disclaimer. [Upstream licence](https://github.com/nlohmann/json/blob/v3.12.0/LICENSE.MIT). | Installer reads the existing dependency owner. |
 | Fluent UI System Icons | MIT copyright/permission notice. [Upstream licence](https://github.com/microsoft/fluentui-system-icons/blob/main/LICENSE). | Existing artwork content includes `Assets/Settings/LICENSE`. |
@@ -59,7 +59,7 @@ links and does not embed licence texts.
 | Natural Earth | Public-domain world boundaries and populated-place data. [Terms](https://www.naturalearthdata.com/about/terms-of-use/). | Voluntary Credits row and provenance in `app/src/Assets/Attribution.md`. |
 | DB-IP country and city data | CC BY 4.0 attribution: "IP Geolocation by DB-IP" with a link. [Licence](https://creativecommons.org/licenses/by/4.0/). | Credits row and licence table; `installer/notices/DB-IP.txt`, copied by the installer. |
 | Twemoji country-flag font | CC BY 4.0 attribution for the artwork, and the MIT notice of the subset that cut it from Mozilla's Twemoji font. [Upstream licence](https://github.com/talkjs/country-flag-emoji-polyfill/blob/master/LICENSE.md). | Credits row; installer reads `lib/Glyphs/LICENSE.Twemoji`, which names the source and the change. |
-| Windows App SDK projections | Microsoft package terms and supplied notices. [Exact WinUI package licence](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.3.6/License). | Installer copies licence/notice files for the packages represented in the published dependency graph. The separately installed Microsoft runtime retains its vendor distribution. |
+| Windows App SDK projections | Microsoft package terms and supplied notices. [WinUI package](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI). | Installer copies licence/notice files for the packages represented in the published dependency graph. The separately installed Microsoft runtime retains its vendor distribution. |
 
 SQLite is [public domain](https://sqlite.org/copyright.html), so its package's
 public-domain declaration is not a required distribution notice. Boost's

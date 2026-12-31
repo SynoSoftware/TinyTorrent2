@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Windows.Input;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Settings;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shared.Desktop;
@@ -11,7 +10,6 @@ using Syno.TinyTorrent.Shared.Network;
 using Syno.TinyTorrent.Torrents;
 using LibraryBrowser = Syno.TinyTorrent.Library.Browser;
 using SubtitleAcquisition = Syno.TinyTorrent.Subtitles.Acquisition;
-using SubtitleException = Syno.TinyTorrent.Subtitles.SubtitleException;
 
 namespace Syno.TinyTorrent.Shell;
 
@@ -64,7 +62,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private bool _dark;
     private bool _toolbarOpen = true;
     private bool _showsSettingsIndex = true;
-    private bool _applyingSnapshot;
+    private bool _gathering;
     private long _limitsMinute;
     private (bool CanClose, bool CanExit, bool HasDraft, bool AddOpen)? _taskState;
     // CountStatus as last raised. The window handles every notice of this
@@ -205,10 +203,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
     public ICommand SwitchToolbar { get; }
 
-    private string Rate(double rate) =>
-        IsRunning && Torrents.Any(torrent => torrent.OpensConnections)
-            ? Text.Rate(rate)
-            : Strings.NoValue;
+    // The rates show no value while no torrent can transfer.
+    private bool HasRates => IsRunning && Torrents.Any(torrent => torrent.OpensConnections);
+
+    private string Rate(double rate) => HasRates ? Text.Rate(rate) : Strings.NoValue;
 
 #if CAPTURE
     private Status? _presentedStatus;
@@ -225,106 +223,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 #endif
 
-    // The lasting problem the window reports in its message bar, most
-    // important first; null when nothing needs saying. While the engine
-    // starts, the list shows its own loading state instead.
-    internal Status? CurrentStatus
-    {
-        get
-        {
-#if CAPTURE
-            if (_presentedStatus is { } presented)
-                return presented;
-#endif
-            var reason = _disconnection?.Reason ?? string.Empty;
-            if (!_connected)
-            {
-                if (_sessionId is null && reason.Length == 0)
-                    return null;
-                var title =
-                    _disconnection is { IsOtherVersion: true } ? "other_version"
-                    : _sessionId is null ? "not_started"
-                    : "stopped";
-                var stopped = Text.Get("window", "disconnected");
-                return new(
-                    Text.Get("notifications", title),
-                    _sessionId is null ? reason
-                        : reason.Length == 0 ? stopped
-                        : Text.Format("errors", "detail", stopped, reason),
-                    InfoBarSeverity.Error,
-                    CanRestart
-                        ? new StatusAction(Restart, Act.Restart.Button(Text, Text.Get("connection", "restart_tip")))
-                        : null
-                );
-            }
-            if (_startup == EngineStartup.Failed)
-                return new(
-                    Text.Get("notifications", "storage"),
-                    string.IsNullOrWhiteSpace(_startupError)
-                        ? Text.Get("window", "storage_failed")
-                        : Text.Format(
-                            "errors",
-                            "detail",
-                            Text.Get("window", "storage_failed"),
-                            _startupError
-                        ),
-                    InfoBarSeverity.Error,
-                    new(
-                        OpenDataFolder,
-                        Act.OpenFolder.Button(Text, Text.Get("notifications", "storage_tip"))
-                    )
-                );
-            if (_startup == EngineStartup.Loading)
-                return null;
-            if (_stopped is { } condition)
-                return StoppedStatus(condition);
-            if (_locations.Count > 0 && !LocationsSnoozed)
-                return LocationStatus();
-            if (_missing is { } missing)
-                return MissingStatus(missing);
-            if (Features.Failure is { } featureFailure)
-                return FeatureStatus(featureFailure);
-            if (DiscoveryStatus() is { } discovery)
-                return discovery;
-            if (
-                Subtitles is { Failure: var failure } subtitles
-                && (subtitles.Enabled || subtitles.Finding)
-                && failure
-                    is SubtitleFailure.Authentication
-                        or SubtitleFailure.Unconfigured
-                        or SubtitleFailure.Unavailable
-                        or SubtitleFailure.Route
-                        or SubtitleFailure.Save
-            )
-                return new(
-                    Text.Get("notifications", "subtitles_paused"),
-                    SubtitleException.Describe(Text, failure),
-                    InfoBarSeverity.Warning,
-                    // A folder that refused a file is fixed outside the app,
-                    // so its action tries the work again.
-                    failure == SubtitleFailure.Save
-                        ? new StatusAction(
-                            RetrySubtitleWork,
-                            Act.Retry.Button(Text, Text.Get("notifications", "subtitles_retry_tip"))
-                        )
-                        : new StatusAction(
-                            ShowSubtitleSettings,
-                            Act.Settings.Button(Text, Text.Get("notifications", "subtitles_tip"))
-                        )
-                );
-            if (!_languageSaved)
-                return new(
-                    Text.Get("notifications", "language"),
-                    Text.Get("errors", "language_unsaved"),
-                    InfoBarSeverity.Warning,
-                    new(
-                        ShowSettings,
-                        Act.Settings.Button(Text, Text.Get("notifications", "language_tip"))
-                    )
-                );
-            return null;
-        }
-    }
+    // The most important lasting problem, also when the person closed its
+    // message bar; null when nothing needs saying. While the engine starts,
+    // the list shows its own loading state instead.
+    internal Status? CurrentStatus => Problems().FirstOrDefault();
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? TextChanged;
     // Carries the torrents the snapshot updated in place.
@@ -376,7 +278,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         };
         // Settings watches the setup from its constructor.
         GozlerSetup = new GozlerSetup(this, _providerHttp);
-        Settings = new Editor(this, _client);
+        Settings = new Editor(this, _client, dispatcher);
         AddDraft = new AddDraft(this, _client, strings);
         MoveDraft = new MoveDraft(this, _client);
         RemovalDraft = new RemovalDraft(this, _client);
@@ -432,7 +334,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 {
                     Notifications.Report(error);
                 }
-                return Task.CompletedTask;
             },
             () => CanRestart
         );
@@ -441,11 +342,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             () => _connected && Features.Failure is not null
         );
         DeleteDatabase = new RelayCommand(
-            () =>
-            {
-                DatabaseDeletionRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => DatabaseDeletionRequested?.Invoke(this, EventArgs.Empty),
             () => _connected && Features.Failure is { Database: DatabaseCondition.Incompatible }
         );
         RepairDatabase = new RelayCommand(
@@ -454,11 +351,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         );
         DiscoverMedia = new RelayCommand(() => SwitchDiscovery(true), () => Disk is not null);
         UpdateGozler = new RelayCommand(
-            () =>
-            {
-                RequestGozler(discover: Disk is { State.Status: not DiskStatus.Off });
-                return Task.CompletedTask;
-            },
+            () => RequestGozler(discover: Disk is { State.Status: not DiskStatus.Off }),
             () => Disk is not null
         );
         RefreshDiscovery = new RelayCommand(
@@ -468,11 +361,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         Features.DiskChanged += (_, _) => OnDiskChanged();
         Library.DiscoveryRequested += (_, _) => DiscoverMedia.Execute(null);
         Add = new RelayCommand(
-            () =>
-            {
-                FilesRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => FilesRequested?.Invoke(this, EventArgs.Empty),
             () => CanEdit && !AddDraft.IsOpen
         );
         Pause = new RelayCommand(
@@ -485,11 +374,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         );
         Exit = new RelayCommand(RequestExit, () => CanExit);
         CloseWindow = new RelayCommand(
-            () =>
-            {
-                CloseRequested?.Invoke(this, CloseRequest.Close);
-                return Task.CompletedTask;
-            },
+            () => CloseRequested?.Invoke(this, CloseRequest.Close),
             () => true
         );
         SwitchTheme = new RelayCommand(
@@ -502,7 +387,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 AddDraft.EditingMagnet = true;
                 AddDraft.Refresh();
                 AddRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
             },
             () => CanEdit
         );
@@ -528,11 +412,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         // engine reports such torrents, so Review reads no row to enable
         // itself.
         ReviewStarted = new RelayCommand(
-            () =>
-            {
-                RequestMissing([.. Torrents.Where(torrent => !torrent.WaitsForResume)]);
-                return Task.CompletedTask;
-            },
+            () => RequestMissing([.. Torrents.Where(torrent => !torrent.WaitsForResume)]),
             () => CanEdit
         );
         RedownloadMissing = new RelayCommand(
@@ -550,32 +430,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             () => CanEditSelection
         );
         LimitSpeed = SpeedCommand(() => _selected);
-        SwitchFilters = new RelayCommand(
-            () =>
-            {
-                ShowsFilters = !ShowsFilters;
-                return Task.CompletedTask;
-            },
-            () => true
-        );
-        SwitchToolbar = new RelayCommand(
-            () =>
-            {
-                IsToolbarOpen = !IsToolbarOpen;
-                return Task.CompletedTask;
-            },
-            () => true
-        );
+        SwitchFilters = new RelayCommand(() => ShowsFilters = !ShowsFilters, () => true);
+        SwitchToolbar = new RelayCommand(() => IsToolbarOpen = !IsToolbarOpen, () => true);
         Verify = new RelayCommand(
             () => ActOnSelection("verify"),
             () => CanEdit && _selected.Length > 0
         );
         Remove = new RelayCommand(
-            () =>
-            {
-                RemoveRequested?.Invoke(this, _selected.ToArray());
-                return Task.CompletedTask;
-            },
+            () => RemoveRequested?.Invoke(this, _selected.ToArray()),
             () => CanEdit && _selected.Length > 0
         );
         MoveFiles = MoveCommand(() => _selected);
@@ -588,7 +450,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ResumeAll = new RelayCommand(() => SessionPause(false), () => CanEdit);
         ResolvePause = new RelayCommand(
             () =>
-                PausedBy == PauseReason.Adapter ? ShowSetting(Settings.Adapter) : SessionPause(false),
+            {
+                if (PausedBy != PauseReason.Adapter)
+                    return SessionPause(false);
+                ShowSetting(Settings.Adapter);
+                return Task.CompletedTask;
+            },
             () => CanEdit
         );
         Limits = new RelayCommand(
@@ -609,10 +476,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ClearFilters = new RelayCommand(
             () =>
             {
-                if (Page != WindowPage.Library)
-                    return ClearFinding();
-                Library.ClearFilters.Execute(null);
-                return Task.CompletedTask;
+                if (Page == WindowPage.Library)
+                    Library.ClearFilters.Execute(null);
+                else
+                    ClearFinding();
             },
             () =>
                 Page == WindowPage.Library
@@ -649,7 +516,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     .DistinctBy(entry => entry.EntryId)
                     .ToArray();
                 SubtitlesRequested?.Invoke(this, entries);
-                return Task.CompletedTask;
             },
             () => CanDownloadSubtitles
         );
@@ -663,16 +529,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 if (DataDirectory is { } directory)
                     RequestOpen(directory);
-                return Task.CompletedTask;
             },
             () => true
         );
         ShowTorrents = new RelayCommand(
-            () =>
-            {
-                TorrentsRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => TorrentsRequested?.Invoke(this, EventArgs.Empty),
             () => true
         );
         Library.TorrentsRequested += (_, _) => ShowTorrents.Execute(null);
@@ -680,26 +541,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             () =>
             {
                 Filter = TorrentFilter.Errors;
-                ShowsFilters = true;
+                IsFilterOpen = true;
                 ShowTorrents.Execute(null);
-                return Task.CompletedTask;
             },
             () => true
         );
         ShowLibrary = new RelayCommand(
-            () =>
-            {
-                LibraryRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => LibraryRequested?.Invoke(this, EventArgs.Empty),
             () => true
         );
         ShowAbout = new RelayCommand(
-            () =>
-            {
-                AboutRequested?.Invoke(this, EventArgs.Empty);
-                return Task.CompletedTask;
-            },
+            () => AboutRequested?.Invoke(this, EventArgs.Empty),
             () => true
         );
         _selectionCommands =
@@ -759,7 +611,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (reply is { Succeeded: true, Requester: Requester.Person })
                 _dispatcher.TryEnqueue(Notifications.ClearError);
         };
-        _client.Toast += toast => _dispatcher.TryEnqueue(() => Notifications.Receive(toast));
+        _client.Toast += toast => _dispatcher.TryEnqueue(() => ReceiveToast(toast));
         _client.DownloadRequested += (ids, destination) =>
             _dispatcher.TryEnqueue(async () => await RecoverMove(new(ids, destination)));
         _client.TorrentRequested += torrentId => _dispatcher.TryEnqueue(() => Reveal([torrentId]));
@@ -802,7 +654,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             });
         PropertyChanged += (_, _) =>
         {
-            if (!_applyingSnapshot)
+            if (!_gathering)
                 SyncMessages();
         };
     }
@@ -819,17 +671,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     internal bool Contains(Torrent torrent) =>
         _byId.TryGetValue(torrent.TorrentId, out var current) && ReferenceEquals(current, torrent);
 
-    private void Apply(JsonElement snapshot)
+    // Runs a change that raises many notices, so the message bar and the
+    // toasts follow it once, after its last notice.
+    private void Gather(Action change)
     {
-        _applyingSnapshot = true;
+        if (_gathering)
+        {
+            change();
+            return;
+        }
+        _gathering = true;
         try
         {
-            ApplySnapshot(snapshot);
+            change();
             SyncMessages();
         }
         finally
         {
-            _applyingSnapshot = false;
+            _gathering = false;
         }
     }
 
@@ -845,7 +704,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             Settings.Proxy.Route
         );
         var previousIp = (_externalIpv4, _externalIpv6);
-        var previousRates = (_downloadRate, _uploadRate, _moveRate, _checkRate);
+        var previousRates = (HasRates, _downloadRate, _uploadRate, _moveRate, _checkRate);
         var previousTotals = (SessionTotals, LifetimeTotals);
         var previousCount = Torrents.Count;
         var previousSelection = _selected.Length;
@@ -968,6 +827,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 filtersChanged = true;
             }
             _selected = _selected.Where(row => _listed.Contains(row.TorrentId)).ToArray();
+            if (_waiting is { Length: > 0 })
+                KeepWaiting(_waiting.Where(row => _listed.Contains(row.TorrentId)));
         }
         if (_current is not null && !_listed.Contains(_current.TorrentId))
             _current = null;
@@ -1039,7 +900,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (limitsChanged || minute != _limitsMinute)
                 RefreshLimits();
             _limitsMinute = minute;
-            if (limitsChanged || previousRates != (_downloadRate, _uploadRate, _moveRate, _checkRate))
+            if (
+                limitsChanged
+                || previousRates != (HasRates, _downloadRate, _uploadRate, _moveRate, _checkRate)
+            )
                 RefreshRates();
             if (
                 previousIncoming
@@ -1135,9 +999,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             latest = _latest;
             _latest = null;
         }
-        if (latest is not null)
+        if (latest is { } snapshot)
         {
-            Apply(latest.Value);
+            Gather(() => ApplySnapshot(snapshot));
         }
     }
 
@@ -1165,9 +1029,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try
         {
             await _client.Send(command, new { torrent_ids = torrentIds }, Requester.Person);
-            _waiting = command is "resume" or "force" && IsSessionPaused ? torrents : null;
+            var starts = command is "resume" or "force";
+            if (starts)
+                _waiting =
+                    !IsSessionPaused ? null
+                    : _waiting is [] ? _waiting
+                    : [.. (_waiting ?? []).Union(torrents)];
+            else if (command == "pause" && _waiting is { Length: > 0 })
+                KeepWaiting(_waiting.Except(torrents));
             Changed(nameof(HasResumeToast));
-            if (HasResumeToast)
+            if (starts && HasResumeToast)
                 Notifications.Announce(ResumeMessage);
             else
                 Notifications.AnnounceAccepted("commands", command);
@@ -1292,6 +1163,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private void Publish(Strings.Catalogue catalogue)
     {
         Text.Publish(catalogue);
+        TranslateClosed();
         foreach (var torrent in Torrents)
             torrent.RefreshText();
         AddDraft.Refresh();
@@ -1396,14 +1268,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _ = Features.ConfigureRoute();
         ObserveSpace();
         ObserveMemory();
-        Changed(nameof(Theme));
-        Changed(nameof(Backdrop));
-        Changed(nameof(ShowsExternalIp));
-        Changed(nameof(ShowsTitleSpeeds));
-        Changed(nameof(ShowsFreeSpace));
-        Changed(nameof(ShowsMemory));
-        RefreshIncoming();
-        RefreshLimits();
+        Gather(() =>
+        {
+            Changed(nameof(Theme));
+            Changed(nameof(Backdrop));
+            Changed(nameof(ShowsExternalIp));
+            Changed(nameof(ShowsTitleSpeeds));
+            Changed(nameof(ShowsFreeSpace));
+            Changed(nameof(ShowsMemory));
+            RefreshIncoming();
+            RefreshLimits();
+        });
     }
 
     private void OnTaskChanged(object? sender, PropertyChangedEventArgs args)
@@ -1443,6 +1318,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (!ReferenceEquals(previous?.Subtitles, state.Subtitles))
         {
             Changed(nameof(Subtitles));
+            Changed(nameof(CanResetProtection));
             RefreshProtectionScopes();
         }
         if (previous?.LookupLimit != state.LookupLimit)
@@ -1464,7 +1340,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private void RefreshIncoming()
     {
-        Changed(nameof(HasIncoming));
         Changed(nameof(MissingAdapter));
         Changed(nameof(Incoming));
         Changed(nameof(IncomingStatus));
@@ -1482,19 +1357,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         Changed(nameof(LimitsIndex));
         Changed(nameof(HasStandardLimits));
         Changed(nameof(HasAlternativeLimits));
-        Changed(nameof(IsPausedByChoice));
         Changed(nameof(HasRestriction));
         Changed(nameof(RestrictionStatus));
         Changed(nameof(RestrictionTip));
         Changed(nameof(ShowsAlternativeLimits));
         Changed(nameof(HasCaps));
-        Changed(nameof(AlternativeTip));
         Changed(nameof(LimitsHeading));
         Changed(nameof(LimitsSummary));
         Changed(nameof(ScheduleSummary));
-        Changed(nameof(DownloadCap));
-        Changed(nameof(UploadCap));
-        Changed(nameof(PauseStatus));
         Changed(nameof(LimitsNow));
     }
 

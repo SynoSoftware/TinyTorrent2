@@ -528,9 +528,9 @@ new input and explicit commits during a pending acknowledgement, and schedule
 edits applied on departure. The acknowledgement races change the setting input
 synchronously before the UI thread yields and verify its native display
 afterward; ordinary departure uses native editors. A two-field departure edits
-Download again when Upload starts saving, then verifies that the first navigation
-applies both values. This catches an earlier field being left unsaved after the
-departure loop has passed it. It then selects another peer protocol, encryption
+Download again when Upload starts saving, then verifies that the departure saves
+the value it left with and keeps the newer input as an unsaved edit. This catches
+a reply that discards newer input. It then selects another peer protocol, encryption
 choice and network adapter in their controls, and checks that each saves and
 shows the saved value, and that selecting the current value again saves nothing.
 The ComboBox selections are set on the control without opening its list. The
@@ -551,13 +551,14 @@ only the diagnostic map temporarily; the live torrent header describes another
 fixture. These images establish rendering, not engine accuracy or live transfers.
 No live traffic is implied by this paused fixture.
 `TINYTORRENT_CAPTURE_REVIEW=library-files` visits the Library page and file
-properties with its disposable two-file fixture across English/Spanish and
+properties with its disposable two-torrent fixture across English/Spanish and
 Light/Dark. Its separate `library-timing.json` branch is the retained timing
 diagnostic; the [cancelled Library validation programme](../contracts/library/lifecycle.md#measurement-gates--cancelled)
-does not authorize running it. Existing `app/tests/SourceChecks.ps1` and
-`ProviderChecks.ps1` are focused source-membership and provider checks, not a
-standing requirement to rerun them for every edit. Preserve their earlier
-evidence and apply this document's test-selection rules to any future run.
+does not authorize running it. `app/tests/SourceChecks.ps1` checks Library
+sources, matching, subtitles and settings in one run, and `ProviderChecks.ps1`
+checks providers. Neither is a standing requirement to rerun for every edit.
+Preserve their earlier evidence and apply this document's test-selection rules
+to any future run.
 `TINYTORRENT_CAPTURE_REVIEW=discovery` captures disk discovery across English/Spanish
 and Light/Dark: Library's empty state with Discover, Settings' Media discovery
 off and on with two left-out folders, gozler's install prompt and its Cancel, the

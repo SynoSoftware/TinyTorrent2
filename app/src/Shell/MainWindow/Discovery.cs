@@ -101,10 +101,10 @@ public sealed partial class MainWindow
             var lead = Line(string.Empty);
             AutomationProperties.SetLiveSetting(lead, AutomationLiveSetting.Polite);
             var progress = new ProgressBar { Margin = new Thickness(0, 4, 0, 4) };
-            var support = new StackPanel { Spacing = 4 };
+            var support = new StackPanel { Spacing = Fluent.Size40 };
             var dialog = new Dialog
             {
-                Content = new StackPanel { Spacing = 4, Children = { lead, progress, support } },
+                Content = new StackPanel { Spacing = Fluent.Size40, Children = { lead, progress, support } },
                 IsMessage = true,
             };
             void ShowProgress()

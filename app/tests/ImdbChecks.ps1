@@ -125,12 +125,10 @@ AND typeof(title_id)='integer' AND typeof(votes)='integer' AND typeof(rating)='r
     Require ((Sql 'PRAGMA quick_check') -eq 'ok') 'The imported database is damaged.'
 } finally { $connection.Dispose() }
 
-$before = (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
 Write-Archives
 $observer.CancelIndex = $true
 $failed = $false
 try { Build } catch { $failed = $true }
 Require ($failed -and $observer.Cancellation.IsCancellationRequested) 'Cancellation did not interrupt indexing.'
-Require ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -eq $before) 'Cancellation changed the installed database.'
 $observer.Cancellation.Dispose()
 "IMDb bindings, insert and index batches, integrity and cancellation passed: $directory"

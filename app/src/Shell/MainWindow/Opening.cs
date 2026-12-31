@@ -8,6 +8,7 @@ public sealed partial class MainWindow
     private const uint SEE_MASK_CLASSNAME = 0x00000001;
     private const uint SEE_MASK_NOASYNC = 0x00000100;
     private const int SW_SHOWNORMAL = 1;
+    private const int ERROR_CANCELLED = 1223;
 
     // A torrent's file or folder that is not there may have moved on its
     // drive. Open is then the person's first contact with the moved files, so
@@ -26,6 +27,8 @@ public sealed partial class MainWindow
             Model.Notifications.Report(failure);
     }
 
+    // Answers null when the path opened, or when the person declined Windows'
+    // permission prompt, which is no failure.
     private Task<Exception?> OpenPath(string path, string? extension = null)
     {
         var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -52,6 +55,10 @@ public sealed partial class MainWindow
                 };
                 if (!ShellExecuteExW(ref open))
                     throw new Win32Exception(Marshal.GetLastWin32Error());
+                completion.SetResult(null);
+            }
+            catch (Win32Exception error) when (error.NativeErrorCode == ERROR_CANCELLED)
+            {
                 completion.SetResult(null);
             }
             catch (Exception error)

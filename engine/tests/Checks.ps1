@@ -3300,6 +3300,10 @@ try {
             $script:process.Dispose(); $script:process = $null
             $snapshot = Start-Engine
             Assert ($null -eq $snapshot.unfinished_tasks) 'The engine asked about the check although the setting says continue'
+            # The resume file still records every piece from before Verify, so
+            # a forgotten check would show 100% at once.
+            $null = Wait-Torrent $id { param($row) $row.status -in 'checking', 'waiting_check' -and $row.progress -lt 1 } `
+                60 'The check did not continue after the restart'
             $null = Wait-Torrent $id { param($row) $row.complete -and $row.progress -eq 1 -and -not $row.error -and
                 $row.status -notin 'checking', 'waiting_check' } 300 'The check that the kill interrupted did not finish after the restart'
         }

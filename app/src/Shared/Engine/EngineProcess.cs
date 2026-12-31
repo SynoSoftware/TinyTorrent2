@@ -202,7 +202,8 @@ internal static class EngineProcess
         }
         try
         {
-            using var process = Process.Start(start);
+            // Windows waits for the permission answer before it returns.
+            using var process = await Task.Run(() => Process.Start(start));
             if (process is not null)
                 await process.WaitForExitAsync();
         }

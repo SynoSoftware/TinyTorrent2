@@ -49,10 +49,10 @@ internal sealed partial class Acquisition
     }
 
     // Every torrent's movies, and the disk movies of subtitle work the person
-    // started, with every subtitle a job or a file can have. Disk movies get no
-    // automatic work, so work over every target is not sized by every movie on
-    // the PC. Reconciliation alone reads them all, because any of them can have
-    // moved.
+    // started, with every subtitle a job or a created file can have. Disk movies
+    // get no automatic work, so work over every target is not sized by every
+    // movie on the PC. Reconciliation alone reads them all, because any of them
+    // can have moved.
     private Task<Target[]> Targets(CancellationToken cancellation) =>
         Run(
             connection =>
@@ -64,8 +64,11 @@ internal sealed partial class Acquisition
                 // Explicit downloads can create more alternatives than the automatic limit.
                 var ranks = 1 + MaximumExtras;
                 using var command = connection.CreateCommand();
+                // A found file is left out: the number after its language can
+                // be a year or a date, as in Movie.en.2010.srt, and each rank
+                // makes a target for every movie.
                 command.CommandText =
-                    "SELECT path,language FROM subtitle_output_sources UNION SELECT path,language FROM subtitle_jobs;";
+                    "SELECT path,language FROM subtitle_outputs WHERE created=1 UNION SELECT path,language FROM subtitle_jobs;";
                 using (var reader = command.ExecuteReader())
                     while (reader.Read())
                     {
@@ -389,6 +392,7 @@ internal sealed partial class Acquisition
             (string Language, int Rank, string Origin, int Index),
             Target
         > _sources = [];
+        private readonly Dictionary<(string Origin, int Index), Video> _videos = [];
         private readonly Dictionary<string, Dictionary<string, Target>> _languages = new(
             StringComparer.Ordinal
         );
@@ -408,12 +412,18 @@ internal sealed partial class Acquisition
                     _languages.Add(target.Language, paths = new(StringComparer.OrdinalIgnoreCase));
                 paths.TryAdd(target.Path, target);
                 foreach (var video in target.Videos)
+                {
+                    _videos.TryAdd((video.Origin, video.Index), video);
                     _sources.TryAdd(
                         (target.Language, target.Rank, video.Origin, video.Index),
                         target
                     );
+                }
             }
         }
+
+        internal Video? Find(string origin, int index) =>
+            _videos.GetValueOrDefault((origin, index));
 
         internal Target? Find(string language, int rank, string origin, int index) =>
             _sources.GetValueOrDefault((language, rank, origin, index));

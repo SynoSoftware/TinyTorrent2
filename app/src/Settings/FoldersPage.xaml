@@ -6,33 +6,17 @@
   xmlns:table="using:Syno.TableView"
   xmlns:icons="using:Syno"
 >
-  <Grid RowSpacing="16">
+  <Grid RowSpacing="{StaticResource Size160}">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
     <StackPanel
-      Spacing="8"
+      Spacing="{StaticResource Size80}"
       Margin="24,16,24,0"
       MaxWidth="{StaticResource TinyTorrentSettingsWidth}"
     >
-      <BreadcrumbBar
-        x:Name="Hierarchy"
-        ItemClicked="OnHierarchy"
-        VerticalAlignment="Center"
-        IsTabStop="True"
-        AutomationProperties.HeadingLevel="Level1"
-      >
-        <BreadcrumbBar.Resources>
-          <Thickness x:Key="BreadcrumbBarChevronPadding">8,0</Thickness>
-          <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
-        </BreadcrumbBar.Resources>
-        <BreadcrumbBar.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding}" Style="{StaticResource TinyTorrentPageTitleTextStyle}" />
-          </DataTemplate>
-        </BreadcrumbBar.ItemTemplate>
-      </BreadcrumbBar>
+      <BreadcrumbBar x:Name="Hierarchy" ItemClicked="OnHierarchy" />
       <settings:Header x:Name="PageHeader" Artwork="ms-appx:///Assets/Settings/plugins.png" />
     </StackPanel>
     <!-- The tree scrolls by itself inside a bounded height, so it creates
@@ -42,8 +26,8 @@
       Grid.Row="1"
       Margin="24,0,24,24"
       MaxWidth="{StaticResource TinyTorrentSettingsWidth}"
-      ColumnSpacing="16"
-      RowSpacing="16"
+      ColumnSpacing="{StaticResource Size160}"
+      RowSpacing="{StaticResource Size160}"
       SizeChanged="OnBodySize"
     >
       <Grid.ColumnDefinitions>
@@ -64,7 +48,7 @@
             <table:Column x:Name="NameColumn" Id="name" Width="320" CellAlignment="Stretch">
               <table:Column.CellTemplate>
                 <DataTemplate x:DataType="settings:FolderNode">
-                  <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind Path}">
+                  <Grid ColumnSpacing="{StaticResource Size80}" ToolTipService.ToolTip="{x:Bind Path}">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="Auto" />
@@ -93,8 +77,6 @@
                       Grid.Column="2"
                       Text="{x:Bind Name}"
                       Style="{StaticResource TinyTorrentIdentityTextStyle}"
-                      VerticalAlignment="Center"
-                      TextTrimming="CharacterEllipsis"
                     />
                     <ProgressRing
                       Grid.Column="3"

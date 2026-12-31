@@ -4,7 +4,6 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Dispatching;
 using Syno.TinyTorrent.Shared;
-using Windows.Foundation;
 using Windows.UI;
 using static Syno.TinyTorrent.Torrents.MapModel;
 using static Syno.TinyTorrent.Torrents.MapPicture;
@@ -58,7 +57,7 @@ internal sealed class MapMotion : IDisposable
     private int _newSurface;
 
     // The game loop owns simulation and publishes detached display state.
-    private readonly MapDots<DestinationKey> _dots = new(SmallestDot);
+    private readonly MapDots _dots = new(SmallestDot);
     private MapPainter.Completed? _shown;
     private Scene? _scene;
     private Traffic? _applied;
@@ -464,15 +463,21 @@ internal sealed class MapMotion : IDisposable
             return;
         var wait = scene is null ? null : _dots.Wait(visible);
         if (wait is null || wait > 2 * Frame)
-            _dispatcher.TryEnqueue(() => Sleep(revision, wait, now));
+            QueueSleep(revision, wait, now);
     }
+
+    // QueueSleep and QueueMeasured are apart from their callers because C#
+    // allocates a lambda's captured values when their scope starts, and the
+    // callers run at every frame.
+    private void QueueSleep(long revision, TimeSpan? wait, long since) =>
+        _dispatcher.TryEnqueue(() => Sleep(revision, wait, since));
 
     private static bool HasRouteInView(Traffic traffic, MapView view)
     {
         for (var index = 0; index < traffic.Routes.Count; index++)
         {
             var route = traffic.Routes[index];
-            if (route.Length >= MapDots<DestinationKey>.ShortRoute && view.Shows(route.Bounds, 13))
+            if (route.Length >= MapDots.ShortRoute && view.Shows(route.Bounds, 13))
             {
                 return true;
             }
@@ -519,12 +524,15 @@ internal sealed class MapMotion : IDisposable
         if (measured == _reported)
             return;
         _reported = measured;
+        QueueMeasured(measured.Bytes, measured.Total);
+    }
+
+    private void QueueMeasured(long? bytes, double total) =>
         _dispatcher.TryEnqueue(() =>
         {
             if (!_disposed)
-                Measured?.Invoke(measured.Bytes, measured.Total);
+                Measured?.Invoke(bytes, total);
         });
-    }
 
     private void OnDraw(ICanvasAnimatedControl sender, CanvasAnimatedDrawEventArgs args)
     {
@@ -603,10 +611,12 @@ internal sealed class MapMotion : IDisposable
         using var batch = draw.CreateSpriteBatch();
 #if CAPTURE
         var visibleDots = 0;
-        MapDots<DestinationKey>.Dot? firstDot = null;
+        MapDots.Dot? firstDot = null;
 #endif
-        foreach (var dot in _dots.Flying)
+        // A foreach over the interface would make an enumerator at every frame.
+        for (var index = 0; index < _dots.Flying.Count; index++)
         {
+            var dot = _dots.Flying[index];
             if (Place(scene, view, dot, now) is not { } placed)
                 continue;
 #if CAPTURE
@@ -670,7 +680,7 @@ internal sealed class MapMotion : IDisposable
     private static (Vector2 Point, float Angle, float Strength)? Place(
         Scene scene,
         MapView view,
-        MapDots<DestinationKey>.Dot dot,
+        MapDots.Dot dot,
         long now
     )
     {
@@ -741,8 +751,8 @@ internal sealed class MapMotion : IDisposable
     internal sealed record Traffic(IReadOnlyList<Route> Routes, double Area, double Ceiling, double Speed, double Total)
     {
         internal IReadOnlyDictionary<DestinationKey, Route> Membership { get; } = Routes.ToDictionary(route => route.Key);
-        internal MapDots<DestinationKey>.Input Dots { get; } = new(
-            Routes.Select(route => new MapDots<DestinationKey>.Traffic(route.Key, route.Down, route.Up, route.Length)),
+        internal MapDots.Input Dots { get; } = new(
+            Routes.Select(route => new MapDots.Traffic(route.Key, route.Down, route.Up, route.Length)),
             Area, Ceiling, Speed, Total);
     }
 
@@ -756,6 +766,6 @@ internal sealed class MapMotion : IDisposable
         double Length
     )
     {
-        internal Rect Bounds { get; init; }
+        internal Extent Bounds { get; init; }
     }
 }

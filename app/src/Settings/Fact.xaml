@@ -31,7 +31,6 @@
         x:Name="PlainValue"
         Text="{x:Bind Value, Mode=OneWay}"
         Style="{StaticResource TinyTorrentTitleDetailTextStyle}"
-        TextTrimming="CharacterEllipsis"
         controls:Trimming.ShowsToolTip="True"
       />
       <controls:TransferPair

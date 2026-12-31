@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Syno.TinyTorrent.Controls;
-using Syno.TinyTorrent.Shared.Storage;
 using Windows.Foundation;
 
 namespace Syno.TinyTorrent.Shared;
@@ -153,7 +152,7 @@ public sealed partial class WorkStatus : UserControl
                     : text.Format("work", "amount", amount.Completed);
         var description = caption + (fullCount.Length == 0 ? string.Empty : " · " + fullCount);
         if (observation.Execution is WorkExecution.Waiting { RetryAt: { } retry })
-            description = text.Format("work", "retry_at", description, retry.ToLocalTime());
+            description = text.Format("work", "retry_at", description, text.Resumption(retry));
         Label.Text = IsExpanded ? description : caption;
         Label.TextWrapping = IsExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
         Label.TextTrimming = IsExpanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;

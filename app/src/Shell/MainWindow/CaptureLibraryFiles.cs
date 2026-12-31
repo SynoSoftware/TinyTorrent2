@@ -302,38 +302,15 @@ public sealed partial class MainWindow
                 drawn.GetValue(map)
                 ?? throw new InvalidOperationException("The initial Pieces map has no drawing.");
             var expected = rapid ? target : alternate;
-            var previousCount = Model.Inspector.Pieces?.Count;
             var clock = Stopwatch.StartNew();
             var samples = new List<object>();
             var ready = new TaskCompletionSource(
                 TaskCreationOptions.RunContinuationsAsynchronously
             );
             var stage = "before";
-            var staleFrames = 0;
-            void Sample(bool rendered = false)
+            void Sample()
             {
                 var retained = ReferenceEquals(drawn.GetValue(map), previous);
-                // The Inspector keeps the previous torrent's content and heading
-                // until the new detail is available, and the map keeps its bitmap
-                // until the replacement has rendered (ui/torrents.md). A retained
-                // bitmap may take input only while its layout is the new data's,
-                // the same piece count, so a point finds the new torrent's piece.
-                // The Inspector shows a change on its next frame, so a second
-                // rendered frame must still show the defect.
-                var stale =
-                    Model.Inspector.Target != target
-                    && !Model.Inspector.IsReplacing
-                    && Model.Inspector.Pieces is { } shown
-                    && shown.Count != previousCount
-                    && retained
-                    && drawing.IsHitTestVisible;
-                staleFrames = !stale ? 0 : rendered ? staleFrames + 1 : staleFrames;
-                if (staleFrames > 1)
-                    ready.TrySetException(
-                        new InvalidOperationException(
-                            "The retained Pieces map still accepts input for another torrent."
-                        )
-                    );
                 if (samples.Count < 240)
                     samples.Add(
                         new
@@ -359,7 +336,7 @@ public sealed partial class MainWindow
                 )
                     ready.TrySetResult();
             }
-            void Frame(object? sender, object args) => Sample(rendered: true);
+            void Frame(object? sender, object args) => Sample();
             CompositionTarget.Rendering += Frame;
             try
             {

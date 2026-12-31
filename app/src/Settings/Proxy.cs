@@ -14,6 +14,8 @@ namespace Syno.TinyTorrent.Settings;
 // as the supplier dialog's are, so they show above the open dialog.
 public sealed class Proxy : IDraft
 {
+    // The engine's limit in UTF-8 bytes, the longest DNS name.
+    private const int HostLimit = 253;
     private readonly Editor _owner;
     private readonly MainViewModel _main;
     private readonly PipeClient _client;
@@ -150,7 +152,7 @@ public sealed class Proxy : IDraft
     public string HostError =>
         _validated
         && _type != ProxyType.None
-        && Uri.CheckHostName(_host.Trim()) == UriHostNameType.Unknown
+        && ParseHost() is null
             ? Text.Get("settings", "invalid_host")
             : string.Empty;
     public string PortError =>
@@ -217,8 +219,11 @@ public sealed class Proxy : IDraft
         try
         {
             await _owner.Save(Values(server));
+            // A snapshot during the save can already hold this proxy with its
+            // check result, which then stays.
+            if (server != _saved)
+                _status = null;
             _saved = server;
-            _status = null;
             _owner.RefreshSaved();
             return true;
         }
@@ -284,7 +289,7 @@ public sealed class Proxy : IDraft
             Refresh();
             return null;
         }
-        return new(_type, _host.Trim(), ParsePort() ?? 0, _username, _password);
+        return new(_type, ParseHost() ?? string.Empty, ParsePort() ?? 0, _username, _password);
     }
 
     // The settings command's names for the proxy.
@@ -297,6 +302,16 @@ public sealed class Proxy : IDraft
             ["proxy_username"] = server.Username,
             ["proxy_password"] = server.Password,
         };
+
+    // Null for a host that the engine refuses, whatever the type.
+    private string? ParseHost()
+    {
+        var host = _host.Trim();
+        return Uri.CheckHostName(host) != UriHostNameType.Unknown
+            && System.Text.Encoding.UTF8.GetByteCount(host) <= HostLimit
+            ? host
+            : null;
+    }
 
     private int? ParsePort() =>
         Strings.TryInteger(_port, out var port) && port is >= 1 and <= 65535 ? port : null;
@@ -382,13 +397,12 @@ public sealed class Proxy : IDraft
             _ => Text.Get("settings", "proxy_timed_out_tip"),
         };
 
-    // Protocol names, which are not translated.
-    private static string Name(ProxyType type) =>
+    private string Name(ProxyType type) =>
         type switch
         {
-            ProxyType.Socks5 => "SOCKS5",
-            ProxyType.Socks4 => "SOCKS4",
-            ProxyType.Http => "HTTP",
+            ProxyType.Socks5 => Text.Get("settings", "proxy_socks5"),
+            ProxyType.Socks4 => Text.Get("settings", "proxy_socks4"),
+            ProxyType.Http => Text.Get("settings", "proxy_http"),
             _ => string.Empty,
         };
 

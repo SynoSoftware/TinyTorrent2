@@ -150,13 +150,14 @@ the approved navigation and caption behavior.
 
 ### Native composition
 
-Native Library composes C through `Details`, shared `Section`, `FieldColumns`
-and `WrapPanel`; `Browser` and `Store` own the extended filters. `OriginActions`
-shares the one-source/direct and multiple-source/choice presentation across the
-Inspector and Library menus, and its command serves the File page's Show in
-Torrents; `Browser.ShowTorrent` owns the operation. `MetadataActions` shares the
-metadata groups across the Library menu, the row context menu and the card's
-More menu.
+Native Library composes C through `FileDetails` and `InformationDetails`, the
+File and Info pages, which derive from `Details`, and through shared `Section`,
+`FieldColumns` and `WrapPanel`; `Browser` and `Store` own the extended filters.
+`OriginActions` shares the one-source/direct and multiple-source/choice
+presentation across the Inspector and Library menus, and its command serves the
+File page's Show in Torrents; `Browser.ShowTorrent` owns the operation.
+`MetadataActions` shares the metadata groups across the Library menu, the row
+context menu and the card's More menu.
 `MainWindow` keeps page navigation and owns the app-icon switch. Filters comes
 first in both menu modes, and Show in Torrents uses the locate glyph.
 
@@ -431,7 +432,7 @@ The page has no loading state; see the owner ruling under
 | Database unavailable | The window's [message bar](../ui/feedback.md#message-bar) reports the failure and offers Retry. Any last view stays non-actionable; normal torrent work remains available. |
 | Automatic downloads off | Saved video information and lookup outcomes stay visible. Fetch metadata works with an explicitly chosen provider; Refresh metadata works with the saved online provider. Neither enables automatic downloading. A file without information shows "No metadata". Its Fetch button lists every provider, then Settings. The automatic download choice stays in Settings · Plugins, without an inspector or status-bar notice, because it is a preference like automatic subtitles. |
 | Provider failure | A file without metadata shows "Waiting for TMDB", naming the default provider, and the status bar shows the same wait. A manual refresh reports its own provider's failure in the existing inspector message, preserving saved information. |
-| Failed Open | The title-cell and card glyph show the failure, and the card shows an error InfoBar with Missing, Unavailable or Couldn't open, the time it was checked, and Retry. |
+| Failed Open | The title-cell and card glyph show the failure, and the card shows an error InfoBar with Missing, Unavailable or Couldn't open, and Retry. |
 
 The empty states match the torrent table's typography and spacing and keep
 their recovery actions. Shared failures use the workspace feedback without

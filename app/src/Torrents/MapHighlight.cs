@@ -1,26 +1,21 @@
 using System.Collections.Frozen;
-using Syno.TinyTorrent.Shared;
 using Windows.UI;
 using static Syno.TinyTorrent.Torrents.MapModel;
 
 namespace Syno.TinyTorrent.Torrents;
 
 /// <summary>
-/// What the map highlights: the destinations of the places chosen on it and of the peers
-/// selected in the table, and the inspected one.
+/// What the map's picture highlights: the destinations of the places chosen on it and of the
+/// peers selected in the table. A change of it draws the whole picture again.
 /// </summary>
-/// <param name="Chosen">The places chosen on the map, or null.</param>
 /// <param name="Marked">The destinations that hold a chosen place or show a selected peer.</param>
 /// <param name="Selected">The destinations that show the selected peers, or null while no peer is selected.</param>
-/// <param name="Pointed">The destination under the pointer or reached with the arrow keys.</param>
 internal readonly record struct MapHighlight(
-    IReadOnlySet<PeerPlace>? Chosen,
     IReadOnlySet<DestinationKey> Marked,
-    IReadOnlySet<DestinationKey>? Selected,
-    DestinationKey? Pointed
+    IReadOnlySet<DestinationKey>? Selected
 )
 {
-    internal static readonly MapHighlight None = new(null, FrozenSet<DestinationKey>.Empty, null, null);
+    internal static readonly MapHighlight None = new(FrozenSet<DestinationKey>.Empty, null);
 
     /// <summary>High Contrast marks the same destinations but keeps the others in solid ink.</summary>
     internal bool HighContrast { get; init; }
@@ -47,10 +42,8 @@ internal readonly record struct MapHighlight(
             }
         }
         return new(
-            input.Chosen,
             previous.Marked.SetEquals(marked) ? previous.Marked : marked,
-            selected is not null && previous.Selected?.SetEquals(selected) == true ? previous.Selected : selected,
-            input.Pointed
+            selected is not null && previous.Selected?.SetEquals(selected) == true ? previous.Selected : selected
         )
         {
             HighContrast = input.HighContrast,

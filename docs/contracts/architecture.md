@@ -375,8 +375,9 @@ engine owns sampling cadence and the session envelope.
 
 The peer map keeps its models inside `Torrents`. The shared `Inspector` owns
 scope, geolocation and the chosen places, and retains its plain `MapModel`.
-That model aggregates observations, distributes estimated destinations and
-merges the destinations too close to tell apart at the shown zoom.
+On a worker thread, `MapWork` groups the observations, distributes estimated
+destinations and merges the destinations too close to tell apart at the shown
+zoom.
 `PeerMap` owns native input, focus and inspection; `MapViewport` owns the shared
 projection and navigation calculations. `MapMotion` presents completed pictures
 and owns the moving dots. `MapPainter` owns the render thread and its pictures.
@@ -570,16 +571,16 @@ issues own actionable work and its status.
   does not report these failures itself, because the choice and account
   dialogs show a failure inside the dialog.
 - In `Acquisition`, Check, the choice list, the chosen download, Scan and
-  Find take the operation gate through `TakeForPerson` and end through
+  Search take the operation gate through `TakeForPerson` and end through
   `ReleaseForPerson`, which also wakes the worker. A settings write waits
   through `TakeForPerson` too and releases the gate itself. Check,
   the choice list and the chosen download run through `Ask`: they belong
   to the configuration they started under, so a configuration change ends
-  them. Find and a settings write act on the configuration that is current
+  them. Search and a settings write act on the configuration that is current
   when they run, so a configuration change does not end their wait. A
-  configuration change that arrives while Find runs its own work ends Find
+  configuration change that arrives while Search runs its own work ends it
   with `FindInterruptedException`, and the view reports it as a failure, so
-  the person sees that Find stopped and can select it again; finishing on the
+  the person sees that Search stopped and can select it again; finishing on the
   old configuration could download for languages or a supplier the person
   just changed.
   `Reconfigure` saves a change that changes jobs; the extras count changes
@@ -780,8 +781,9 @@ pin. [Dependencies.ps1](../../engine/src/Dependencies.ps1) owns the pins and cre
   libtorrent's exported compile definitions.
 
 Git ignores `3rdParty/`. It is outside `artifacts/`, so cleaning build output never
-forces the dependencies to be compiled again. On the laptop, only the repository
-owner runs the script, and a build never starts it. GitHub's workflows run it for
+forces the dependencies to be compiled again. On the laptop, the script runs only
+when a pin changes, as the [libtorrent ruling](../../AGENTS.md#working-rules)
+says, and a build never starts it. GitHub's workflows run it for
 [their own copy](../agents/compilation.md#compile-and-check-on-github).
 When `3rdParty/` holds no complete installation,
 the engine build fails and names the script, so a build after `3rdParty/` was moved
@@ -817,12 +819,13 @@ To change a pinned version:
 
 1. Change the source revision, the build options, or a tool's URL and SHA-256 in
    `Dependencies.ps1`.
-2. Run `powershell -ExecutionPolicy Bypass -File engine\src\Dependencies.ps1 -Update`.
+2. Run `pwsh -ExecutionPolicy Bypass -File engine\src\Dependencies.ps1 -Update`.
    It fetches the new version and rebuilds that library and every library built
    against it. The other dependencies stay as they are.
 3. Build the engine and recheck version-sensitive engine assumptions.
 
-To rebuild everything deliberately, delete `3rdParty/` and run the script.
+To rebuild everything deliberately, the repository owner deletes `3rdParty/` and
+runs the script.
 
 ## Installation and updates
 
@@ -851,8 +854,8 @@ Updating TinyTorrent does not redownload an already compatible runtime.
 First installation offers opening torrents with TinyTorrent, selected by
 default, and starting at sign-in, not selected by default, because people do not
 expect a torrent client to start and upload at sign-in unless they asked for it.
-Setup performs the registration and, when
-Windows requires the person's default-app choice, takes them to that choice.
+Setup performs the registration, which
+[works at once](engine/lifetime.md#windows-registration).
 Declining it leaves the application installed and usable. The installer calls
 the engine's [registration actions](engine/lifetime.md#windows-registration);
 Settings calls the same owner. Upgrades preserve disabled registrations and
@@ -872,16 +875,20 @@ reinstallation keeps what the person turned on before. On an upgrade it is
 Setup calls the plugins "features", the word installers use for optional
 parts; the app keeps its own word.
 The custom type shows the tree of the plugins
-people otherwise find only in Settings, in two groups: Behavior holds the two
-settings, automatic subtitle downloads and media discovery, and Features what
-downloads: gozler, the IMDb data and the city data. Media discovery needs
+people otherwise find only in Settings, in two groups: Behavior holds the three
+settings, automatic subtitle downloads, automatic video information and media
+discovery, and Features what downloads: gozler, the IMDb data and the city data.
+Automatic video information starts off, because it would ask about every movie
+already on the disks, while subtitles download only when a torrent finishes.
+Media discovery needs
 gozler, so checking it checks gozler, and clearing gozler clears it; gozler
 can be checked alone. An installed gozler stays checked and grayed out,
 because TinyTorrent never removes it. The tree opens with what
 the installed app has, so each box shows what Settings shows: Setup reads the
-discovery and automatic-subtitle settings read-only from the Library database,
-and checks whether the IMDb and city data files are in the data folder.
-Without a Library database both settings are off, as the app's defaults are,
+discovery, automatic-subtitle and automatic-video-information settings read-only
+from the Library database, and checks whether the IMDb and city data files are in
+the data folder.
+Without a Library database all three settings are off, as the app's defaults are,
 and so is a setting Setup cannot read. A `/COMPONENTS` list on Setup's command
 line chooses the custom type and its boxes instead.
 
@@ -901,9 +908,10 @@ and a cleared download deletes its data. A box the person leaves alone changes
 nothing, so no setting returns to its default. Torrent-file handling and
 sign-in startup are offered only on the first installation.
 
-Uninstall requests coordinated Exit, attempts both registration cleanups, and
-removes its program files. Missing program files and failed optional cleanup do
-not trap the user in an installation they cannot remove. It leaves downloads,
+Once the person confirms, Uninstall requests coordinated Exit, attempts both
+registration cleanups, and removes its program files. Missing or damaged program
+files and failed optional cleanup do not trap the user in an installation they
+cannot remove. It leaves downloads,
 saved engine data, and shared runtimes intact.
 
 The installer does not silently add firewall rules or change network profiles.
@@ -922,9 +930,10 @@ except one that needs a restart, and except when Update reopened the window.
 A second start brings the running window to the front. If the installed executable cannot start,
 Setup uses the bundled engine to request Exit; a running application's refused
 Exit still stops replacement to protect unfinished input. Windows Restart Manager
-handles remaining file locks. Stage and validate a complete release
-before replacing it; never launch an engine/window pair from different releases.
-Keep an interrupted update recoverable without modifying downloads.
+handles remaining file locks. Setup replaces the files in place, so it cannot be
+cancelled while it copies them. A Setup that fails there says why, starts
+nothing, because the folder can hold files of two releases, and must be run
+again. It never modifies downloads.
 
 Without an update check, most installations keep an old libtorrent and its known
 network-facing defects. When the window opens, WinUI asks the project's release
@@ -944,8 +953,13 @@ installer with a trusted signature from the same publisher, so an unsigned
 installer never replaces a signed installation. Any other TinyTorrent requires
 the SHA-256 that the release publishes beside the installer. Signature checks fetch no revocation
 or certificate data, because Windows would send those requests outside the
-saved route. A failed download, check or setup leaves the current version
-running and says why. There is no silent update, resident updater, or check
+saved route. A failed download or check leaves the current version running and
+says why. Setup shows its own errors, because it closes the window before it
+replaces files. While a proxy or a network adapter is set, Update passes
+`/OFFLINE=1`: Setup then downloads no missing Microsoft runtime, because its
+download would bypass that route. It names the runtime and its address and stops
+before it closes TinyTorrent. There is no silent update, resident updater, or
+check
 while the window is closed.
 
 WinUI stores the last attempt and known release version in `updates.json`

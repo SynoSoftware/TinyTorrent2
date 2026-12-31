@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private LibraryTable? _libraryTable;
     private CancellationTokenSource? _associationRead;
     private CancellationTokenSource? _originsRead;
+    private MenuFlyout? _libraryMenu;
 
     private void ConfigureLibrary()
     {
@@ -41,6 +42,15 @@ public sealed partial class MainWindow
                         or ""
             )
                 RefreshLibraryFilters();
+            // A right-click opens the menu before the torrents of its file are
+            // read. They change only what two entries offer, so no entry moves.
+            if (
+                args.PropertyName == nameof(LibraryBrowser.Origins)
+                && _libraryMenu is { IsOpen: true } menu
+            )
+            {
+                MenuItems.Fill(menu.Items, LibraryContextEntries(), Model.Text);
+            }
             if (
                 Model.Page == WindowPage.Library
                 && args.PropertyName
@@ -139,14 +149,16 @@ public sealed partial class MainWindow
             if (_placement?.LibraryLayouts is { } layouts)
                 _libraryTable.RestoreLayouts(layouts);
             _libraryTable.ItemContextRequested += (_, args) =>
-                LibraryContextMenu()
-                    .ShowAt(
-                        args.Target,
-                        new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
-                        {
-                            Position = args.Position,
-                        }
-                    );
+            {
+                _libraryMenu = LibraryContextMenu();
+                _libraryMenu.ShowAt(
+                    args.Target,
+                    new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+                    {
+                        Position = args.Position,
+                    }
+                );
+            };
             LibraryContent.Content = _libraryTable;
         }
         UpdateAssociation();
@@ -237,22 +249,21 @@ public sealed partial class MainWindow
     }
 
     private MenuFlyout LibraryContextMenu() =>
-        MenuItems.Flyout(
-            () =>
-                (MenuEntry[])[
-                    new MenuHeading(
-                        Model.Library.Selected?.Title
-                            ?? Model.Text.Format(
-                                "window",
-                                "selected",
-                                Model.Library.Selection.Items.Count
-                            ),
-                        Syno.Segoe.ListChecks
+        MenuItems.Flyout(LibraryContextEntries, () => Model.Text);
+
+    private IReadOnlyList<MenuEntry> LibraryContextEntries() =>
+        (MenuEntry[])[
+            new MenuHeading(
+                Model.Library.Selected?.Title
+                    ?? Model.Text.Format(
+                        "window",
+                        "selected",
+                        Model.Library.Selection.Items.Count
                     ),
-                    .. LibraryMenu(),
-                ],
-            () => Model.Text
-        );
+                Syno.Segoe.ListChecks
+            ),
+            .. LibraryMenu(),
+        ];
 
     private IEnumerable<MenuEntry> LibraryMenu() =>
         (MenuEntry[])[
@@ -382,7 +393,7 @@ public sealed partial class MainWindow
             return;
         if (LibraryFilters.Content is not StackPanel panel)
         {
-            panel = new StackPanel { Spacing = 12 };
+            panel = new StackPanel { Spacing = Fluent.Size120 };
             LibraryFilters.Content = panel;
         }
         var rows = panel.Children.OfType<Grid>().ToDictionary(row => (string)row.Tag);
@@ -457,7 +468,7 @@ public sealed partial class MainWindow
                     row = new Grid
                     {
                         Tag = section.Key,
-                        ColumnSpacing = 8,
+                        ColumnSpacing = Fluent.Size80,
                         ColumnDefinitions =
                         {
                             new ColumnDefinition { Width = GridLength.Auto },

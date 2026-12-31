@@ -22,9 +22,9 @@
               AutomationProperties.AutomationId="ProxyType"
             >
               <ComboBoxItem Content="{x:Bind Model.Text.Get('settings', 'proxy_none'), Mode=OneWay}" />
-              <ComboBoxItem Content="SOCKS5" />
-              <ComboBoxItem Content="SOCKS4" />
-              <ComboBoxItem Content="HTTP" />
+              <ComboBoxItem Content="{x:Bind Model.Text.Get('settings', 'proxy_socks5'), Mode=OneWay}" />
+              <ComboBoxItem Content="{x:Bind Model.Text.Get('settings', 'proxy_socks4'), Mode=OneWay}" />
+              <ComboBoxItem Content="{x:Bind Model.Text.Get('settings', 'proxy_http'), Mode=OneWay}" />
             </ComboBox>
           </Grid>
         </controls:SettingsRow>

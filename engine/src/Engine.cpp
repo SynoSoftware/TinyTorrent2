@@ -13,6 +13,12 @@ namespace
 {
 // The longest Windows path, 32,767 characters, with its terminating NUL.
 constexpr std::size_t pathLimit = 32'768;
+
+bool IsUtf8(std::string const& text)
+{
+    return text.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+        static_cast<int>(text.size()), nullptr, 0) != 0;
+}
 }
 
 std::string Utf8(std::wstring const& value)
@@ -33,6 +39,14 @@ std::string Utf8(std::wstring const& value)
     return text;
 }
 
+void NormaliseName(std::string& name)
+{
+    if (!IsUtf8(name))
+    {
+        name.clear();
+    }
+}
+
 std::string MagnetName(std::string const& source)
 {
     lt::error_code error;
@@ -41,11 +55,8 @@ std::string MagnetName(std::string const& source)
     {
         return {};
     }
-    // Percent-encoding lets a display name hold bytes that are not UTF-8,
-    // which Wide refuses.
-    bool text = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, params.name.data(),
-        static_cast<int>(params.name.size()), nullptr, 0) != 0;
-    return text ? params.name : std::string();
+    NormaliseName(params.name);
+    return params.name;
 }
 
 std::wstring Wide(std::string const& value)
@@ -188,6 +199,19 @@ std::optional<std::wstring> Reason(unsigned long error, wchar_t const* file)
 std::string Describe(std::filesystem::path const& path, unsigned long error)
 {
     return Utf8(path.wstring() + L": " + Reason(error).value_or(std::to_wstring(error)));
+}
+
+std::string Describe(std::exception const& error)
+{
+    std::string text = error.what();
+    if (IsUtf8(text))
+    {
+        return text;
+    }
+    auto length = static_cast<int>(text.size());
+    std::wstring wide(MultiByteToWideChar(CP_ACP, 0, text.data(), length, nullptr, 0), L'\0');
+    MultiByteToWideChar(CP_ACP, 0, text.data(), length, wide.data(), static_cast<int>(wide.size()));
+    return Utf8(wide);
 }
 
 std::string Base64(std::string_view bytes)

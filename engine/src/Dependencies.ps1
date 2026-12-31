@@ -4,8 +4,8 @@
 # arrangement and its reasons are in docs/contracts/architecture.md, "Third-party
 # dependencies".
 #
-# On the laptop, only the repository owner runs this script, and a build never
-# starts it. GitHub's workflows run it for their own copy. The
+# On the laptop, this script runs only when a pin changes, as AGENTS.md says, and
+# a build never starts it. GitHub's workflows run it for their own copy. The
 # first run creates 3rdParty. After a pin, URL or option below changes, run it
 # with -Update: each step records what it was done for in 3rdParty\<step>.pin,
 # so only the changed steps and the steps built against them run again.

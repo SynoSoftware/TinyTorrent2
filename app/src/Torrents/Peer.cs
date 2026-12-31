@@ -31,11 +31,11 @@ public sealed class Peer : INotifyPropertyChanged
     public string ProgressText =>
         State == PeerState.Known
             ? Strings.NoValue
-            : Progress.ToString("P1", CultureInfo.CurrentCulture);
+            : Strings.Percent(Progress);
     public string DownloadText =>
-        State == PeerState.Known ? Strings.NoValue : _text.Rate(DownloadRate);
+        State is PeerState.Known or PeerState.Unknown ? Strings.NoValue : _text.Rate(DownloadRate);
     public string UploadText =>
-        State == PeerState.Known ? Strings.NoValue : _text.Rate(UploadRate);
+        State is PeerState.Known or PeerState.Unknown ? Strings.NoValue : _text.Rate(UploadRate);
     public string DownloadedText =>
         State == PeerState.Known ? Strings.NoValue : _text.Bytes(Downloaded);
     public string UploadedText =>
@@ -571,6 +571,22 @@ public sealed class Peer : INotifyPropertyChanged
         Volatile.Write(ref _record, change.Record);
         Volatile.Write(ref _location, change.Location);
         Raise(change.Properties);
+    }
+
+    /// <summary>
+    /// Marks the connection's state unknown, because the engine no longer
+    /// reports it. The other values stay as last known, and the next reply
+    /// restores the state.
+    /// </summary>
+    internal void Disconnect()
+    {
+        if (State == PeerState.Known)
+        {
+            return;
+        }
+        var values = _record.Values;
+        values.State = PeerState.Unknown;
+        Apply(new(new(values, Client), Location, Compare(_record, values, Client)));
     }
 
     private void Raise(Properties properties)

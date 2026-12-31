@@ -20,6 +20,21 @@ internal sealed partial class ProviderHttp : IDisposable
     private CancellationTokenSource? _lifetime;
     private bool _disposed;
 
+    /// <summary>
+    /// Whether the confirmed route uses neither a proxy nor a chosen adapter;
+    /// false while no route is confirmed.
+    /// </summary>
+    internal bool IsDirect
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _route is { Type: ProxyType.None, Adapter.Length: 0 };
+            }
+        }
+    }
+
     internal void Configure(HttpRoute route)
     {
         lock (_sync)
@@ -428,7 +443,7 @@ internal sealed partial class ProviderHttp : IDisposable
             : properties.GetIPv6Properties().Index;
         var addresses = IPAddress.TryParse(endpoint.Host, out var literal)
             ? [literal]
-            : await Resolve(endpoint.Host, (uint)index, cancellation).ConfigureAwait(false);
+            : await Resolve(endpoint.Host, (uint)index, local, cancellation).ConfigureAwait(false);
         Exception? failure = null;
         foreach (var address in addresses)
         {

@@ -71,8 +71,11 @@ public sealed partial class MainViewModel
         _selectionFrame = new FrameCallback(_dispatcher, () =>
         {
             _selectionFrame = null;
-            RefreshSelection();
-            RefreshCountStatus();
+            Gather(() =>
+            {
+                RefreshSelection();
+                RefreshCountStatus();
+            });
         });
     }
 
@@ -84,7 +87,6 @@ public sealed partial class MainViewModel
         Changed(nameof(Selected));
         Changed(nameof(Current));
         Changed(nameof(SelectionText));
-        Changed(nameof(HasSelection));
         Changed(nameof(CanEditSelection));
         Changed(nameof(Sequential));
         Changed(nameof(FirstLast));

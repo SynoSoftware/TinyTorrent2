@@ -161,7 +161,10 @@ exception that the app throws, such as an `IOException`, carries its text from
 sizes, rates, lengths of time, count limits, key combinations, the labels of
 the settings categories, torrent filters, Library configurations, inspector
 sections and tracker states, and the em dash of a value that is not known. A
-count limit shows digit grouping, as 1,000.
+count limit shows digit grouping, as 1,000. A whole-number field accepts that
+grouping. A field that takes decimals, such as a speed limit or a ratio, refuses
+it, because where the region groups digits with a dot, 2.5 typed for two and a
+half would be saved as 25.
 
 Use locale-correct plural forms for counted messages, not an English singular/
 plural rule for every language. Select forms using the message's resolved language,
@@ -175,18 +178,20 @@ bundle another ICU distribution, raise the minimum for plurals, or build a
 general message-expression interpreter. The catalogue contract needs only the
 message forms and substitutions actually used by the product.
 
-The currently shipped English and Spanish use the same singular rule for integer
-torrent counts: one at 1, other otherwise. The native tray selects its explicit
-singular or plural message by that known rule, because loading another API to
-produce identical results adds no user benefit. Revisit that selection when a
-shipped language needs a different rule; this is not a general plural rule for
-other languages.
+English, Spanish, Dutch and Chinese use the singular message for one and the
+plural message otherwise. French and Portuguese use the singular message for zero
+too. `Strings.FormatCount` holds this rule for the window. The native tray
+selects its explicit singular or plural message by the count one, because its
+counted messages start at one. Loading another API to produce the same results
+adds no user benefit. Revisit the rule when a shipped language needs another one.
 
 **Owner ruling: Chinese text has no Latin letters,** because many Chinese
 readers cannot read them. Translate product, company and technical names too;
 reuse the names the catalogue already has, such as 微种下载器 for TinyTorrent,
 互联网电影资料库 for IMDb and 云网络服务 for Cloudflare. Only literal text keeps
-Latin letters: access keys, file extensions, URLs and command-line options.
+Latin letters: access keys, file extensions, URLs and command-line options, and
+the proxy types, as in SOCKS5 代理, because Chinese programs and proxy services
+write them so and the person must find the same word.
 
 Allow longer translations, Unicode, appropriate font fallback, and right-to-left
 layout. Direction changes with the UI language; paths and identifiers retain

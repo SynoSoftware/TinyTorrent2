@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using static Syno.TinyTorrent.Torrents.MapModel;
 
 namespace Syno.TinyTorrent.Torrents;
 
@@ -10,10 +11,8 @@ namespace Syno.TinyTorrent.Torrents;
 /// near a target that grows with the total rate against the connection
 /// capacity, up to a maximum that follows the canvas area.
 /// </summary>
-/// <typeparam name="TRoute">The drawing's route, which a dot follows.</typeparam>
 /// <param name="smallest">The smallest dot size in bytes, a power of two.</param>
-internal sealed class MapDots<TRoute>(long smallest)
-    where TRoute : notnull
+internal sealed class MapDots(long smallest)
 {
     // These values are judgement, checked on the running map.
     private const double Speed = 160;
@@ -31,7 +30,7 @@ internal sealed class MapDots<TRoute>(long smallest)
     private const double Margin = .8;
 
     // A route keeps its lane while it carries dots, so its bytes carry over.
-    private readonly Dictionary<TRoute, Lane> _lanes = [];
+    private readonly Dictionary<DestinationKey, Lane> _lanes = [];
     // Where the next new lane starts within its first dot, as a share of the dot's bytes.
     // Steady traffic leaves every route somewhere within its next dot. Lanes that all started
     // at zero waited a whole dot each, so after a new subject the first dot left only when the
@@ -134,7 +133,12 @@ internal sealed class MapDots<TRoute>(long smallest)
         }
         var seconds = (now - _counted) / (double)Stopwatch.Frequency;
         _counted = now;
-        _flying.RemoveAll(dot => dot.Progress(now) >= 1);
+        // RemoveAll's lambda would capture now, an object at every frame.
+        for (var index = _flying.Count - 1; index >= 0; index--)
+        {
+            if (_flying[index].Progress(now) >= 1)
+                _flying.RemoveAt(index);
+        }
         if (Bytes is not { } size)
             return;
         foreach (var (route, lane) in _lanes)
@@ -144,7 +148,7 @@ internal sealed class MapDots<TRoute>(long smallest)
         }
         Settle(now, false);
 
-        double Launch(TRoute route, Lane lane, bool upload, double rate, double carried)
+        double Launch(DestinationKey route, Lane lane, bool upload, double rate, double carried)
         {
             if (rate <= 0)
                 return carried;
@@ -223,7 +227,7 @@ internal sealed class MapDots<TRoute>(long smallest)
     }
 
     /// <summary>A route's rates in bytes per second and its length in DIPs on the fitted overview.</summary>
-    internal readonly record struct Traffic(TRoute Route, double Down, double Up, double Length)
+    internal readonly record struct Traffic(DestinationKey Route, double Down, double Up, double Length)
     {
         internal double Trip { get; init; }
     }
@@ -232,14 +236,14 @@ internal sealed class MapDots<TRoute>(long smallest)
     {
         internal Input(IEnumerable<Traffic> routes, double area, double ceiling, double speed, double total)
         {
-            Dictionary<TRoute, Traffic> rates = new(routes.TryGetNonEnumeratedCount(out var count) ? count : 0);
+            Dictionary<DestinationKey, Traffic> rates = new(routes.TryGetNonEnumeratedCount(out var count) ? count : 0);
             foreach (var traffic in routes)
             {
                 // A dot on a short route would never leave the fades at its ends.
                 if (traffic.Length >= ShortRoute)
                     rates[traffic.Route] = traffic with
                     {
-                        Trip = Math.Clamp(traffic.Length / MapDots<TRoute>.Speed, ShortestTrip, LongestTrip) / speed,
+                        Trip = Math.Clamp(traffic.Length / MapDots.Speed, ShortestTrip, LongestTrip) / speed,
                     };
             }
             Routes = rates;
@@ -264,7 +268,7 @@ internal sealed class MapDots<TRoute>(long smallest)
             Needed = needed;
         }
 
-        internal IReadOnlyDictionary<TRoute, Traffic> Routes { get; }
+        internal IReadOnlyDictionary<DestinationKey, Traffic> Routes { get; }
         internal double Area { get; }
         internal double Speed { get; }
         internal double Total { get; }
@@ -275,7 +279,7 @@ internal sealed class MapDots<TRoute>(long smallest)
 
     /// <summary>A dot in flight: one <see cref="Bytes"/> of a route's download or upload.</summary>
     /// <param name="Trip">The seconds its route takes from end to end.</param>
-    internal readonly record struct Dot(TRoute Route, bool Upload, long Start, double Trip)
+    internal readonly record struct Dot(DestinationKey Route, bool Upload, long Start, double Trip)
     {
         /// <summary>How far the dot has travelled, from 0 at its start to 1 at its end.</summary>
         internal double Progress(long now) => (now - Start) / (double)Stopwatch.Frequency / Trip;

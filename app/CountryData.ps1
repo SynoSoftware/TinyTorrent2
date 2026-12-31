@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $null = New-Item -ItemType Directory -Path $Cache -Force
 $source = $null
 foreach ($month in 0, -1) {
-    $name = 'dbip-country-lite-' + [DateTime]::UtcNow.AddMonths($month).ToString('yyyy-MM')
+    $name = 'dbip-country-lite-' + [DateTime]::UtcNow.AddMonths($month).ToString('yyyy-MM', [cultureinfo]::InvariantCulture)
     $file = Join-Path $Cache "$name.mmdb"
     if (Test-Path -LiteralPath $file) {
         $source = $file
@@ -22,12 +22,6 @@ foreach ($month in 0, -1) {
     $archive = "$file.gz"
     try {
         Invoke-WebRequest -Uri $address -OutFile $archive -TimeoutSec 60
-    }
-    catch {
-        Write-Host "Country data is not available at $address : $($_.Exception.Message)"
-        continue
-    }
-    try {
         $packed = [IO.File]::OpenRead($archive)
         $unpacked = [IO.File]::Create("$file.part")
         try {
@@ -40,20 +34,25 @@ foreach ($month in 0, -1) {
             $packed.Dispose()
         }
         Move-Item -LiteralPath "$file.part" -Destination $file -Force
+        $source = $file
+    }
+    catch {
+        Write-Host "Country data is not available at $address : $($_.Exception.Message)"
     }
     finally {
         Remove-Item -LiteralPath $archive, "$file.part" -Force -ErrorAction SilentlyContinue
     }
-    $source = $file
-    break
+    if ($source) {
+        break
+    }
 }
 if (-not $source) {
     $newest = Get-ChildItem -LiteralPath $Cache -Filter 'dbip-country-lite-*.mmdb' |
         Sort-Object -Property Name -Descending | Select-Object -First 1
     if (-not $newest) {
-        throw "Country data is not available and DB-IP cannot be reached. Download https://download.db-ip.com/free/dbip-country-lite-YYYY-MM.mmdb.gz, unpack it into '$Cache', then build again."
+        throw "Country data is not available and DB-IP gave no usable file. Download https://download.db-ip.com/free/dbip-country-lite-YYYY-MM.mmdb.gz, unpack it into '$Cache', then build again."
     }
-    Write-Warning "DB-IP cannot be reached, so the build uses the older country data $($newest.Name)."
+    Write-Warning "DB-IP gave no usable file, so the build uses the older country data $($newest.Name)."
     $source = $newest.FullName
 }
 

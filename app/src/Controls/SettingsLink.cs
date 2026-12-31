@@ -109,7 +109,7 @@ public sealed partial class SettingsLink : Button
         content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         content.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var text = new StackPanel { Spacing = 4, Children = { _header, _description } };
+        var text = new StackPanel { Spacing = Fluent.Size40, Children = { _header, _description } };
         Grid.SetColumn(text, 1);
         Grid.SetColumn(_ending, 2);
         AutomationProperties.SetAccessibilityView(

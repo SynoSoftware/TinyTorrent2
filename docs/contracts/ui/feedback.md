@@ -307,7 +307,7 @@ message cannot be the only explanation of unfinished or failed work.
 | Situation | Surface |
 | --- | --- |
 | Routine stop, start, addition in the open window or applied setting | The changed state and one accessible outcome announcement; no visible success toast. |
-| Resume or Force start while a global pause prevents transfers | The resume takes effect, so the row changes from Paused or Stopped to All paused at once, and an informational toast says when the torrent starts: when all transfers resume, at the time the scheduled pause ends, or when the network adapter is available. It never says the resume failed, because the person would press it again. Its action is Resume, which lifts the global pause; its tooltip says that a scheduled pause is lifted only until the next schedule change and torrents paused individually stay paused. An unavailable adapter offers Settings instead. Screen readers hear the toast instead of the routine announcement. The toast stays until the person closes it or the pause ends. |
+| Resume or Force start while a global pause prevents transfers | The resume takes effect, so the row changes from Paused or Stopped to All paused at once, and an informational toast says when the torrent starts: when all transfers resume, at the time the scheduled pause ends, or when the network adapter is available. It never says the resume failed, because the person would press it again. Its action is Resume, which lifts the global pause; its tooltip says that a scheduled pause is lifted only until the next schedule change and torrents paused individually stay paused. An unavailable adapter offers Settings instead. Screen readers hear the toast instead of the routine announcement. The toast stays until the person closes it, pauses its torrents again or the pause ends; a command for other torrents leaves it. |
 | Resume all while the network adapter is absent | Resume all lifts the person's own pause, but the missing adapter still pauses every transfer, so the same toast says that transfers start when the adapter is available and offers Settings. |
 | Refused setting or failed editor action | Persistent feedback beside the field or inside that editor, following [Committing edits](../ui.md#committing-edits). |
 | Failed command without an editor, such as Pause or Open folder | An error toast that stays until the person closes it or the engine accepts a later command the person caused, separate from the message bar. Reads, such as the files a Move dialog shows or an Add preview, and messages the window sends on its own, such as its start and close handshake, do not close it. |
@@ -354,7 +354,8 @@ does not go at the top of the page.
 - It shows the most important problem: the engine, then the download state,
   then torrents that wait for the person, then torrents that wait for their
   drive or share, then torrents whose files are missing, then Library and
-  subtitles, then the subtitle supplier, then the language.
+  subtitles, then media discovery, then the subtitle supplier, then the
+  language.
 - Its title names the problem without a final period, such as Downloads
   stopped, and its message gives the reason and the next step.
 - An error or warning always has the action that resolves it, because Fluent 2
@@ -381,11 +382,14 @@ does not go at the top of the page.
   the actions take a row of their own, at the bottom right. No text wraps. The
   reason comes before a torrent or folder name, so a long name is what is cut,
   and the tooltip then shows all of it.
-- The person may close it. It returns when the problem changes and at the
-  next start while the problem lasts, as Fluent 2 asks, so a closed bar never
-  hides an unresolved problem for good. Files missing is the exception: it
-  asks for a decision and nothing gets worse while it waits, so asking again
-  at every start only interrupts the person.
+- The person may close it. It returns when the problem changes, when it ends
+  and happens again, and at the next start while the problem lasts, as Fluent 2
+  asks, so a closed bar never hides an unresolved problem for good. Files
+  missing is the exception: it asks for a decision and nothing gets worse while
+  it waits, so asking again at every start only interrupts the person.
+- Closing hides only the problem the person read: the bar then shows the next
+  most important one that is not closed. Another language or page does not
+  bring a closed bar back, because the problem is the same.
 - Download-location warnings also have a Snooze button, whose menu offers
   Snooze for 1 hour, Snooze for 8 hours and Snooze until restart. Windows uses
   the same word on its own notifications. Snooze covers
@@ -410,7 +414,7 @@ repair would conceal work the person still needs to do:
 | Engine startup, disconnection, version mismatch or unreadable download state | Close until the condition changes; no timed snooze. |
 | Stopped torrents that require Retry | Close until the condition changes; the row keeps Retry and its error. |
 | Torrents whose files are missing | Close until more files go missing, also after a restart; the row and the details pane keep the command that opens the dialog. |
-| Library/subtitle failures, paused subtitle suppliers or an unsaved language | Close until the condition changes; no timed snooze for a required setup, repair or save. |
+| Library/subtitle failures, media discovery, paused subtitle suppliers or an unsaved language | Close until the condition changes; no timed snooze for a required setup, repair or save. |
 | Failed commands, subtitles or background work | Close the failure; no timed snooze for the result of an attempted action. |
 | Starts waiting for the global pause | Close that explanation, or resume to clear it. |
 | Success and cancellation results | Expire after their time on screen. |

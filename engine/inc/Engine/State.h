@@ -569,7 +569,6 @@ public:
     TransferTotals previousTransfers;
     TransferTotals savedTransfers;
     bool transfersPending = false;
-    lt::time_point transfersRequested{};
     std::string externalIpv4;
     std::string externalIpv6;
     Settings settings = Defaults();
@@ -830,7 +829,6 @@ public:
         // The follow goes to a folder that gozler found on another drive.
         bool announced = false;
         std::size_t current = 0;
-        std::vector<std::filesystem::path> holds;
         std::vector<std::filesystem::path> moved;
         // The files in `moved` that no copy of a member's own files put
         // there, sorted.
@@ -1243,6 +1241,10 @@ public:
     void Execute(Json const& request, std::string const& connectionId, Reply reply, Push push);
     void MergeTrackers(Preview& preview, std::string const& torrentId, std::function<void(Outcome)> completion);
     void Act(std::vector<std::string> ids, std::function<void(Outcome)> completion, Action action);
+    // Runs the action after the changes queued before it, once every one of
+    // `ids` is still listed. Otherwise only `completion` runs, with the
+    // refusal. A command that only reads the torrents replies in its action.
+    void QueueFor(std::vector<std::string> ids, std::function<void(Outcome)> completion, Action action);
     // Rechecks each torrent now, or once its files are no longer busy.
     void Verify(std::vector<std::string> const& ids, std::function<void(Outcome)> completion,
         Requester requester);
@@ -1318,6 +1320,8 @@ public:
         static Extent Of(Torrent const& torrent);
         // Adds each of `tops`, as Tops gives them, in each of `folders`.
         void Add(std::vector<std::string> const& folders, std::vector<std::string> const& tops);
+        // Adds the full path of one top.
+        void Add(std::filesystem::path top);
         void Add(Extent const& other);
         bool Overlaps(Extent const& other) const;
 
@@ -1327,6 +1331,14 @@ public:
         std::map<std::filesystem::path, bool, FullPathLess> places_;
     };
     Scope FileScope(std::vector<std::string> const& ids) const;
+    // The ones of `files`, full paths, that a listed torrent, or a removed one
+    // that libtorrent still holds, uses. For the give-back of the torrent
+    // `givingBack`, only the other listed torrents count: two removed torrents
+    // that share a file would each leave it for the other. Files are compared by where their folders really are, as far as a
+    // lookup knows it, so a mapped letter or a link hides no use. Reads no
+    // drive.
+    std::set<std::filesystem::path, FullPathLess> UsedFiles(std::vector<std::filesystem::path> const& files,
+        std::optional<std::string> const& givingBack = std::nullopt) const;
     Json Describe(std::vector<std::string> const& ids, Scope const& scope) const;
     // Whether every torrent whose files can lie under `folder` knows its file
     // names: each one whose save folder or marker's destination overlaps it.
@@ -1392,8 +1404,20 @@ public:
     // Whether a move gets its drives now: after the jobs that wait, or, for a
     // move that `waited` for its turn, in that turn.
     bool DrivesFree(std::vector<std::string> const& ids, std::string const& destination, bool waited, MoveMode mode);
-    // What the job of a row with `status` waits for, from the drives in use.
-    DriveWait WaitOf(Torrent const& torrent, Status status, Claims const& inUse) const;
+    // What the rows of one snapshot wait for, from what their waits share, so a
+    // list of waiting rows builds each part once.
+    struct Waits
+    {
+        Claims inUse;
+        std::map<std::string, Torrent const*> stalled;
+        // The torrents of each waiting move, by its turn.
+        std::map<std::uint64_t, std::vector<std::string>> moves;
+        // The answers of the waiting moves so far, by turn. The torrents of one
+        // move wait together, for the same work.
+        std::map<std::uint64_t, DriveWait> answers;
+    };
+    // What the job of a row with `status` waits for.
+    DriveWait WaitOf(Torrent const& torrent, Status status, Waits& waits) const;
     // The checks that stalled while their reads remain, keyed by the RootOf
     // key of their save folder, the first on each. libtorrent hashes the checks
     // of each drive or server on threads of their own, so no other check on
@@ -1402,8 +1426,9 @@ public:
     // Samples the bytes per second libtorrent checks across every torrent
     // whose files it checks, over the time since the last sample.
     void SampleChecks(std::chrono::steady_clock::duration elapsed);
-    // Starts each part of a deletion whose files nothing holds any more, and
-    // ends the parts and deletions that are done.
+    // Starts each part of a deletion whose files nothing holds any more,
+    // without the files that a torrent uses now, and ends the parts and
+    // deletions that are done.
     void ContinueDeletion();
     // Whether other work still holds the files of the deletion's part on
     // `root`: another removed handle that can flush writes to a shared file,
@@ -1416,14 +1441,18 @@ public:
     // turn: one saved at the last end, a moved torrent's old files, or a
     // .torrent file.
     void AddDeletion(Task::Deletion const& task);
-    // Deletes the files in the mode, then the folders that leaves empty up to
-    // the nearest of `roots` or folder link, even after a failure, and throws
-    // the first failure. A file that its volume's Recycle Bin cannot take
-    // stays in the Recycle mode, without a failure, and is deleted permanently
-    // in the RecycleOrPermanent mode. A file that is already gone counts as
-    // deleted. Once `stop` is requested, it deletes no further file.
+    // Deletes the files in the mode, then prunes their folders, even after a
+    // failure, and throws the first failure. A file that its volume's Recycle
+    // Bin cannot take stays in the Recycle mode, which then fails with
+    // unrecyclable_kept, and is deleted permanently in the RecycleOrPermanent
+    // mode. A file that is already gone counts as deleted. Once `stop` is
+    // requested, it deletes no further file.
     static void Erase(std::vector<std::filesystem::path> const& files, DeletionMode mode,
         std::vector<std::filesystem::path> const& roots, std::stop_token stop = {});
+    // Removes the empty folders of `files`, which are gone, up to the nearest
+    // of `roots` or folder link.
+    static void Prune(std::vector<std::filesystem::path> const& files,
+        std::vector<std::filesystem::path> const& roots);
     // Deletes the files of the deletion's part on `root`, on that root's
     // worker. A part whose root does not answer keeps its files and waits for
     // the root.
@@ -1832,7 +1861,6 @@ public:
     // Cancels the moves, keeping what they placed, and stops the deletions,
     // so that the tasks Exit saves continue at the next start.
     void CancelFileWork();
-    void StartFinalSave();
     // Saves the document as it stands during Exit and calls `saved` once it
     // is written; a failure fails the final save.
     void SaveDocument(std::function<void()> saved = nullptr);
@@ -1857,8 +1885,9 @@ public:
     // continued without asking and that a crash cut off again is asked for,
     // because continuing it may crash the engine at every start.
     void Unfinished(std::vector<Task> tasks, bool continued);
-    // The person's answer about the work that waits for it. Replies once the
-    // answer is saved; the work then runs.
+    // The person's answer about the work that waits for it. Continue gives the
+    // work its turns at once, and the reply comes when that is saved. Abandon
+    // changes nothing before its save.
     void Answer(TaskAnswer answer, std::function<void(Outcome)> completion);
     // Keeps the tasks for the person's answer, without the torrents that are
     // gone, and holds their torrents until then.

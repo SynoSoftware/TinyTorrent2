@@ -210,8 +210,8 @@ internal sealed class Provider(string key) : IProvider
         return await get(request, cancellation, Refusal).ConfigureAwait(false);
     }
 
-    // OMDb answers a refused request with success and names the failure in
-    // the body; a query without usable candidates is an answer, which the caller reads.
+    // OMDb names a refusal in the body, with status 200 or 401; a query
+    // without usable candidates is an answer, which the caller reads.
     private static VideoFailure? Refusal(JsonElement data) =>
         Text(data, "Response") != "False"
             ? null

@@ -25,20 +25,21 @@ internal sealed partial class OpenSubtitles : ISupplier
     public Uri Terms { get; } = new("https://www.opensubtitles.com/en/tos");
     public IReadOnlyDictionary<string, string> Codes => LanguageCodes;
 
-    public string Question(SubtitleLookup lookup)
-    {
-        var release = FileName.Interpret(lookup.FileName);
-        var query = (release.Season is null ? release.Name : release.Title).ToLowerInvariant();
-        return JsonSerializer.Serialize(
+    public string Question(Release release, string fileName) =>
+        JsonSerializer.Serialize(
             new
             {
-                query,
+                query = SearchText(release),
                 release.Year,
                 release.Season,
                 release.Episodes,
             }
         );
-    }
+
+    // The API parses a movie's whole file name into the right title, but an
+    // episode's file name finds unrelated shows, so it sends the title.
+    private static string SearchText(Release release) =>
+        (release.Season is null ? release.Name : release.Title).ToLowerInvariant();
 
     public void Authenticate(HttpRequestMessage request, string key) =>
         request.Headers.Add("Api-Key", key);
@@ -145,7 +146,9 @@ internal sealed partial class OpenSubtitles : ISupplier
                 || feature.ValueKind != JsonValueKind.Object
             )
                 continue;
-            // A movie's subtitle has no season or episode.
+            // A movie's subtitle has no season or episode. An episode's year can
+            // be the year it aired, while a file name gives the show's first
+            // year, so the two are not compared.
             var movie = string.Equals(
                 Text(feature, "feature_type"),
                 "Movie",
@@ -162,7 +165,7 @@ internal sealed partial class OpenSubtitles : ISupplier
                     HashMatch =
                         attributes.TryGetProperty("moviehash_match", out var hashed)
                         && hashed.ValueKind == JsonValueKind.True,
-                    Year = (int?)Number(feature, "year"),
+                    Year = movie ? (int?)Number(feature, "year") : null,
                     Season = movie ? null : (int?)Number(feature, "season_number"),
                     Episode = movie ? null : (int?)Number(feature, "episode_number"),
                     // Only an explicit false says that the subtitle is full.
@@ -216,11 +219,9 @@ internal sealed partial class OpenSubtitles : ISupplier
         if (query.Hash is not null)
             return null;
         var release = query.Release;
-        // The API parses a movie's whole file name into the right title, but
-        // an episode's file name finds unrelated shows, so it sends the title.
         var parameters = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
-            ["query"] = (release.Season is null ? release.Name : release.Title).ToLowerInvariant(),
+            ["query"] = SearchText(release),
             ["type"] = release.Kind == VideoKind.Movie ? "movie" : "tvshow",
         };
         var reply = await Request(

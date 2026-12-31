@@ -371,37 +371,37 @@ public sealed partial class MainWindow
         await CapturePeerPreparation(outcomes);
         var view = new MapView(new Windows.Foundation.Size(100, 100), 0, Vector2.Zero,
             Vector2.One, Matrix3x2.CreateTranslation(50, 50));
-        if (!view.Shows(new Windows.Foundation.Rect(-100, -1, 200, 2), 13)
-            || !view.Shows(new Windows.Foundation.Rect(350, -1, 10, 2), 13)
-            || view.Shows(new Windows.Foundation.Rect(100, 100, 10, 10), 13))
+        if (!view.Shows(new Extent(new Vector2(-100, -1), new Vector2(100, 1)), 13)
+            || !view.Shows(new Extent(new Vector2(350, -1), new Vector2(360, 1)), 13)
+            || view.Shows(new Extent(new Vector2(100, 100), new Vector2(110, 110)), 13))
             throw new InvalidOperationException("Route bounds lost a crossing, wrapped turn or offscreen rejection.");
         var polar = new MapArcs.GreatCircle(new GeoPoint(0, 10), new GeoPoint(179.5, 10));
-        if (polar.Bounds(new Windows.Foundation.Rect(0, -88.46362, 180, 78.46362)).Top > -88.58)
+        if (polar.Bounds(new Extent(new Vector2(0, -88.46362f), new Vector2(180, -10))).Low.Y > -88.58)
             throw new InvalidOperationException("Analytical polar motion escaped the sampled route bounds.");
-        var hidden = new MapDots<object>(1024);
-        var hiddenRoute = new object();
-        hidden.Update(new((MapDots<object>.Traffic[])[new(hiddenRoute, 1048576, 0, 320)], 400000, 1048576, .5, 1), 0);
-        hidden.Update(new((MapDots<object>.Traffic[])[new(hiddenRoute, 1, 0, 320)], 400000, 1048576, .5, 1), Stopwatch.Frequency);
+        var hidden = new MapDots(1024);
+        var hiddenRoute = new MapModel.DestinationKey("NL", null, false);
+        hidden.Update(new((MapDots.Traffic[])[new(hiddenRoute, 1048576, 0, 320)], 400000, 1048576, .5, 1), 0);
+        hidden.Update(new((MapDots.Traffic[])[new(hiddenRoute, 1, 0, 320)], 400000, 1048576, .5, 1), Stopwatch.Frequency);
         if (hidden.Wait(departures: false) != TimeSpan.FromSeconds(10))
             throw new InvalidOperationException("Hidden traffic lost the size-change deadline.");
         hidden.Advance(20 * Stopwatch.Frequency);
         if (hidden.Bytes != 1024 || hidden.Flying.Count != 0 || hidden.Wait(departures: false) is not null)
             throw new InvalidOperationException("Hidden traffic did not settle its size or replayed expired dots.");
-        hidden.Update(new((MapDots<object>.Traffic[])[new(hiddenRoute, 1048576, 1048576, 320)], 10000, 1048576, .5, 1), 20 * Stopwatch.Frequency);
+        hidden.Update(new((MapDots.Traffic[])[new(hiddenRoute, 1048576, 1048576, 320)], 10000, 1048576, .5, 1), 20 * Stopwatch.Frequency);
         hidden.Advance(80 * Stopwatch.Frequency);
         if (hidden.Flying.Count > 1 || hidden.Flying.Any(dot => dot.Progress(80 * Stopwatch.Frequency) >= 1))
             throw new InvalidOperationException("A batched hidden interval exceeded the cap or replayed an expired dot.");
         outcomes.Add(new { journey = "map hidden accounting and bounds", size = hidden.Bytes, cap = 1 });
 
-        var route = new object();
-        var dots = new MapDots<object>(1024);
-        dots.Update(new((MapDots<object>.Traffic[])[new(route, 65536, 0, 320)], 400000, 1048576, .5, 1), 0);
+        var route = new MapModel.DestinationKey("BE", null, false);
+        var dots = new MapDots(1024);
+        dots.Update(new((MapDots.Traffic[])[new(route, 65536, 0, 320)], 400000, 1048576, .5, 1), 0);
         dots.Advance(Stopwatch.Frequency / 2);
         if (dots.Flying.Count == 0)
             throw new InvalidOperationException("The suspension fixture did not start download dots.");
         var bytes = dots.Bytes;
         dots.Clear();
-        dots.Update(new((MapDots<object>.Traffic[])[new(route, 0, 65536, 320)], 400000, 1048576, .5, 1), 20 * Stopwatch.Frequency);
+        dots.Update(new((MapDots.Traffic[])[new(route, 0, 65536, 320)], 400000, 1048576, .5, 1), 20 * Stopwatch.Frequency);
         if (dots.Flying.Count != 0 || dots.Bytes != bytes)
             throw new InvalidOperationException("Resuming counted disabled traffic or lost the last dot size.");
         dots.Advance(21 * Stopwatch.Frequency);
@@ -541,14 +541,14 @@ public sealed partial class MainWindow
                         await Until(() => map.MotionFrames > hiddenFrames, "Pan-back did not resume moving dots.");
                         outcomes.Add(new { journey = "map hidden sleep and pan-back", staleSleepRejected = true });
 
-                        var retained = Read<MapModel.Presentation>(renderer, "_model").Destinations[0];
+                        var retained = Read<MapMotion.Input>(renderer, "_input").Model.Destinations[0];
                         var retainedRate = retained.Members[0].Group.Down;
                         var retainedRoute = Read<System.Collections.IEnumerable>(CaptureArcs(renderer), "_routes").Cast<object>().Single();
                         var arrangement = Read<int>(CaptureArcs(renderer), "_arrangement");
                         peer.Update(MakePeer(0, "leecher", 65536));
                         model.Update(CapturePopulation(model, (Peer[])[peer]), origin, Model.Text, cities: false);
                         await Until(() => CaptureMapIdle(map), "The role and direction update did not prepare.");
-                        var updated = Read<MapModel.Presentation>(renderer, "_model").Destinations[0];
+                        var updated = Read<MapMotion.Input>(renderer, "_input").Model.Destinations[0];
                         if (updated.Key != retained.Key || retained.Members[0].Group.Down != retainedRate
                             || !ReferenceEquals(retainedRoute, Read<System.Collections.IEnumerable>(CaptureArcs(renderer), "_routes").Cast<object>().Single())
                             || updated.Totals.Seeds != 0 || updated.Totals.Leechers != 1 || updated.Totals.Down != 0 || updated.Totals.Up != 65536
@@ -629,7 +629,8 @@ public sealed partial class MainWindow
                     }
                     await stopped.Task.WaitAsync(TimeSpan.FromSeconds(10));
                     await motion.Released.WaitAsync(TimeSpan.FromSeconds(10));
-                    await retiring.Released.WaitAsync(TimeSpan.FromSeconds(10));
+                    await Until(() => Read<MapWork?>(map, "_working") is null,
+                        "The blocked preparation did not end after the map unloaded.");
                     foreach (var resource in resources.Distinct())
                     {
                         try
@@ -1342,11 +1343,10 @@ public sealed partial class MainWindow
                             }
                         )
                         {
-                            var more = CaptureElements(pane)
-                                .OfType<Button>()
-                                .Single(button =>
-                                    AutomationProperties.GetAutomationId(button) == "PeerMore"
-                                );
+                            var more = await CaptureControl<Button>(
+                                pane,
+                                button => AutomationProperties.GetAutomationId(button) == "PeerMore"
+                            );
                             var menu = (MenuFlyout)more.Flyout;
                             menu.ShowAt(more);
                             await CaptureLayout();
@@ -1784,15 +1784,12 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("The table does not show exactly the chosen place's peers.");
             var selectedField = typeof(PeerMap).GetField("_selected", BindingFlags.Instance | BindingFlags.NonPublic)!;
             inspector.Places = null;
+            await inspector.PeersReady;
             await CaptureLayout();
             if (selectedField.GetValue(chooser) is not null)
                 throw new InvalidOperationException("Clearing Inspector.Places left a chosen map destination.");
-            outcomes.Add(new
-            {
-                journey = "authoritative place cleared",
-                tableCleared = inspector.Places is null && ReferenceEquals(table.ItemsSource, inspector.Peers),
-                mapCleared = selectedField.GetValue(chooser) is null,
-            });
+            if (!ReferenceEquals(table.ItemsSource, inspector.Peers))
+                throw new InvalidOperationException("Clearing Inspector.Places left the table filtered.");
             choose.Invoke(chooser, [chosen, CaptureDisplay(chooser)]);
             // Two US regions that show apart choose the same country.
             var sameCountry = choices.Where(choice => choice.Members.All(member => member.Key.Code == "US")).Take(2).ToArray();
@@ -1823,6 +1820,8 @@ public sealed partial class MainWindow
                 return CaptureDisplay(chooser)?.Inspection
                     ?? throw new InvalidOperationException("The rested map showed no picture.");
             }
+            // The largest grouping merges places of the fixture at the whole-world view.
+            pane.Layout = pane.Layout with { View = pane.Layout.View with { Grouping = MapGrouping.Large } };
             var whole = await Rest(1f, Vector2.Zero);
             var merged = whole.Destinations.FirstOrDefault(choice => choice.Members.Select(member => member.Group.Place).Distinct().Count() > 1)
                 ?? throw new InvalidOperationException("The whole-world map showed no merged destination.");
@@ -1833,7 +1832,8 @@ public sealed partial class MainWindow
             void Keeps(MapRenderer.Inspection rested)
             {
                 if (inspector.Places?.SetEquals(mergedPlaces) != true || !ReferenceEquals(inspector.ShownPeers, mergedRows)
-                    || rested.Highlight.Chosen?.SetEquals(mergedPlaces) != true)
+                    || rested.Destinations.Any(destination =>
+                        destination.Holds(mergedPlaces) && !rested.Highlight.IsMarked(destination)))
                     throw new InvalidOperationException("A zoom changed the chosen places, their rows or their marks.");
             }
             var zoomedIn = await Rest(MapViewport.MaxZoom, viewport.Coordinates(merged.Point));
@@ -2013,13 +2013,11 @@ public sealed partial class MainWindow
             // Detach the real control without restarting engine acquisition
             // over the synthetic peer fixture.
             var host = (ContentControl)pane.FindName("PeerDrawing");
-            var retiring = (MapWork)typeof(PeerMap).GetField("_work", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(chooser)!;
             var retiringMotion = (MapMotion)typeof(PeerMap).GetField("_motion", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(chooser)!;
             var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             retiringMotion.Control.GameLoopStopped += (_, _) => stopped.TrySetResult();
             host.Content = null;
             await CaptureLayout();
-            await retiring.Released.WaitAsync(TimeSpan.FromSeconds(10));
             await stopped.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await retiringMotion.Released.WaitAsync(TimeSpan.FromSeconds(10));
             if (CaptureRenderer(chooser) is not null || ((System.Collections.ICollection)routes.GetValue(CaptureArcs(activeRenderer))!).Count != 0)

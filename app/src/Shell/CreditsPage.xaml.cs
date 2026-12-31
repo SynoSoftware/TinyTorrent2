@@ -7,7 +7,8 @@ namespace Syno.TinyTorrent.Shell;
 
 public sealed partial class CreditsPage : UserControl
 {
-    private sealed record Licence(string Name, string Address);
+    // Name is null for the public domain, whose name is translated.
+    private sealed record Licence(string? Name, string Address);
 
     private sealed record Credit(string Name, string Key, string Address, Licence? Licence = null);
 
@@ -25,7 +26,7 @@ public sealed partial class CreditsPage : UserControl
                     "https://libtorrent.org/",
                     new(
                         "BSD-3-Clause",
-                        "https://github.com/SynoSoftware/libtorrent/blob/627695bf2026faebbc0c1ec8575e2a8700af7f27/LICENSE"
+                        "https://github.com/SynoSoftware/libtorrent/blob/Synapse/TinyTorrent/LICENSE"
                     )
                 ),
                 new(
@@ -34,7 +35,7 @@ public sealed partial class CreditsPage : UserControl
                     "https://github.com/microsoft/WindowsAppSDK",
                     new(
                         "Microsoft",
-                        "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.3.6/License"
+                        "https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI"
                     )
                 ),
                 new(
@@ -47,7 +48,7 @@ public sealed partial class CreditsPage : UserControl
                     "SQLite",
                     "sqlite",
                     "https://sqlite.org/",
-                    new("Public domain", "https://sqlite.org/copyright.html")
+                    new(null, "https://sqlite.org/copyright.html")
                 ),
                 new(
                     "Microsoft.Data.Sqlite",
@@ -134,7 +135,7 @@ public sealed partial class CreditsPage : UserControl
                     "Natural Earth",
                     "natural_earth",
                     "https://www.naturalearthdata.com/",
-                    new("Public domain", "https://www.naturalearthdata.com/about/terms-of-use/")
+                    new(null, "https://www.naturalearthdata.com/about/terms-of-use/")
                 ),
             ]
         ),
@@ -169,7 +170,7 @@ public sealed partial class CreditsPage : UserControl
     private readonly List<(SettingsRow Row, string Key)> _rows = [];
     private readonly List<(SettingsLink Link, string Key)> _links = [];
     private readonly List<(TextBlock Text, string Section, string Key)> _notices = [];
-    private TextBlock? _publicDomain;
+    private readonly List<TextBlock> _publicDomain = [];
     private readonly SettingsSection _licences = new() { Glyph = Segoe.ScrollText };
     private readonly TextBlock _project = new()
     {
@@ -259,7 +260,7 @@ public sealed partial class CreditsPage : UserControl
                         Style = (Style)
                             Application.Current.Resources["TinyTorrentTitleDetailTextStyle"],
                     };
-                    var detail = new StackPanel { Spacing = 8, Children = { notice } };
+                    var detail = new StackPanel { Spacing = Fluent.Size80, Children = { notice } };
                     if (credit.Key == "omdb")
                     {
                         _notices.Add((notice, "credits", "omdb_notice"));
@@ -313,6 +314,7 @@ public sealed partial class CreditsPage : UserControl
         var trail = new[] { Main.Text.Get("about", "title"), Main.Text.Get("about", "credits") };
         if (Hierarchy.ItemsSource is not string[] current || !current.SequenceEqual(trail))
             Hierarchy.ItemsSource = trail;
+        AutomationProperties.SetName(Hierarchy, trail[^1]);
         Introduction.Text = Main.Text.Get("credits", "introduction");
         foreach (var (section, key) in _sections)
         {
@@ -330,13 +332,13 @@ public sealed partial class CreditsPage : UserControl
         _project.Text = Main.Text.Get("credits", "project");
         _licence.Text = Main.Text.Get("credits", "licence");
         _licenceNote.Text = Main.Text.Get("credits", "licences_note");
-        if (_publicDomain is not null)
-            _publicDomain.Text = Main.Text.Get("credits", "public_domain");
+        foreach (var licence in _publicDomain)
+            licence.Text = Main.Text.Get("credits", "public_domain");
     }
 
     private void InitializeLicences()
     {
-        var table = new Grid { ColumnSpacing = 24, Margin = new(0, 8, 0, 0) };
+        var table = new Grid { ColumnSpacing = Fluent.Size240, Margin = new(0, 8, 0, 0) };
         table.ColumnDefinitions.Add(new() { Width = new(2, GridUnitType.Star) });
         table.ColumnDefinitions.Add(new() { Width = new(3, GridUnitType.Star) });
         table.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -374,12 +376,12 @@ public sealed partial class CreditsPage : UserControl
             project.Click += (_, _) => LinkRequested?.Invoke(this, new(terms.Address));
             var licence = new TextBlock
             {
-                Text = terms.Name,
+                Text = terms.Name ?? string.Empty,
                 TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            if (credit.Key == "sqlite")
-                _publicDomain = licence;
+            if (terms.Name is null)
+                _publicDomain.Add(licence);
             Grid.SetRow(project, index);
             Grid.SetRow(licence, index);
             Grid.SetColumn(licence, 1);

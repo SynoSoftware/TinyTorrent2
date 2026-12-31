@@ -114,6 +114,12 @@ internal sealed record VideoQuery(string Text, string Language, ProviderGet Get)
 internal sealed record VideoSearch(IReadOnlyList<VideoChoice> Choices, bool Empty)
 {
     internal bool Broadened { get; init; }
+
+    /// <summary>
+    /// The saved question that gave these choices, which Library rejects when
+    /// none of them matches; null for an answer that is not saved.
+    /// </summary>
+    internal RequestKey? Key { get; init; }
 }
 
 internal sealed record VideoRequest(

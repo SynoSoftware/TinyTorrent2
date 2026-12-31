@@ -71,13 +71,13 @@ Store::Store(std::function<void()> wake, StoreQueue queue) : queue_(queue), wake
         catch (std::system_error const& error)
         {
             auto const& code = error.code();
-            outcome = {StorageFailure::Failed, error.what(),
+            outcome = {StorageFailure::Failed, Describe(error),
                 {code.value(), code.category() == std::generic_category() ?
                     libtorrent::generic_category() : libtorrent::system_category()}};
         }
         catch (std::exception const& error)
         {
-            outcome = {StorageFailure::Failed, error.what()};
+            outcome = {StorageFailure::Failed, Describe(error)};
         }
         {
             std::lock_guard lock(mutex_);

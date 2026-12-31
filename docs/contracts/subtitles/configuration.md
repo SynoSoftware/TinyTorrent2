@@ -37,7 +37,8 @@ manual downloads never requires enabling automatic work.
 language.** Do not save a copy of that default: an interface-language change
 continues to apply until the person explicitly chooses subtitle languages.
 Explicit choices remain independent of later interface-language changes.
-Removing the last explicit language restores the default. Offer the supplier's complete
+The last chosen language cannot be removed. Only the choice to follow the
+interface language restores the default. Offer the supplier's complete
 language catalog, independently of TinyTorrent's translated interface languages,
 preserving regional distinctions where available; if the interface
 language is unsupported, ask for a supported choice inline in Settings rather
@@ -116,7 +117,7 @@ language the supplier does not offer cannot be chosen.
 After a supplier change, a chosen language that the new supplier does not offer
 stays in the list, is marked inline as not offered, and is not requested. It
 never vanishes on its own, because the person chose it and may switch back.
-Unsupported choices do not enter Find's missing counts or queued work; if none
+Unsupported choices do not enter Search's missing counts or queued work; if none
 of the effective languages is supported, the configuration is not usable.
 
 Automatic downloading searches only when a torrent finishes, under the
@@ -141,7 +142,7 @@ preserves the automatic switch and accepted work, and drops the pending
 candidate references of extra subtitles, because a reference is valid only at
 the supplier that returned it. Correcting the same supplier's account preserves
 accepted work. Work waits until the supplier is configured. Every other file
-needs Download subtitles or Find, so enabling the feature or reopening the
+needs Download subtitles or Search, so enabling the feature or reopening the
 window never starts a backlog against the supplier's allowance. Reopening
 cancels a completion search that had not finished, while retaining its search
 history. Accepted manual jobs resume. A requested search that a failure stopped
@@ -155,26 +156,26 @@ locally blocked questions, including earlier searches with no exact match and
 downloaded likely matches. All selected also revisits satisfied movies.
 The Library selection dialog uses the same
 batch control, limiting both counts and requests to its captured selection.
-Find is the dialog's primary action beside Close. The host owns attaching the
+Search is the dialog's primary action beside Close. The host owns attaching the
 batch control to acquisition, so a visual reload preserves its selection and counts.
-While a batch runs, Find becomes Stop in both places. Stop ends the batch
+While a batch runs, Search becomes Stop in both places. Stop ends the batch
 and the manual jobs kept from an earlier session. Saved subtitles stay, and a
 stopped movie whose torrent has not finished yet still gets its completion
 search.
 
-Find queues complete, wanted movies in every supported wanted language through
+Search queues complete, wanted movies in every supported wanted language through
 the existing acquisition owner. An exact release or hash match gets one
 subtitle. Otherwise the choice limits the total likely subtitles, including
 existing alternatives. Exact match only permits no guesses. Files are preserved;
 supplier references prevent repeat downloads. A newly available exact match can
 be saved beside earlier guesses. Changing choices restores the count for the
 next search. Status counts movies, not languages or output paths. There
-is no separate limit on how many movies one Find searches. The first Find on a
+is no separate limit on how many movies one Search covers. The first Search on a
 large library searches every movie once, and the supplier's own quota slows that
 traffic. There is no billing ledger or unconditional maximum.
 
-Find works on finished movies only, so Library, the Plugins coverage count and
-Find describe one set of movies; a movie still downloading gets its automatic
+Search works on finished movies only, so Library, the Plugins coverage count and
+Search describe one set of movies; a movie still downloading gets its automatic
 search when its torrent finishes. The batch count is derived from SQLite when
 it is read, with the selection
 the batch captured, and is never kept as a copy that can disagree with
@@ -184,8 +185,8 @@ while automatic downloading is Off, so a manual job reaches its hash stage.
 Manual jobs retain their matching choice and authorization across restarts.
 Switching automatic downloading Off cancels automatic pending work only.
 Allowance and retries remain shared with automatic work. The default scope
-never repeats a saved miss; Missing data, All selected or an individual Search
-again authorize one fresh attempt. Reset search protection is a separate
+never repeats a saved miss; Missing data, All selected or an individual
+Search authorize one fresh attempt. Reset search protection is a separate
 Settings action and enqueues no searches.
 
 ## Discovery and permission
@@ -209,7 +210,7 @@ under the [release requirements](../licences.md#store-privacy-and-permission); t
 presentation does not establish certification. No checkbox or additional
 consent step is introduced.
 
-The switch authorizes automatic requests; Find authorizes its requested batch
+The switch authorizes automatic requests; Search authorizes its requested batch
 independently. Saving a supplier or account never changes that choice. Correcting
 access resumes accepted work without requiring the person to turn the switch
 back on. Check sends no movie information.
@@ -225,7 +226,7 @@ outstanding save error.
 Supplier status shows Checking, Access checked after a check or request
 succeeded, the time a used-up allowance returns, or Not checked. Refused access
 returns it to Not checked. Failures are reported through the window's feedback,
-because the status line holds state, not events. The failure of Find, Stop,
+because the status line holds state, not events. The failure of Search, Stop,
 Check, Scan or a settings change is reported also after the person left the
 view. It is dropped only when subtitle work closed or was replaced, for example
 by a database reset, because it then describes work that no longer exists.

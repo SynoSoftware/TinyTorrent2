@@ -60,7 +60,7 @@ public:
     // that already asks comes to the front instead, and must respond again.
     bool Confirm();
     // Asks the window to end for Exit and waits for it; false when no window
-    // runs.
+    // runs. Ends one that has not appeared yet, and is false for it too.
     bool Close();
     // The caller's own handle to the window's process, through which Exit
     // waits for it and ends it; empty when no window was started.
@@ -104,8 +104,8 @@ private:
     {
         WindowWait kind;
         // When the engine goes on without a response, as GetTickCount64
-        // counts; none while the window waits for the person, and once
-        // Exit's watchdog alone ends the wait.
+        // counts; none once the window has answered Exit or did not answer
+        // it in time.
         std::optional<ULONGLONG> deadline;
     };
     bool IsClosing() const;
@@ -141,6 +141,8 @@ private:
     std::deque<Activation> offered_;
     std::shared_ptr<Pipe::Connection> client_;
     OwnedHandle process_;
+    // The launched process has not sent `ready`.
+    bool starting_ = false;
     Splash splash_;
 };
 }

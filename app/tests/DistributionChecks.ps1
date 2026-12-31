@@ -7,16 +7,17 @@ $binary = (Resolve-Path -LiteralPath $BinaryDirectory).Path
 $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $binary 'TinyTorrentUI.dll'))
 $flags = [Reflection.BindingFlags]'Static,NonPublic'
 $map = $assembly.GetType('Syno.TinyTorrent.Torrents.MapModel', $true)
+$work = $assembly.GetType('Syno.TinyTorrent.Torrents.MapWork', $true)
 $areaType = $assembly.GetType('Syno.TinyTorrent.Shared.Geography+Area', $true)
 $pointType = $assembly.GetType('Syno.TinyTorrent.Shared.GeoPoint', $true)
 $reach = $map.GetMethod('Reach', $flags)
-$distribute = $map.GetMethod('Distribute', $flags)
+$distribute = $work.GetMethod('Distribute', $flags)
 
 function Require([bool] $Condition, [string] $Failure) {
     if (!$Condition) { throw $Failure }
 }
 
-# Regions most populous first, as MapModel.Regions returns them.
+# Regions most populous first, as MapWork.Regions returns them.
 function New-Regions([double[]] $Populations) {
     $regions = [Array]::CreateInstance($areaType, $Populations.Count)
     for ($index = 0; $index -lt $Populations.Count; $index++) {

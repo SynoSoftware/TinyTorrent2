@@ -33,7 +33,6 @@ public sealed partial class MainWindow
 
     private bool CanShowMap(bool all) =>
         !Model.IsClosing
-        && !HasDialog
         && !Model.Inspector.IsPending
         && Navigation.IsWorkspace(Model.Page)
         && (all || Model.Page == WindowPage.Torrents && Model.Selected.Count > 0);
@@ -141,7 +140,8 @@ public sealed partial class MainWindow
     private async void OnMapKey(object sender, KeyRoutedEventArgs args)
     {
         if (
-            args.Key != VirtualKey.Escape
+            args.Handled
+            || args.Key != VirtualKey.Escape
             || _mapReturn is null
             || Model.Page != WindowPage.Torrents
             || HasDialog

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Microsoft.UI.Dispatching;
 using Syno.TinyTorrent.Shared;
 using Syno.TinyTorrent.Shell;
 using ElementTheme = Microsoft.UI.Xaml.ElementTheme;
@@ -10,34 +11,38 @@ namespace Syno.TinyTorrent.Settings;
 /// The Settings header's facts. While Settings shows, it raises
 /// <see cref="PropertyChanged"/> whenever a value that the header facts or
 /// Home's links read changes, so the page refreshes its links from this one
-/// list of changes.
+/// list of changes. The changes of one engine update raise it once.
 /// </summary>
 public sealed class Overview : INotifyPropertyChanged
 {
     private readonly Editor _settings;
     private readonly MainViewModel _main;
+    private readonly TurnCallback _changes;
 
-    internal Overview(Editor settings, MainViewModel main)
+    internal Overview(Editor settings, MainViewModel main, DispatcherQueue dispatcher)
     {
         _settings = settings;
         _main = main;
+        _changes = new TurnCallback(dispatcher, DispatcherQueuePriority.Normal, Refresh);
         settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName is nameof(Editor.SelectedAdapter)
                 or nameof(Editor.SeedingSummary)
                 or nameof(Editor.VideoSummary)
                 or "")
-                Refresh();
+                QueueRefresh();
         };
         settings.Registration.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName is "")
-                Refresh();
+                QueueRefresh();
         };
         main.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is nameof(MainViewModel.CurrentStatus)
-                or nameof(MainViewModel.Page)
+            // The header changes in the same frame as the page's content.
+            if (args.PropertyName is nameof(MainViewModel.Page))
+                Refresh();
+            else if (args.PropertyName is nameof(MainViewModel.CurrentStatus)
                 or nameof(MainViewModel.Subtitles)
                 or nameof(MainViewModel.FreeSpaceStatus)
                 or nameof(MainViewModel.ShowsFreeSpace)
@@ -49,7 +54,7 @@ public sealed class Overview : INotifyPropertyChanged
                 or nameof(MainViewModel.LimitsNow)
                 or nameof(MainViewModel.IncomingStatus)
                 or "")
-                Refresh();
+                QueueRefresh();
         };
     }
 
@@ -108,8 +113,7 @@ public sealed class Overview : INotifyPropertyChanged
 
     public string FirstValue => Category switch
     {
-        SettingsCategory.General => _settings.Registration.IsKnown
-            ? _settings.Registration.TorrentApp : Strings.NoValue,
+        SettingsCategory.General => _settings.Registration.TorrentApp,
         SettingsCategory.Transfers => _settings.QueueSummary,
         SettingsCategory.Limits => _settings.StandardSummary,
         SettingsCategory.Schedule => _main.LimitsHeading,
@@ -126,8 +130,7 @@ public sealed class Overview : INotifyPropertyChanged
     };
     public string SecondValue => Category switch
     {
-        SettingsCategory.General => !_settings.Registration.IsKnown ? Strings.NoValue
-            : _settings.Registration.Startup ? _settings.OnText : _settings.OffText,
+        SettingsCategory.General => _settings.Registration.StartupState,
         SettingsCategory.Transfers => _settings.SeedingSummary,
         SettingsCategory.Limits => _settings.AlternativeSummary,
         SettingsCategory.Schedule => _settings.Schedule.Periods.Count.ToString("N0", CultureInfo.CurrentCulture),
@@ -171,6 +174,12 @@ public sealed class Overview : INotifyPropertyChanged
 
     // A change rereads every value, so it waits until Settings shows; showing
     // Settings changes the page and so refreshes.
+    private void QueueRefresh()
+    {
+        if (_main.Page == WindowPage.Settings)
+            _changes.Request();
+    }
+
     private void Refresh()
     {
         if (_main.Page == WindowPage.Settings)

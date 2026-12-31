@@ -15,15 +15,15 @@
       </Style>
     </ResourceDictionary>
   </UserControl.Resources>
-  <StackPanel Spacing="24">
+  <StackPanel Spacing="{StaticResource Size240}">
     <Border
       x:Name="WeekCard"
       Style="{StaticResource TinyTorrentSettingsCardStyle}"
       Padding="16"
       SizeChanged="OnMapSize"
     >
-      <StackPanel Spacing="16">
-        <Grid ColumnSpacing="16">
+      <StackPanel Spacing="{StaticResource Size160}">
+        <Grid ColumnSpacing="{StaticResource Size160}">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
@@ -31,8 +31,6 @@
           <TextBlock
             Text="{x:Bind Model.Text.Get('settings', 'weekly_schedule'), Mode=OneWay}"
             Style="{StaticResource TinyTorrentGroupTitleTextStyle}"
-            VerticalAlignment="Center"
-            TextTrimming="CharacterEllipsis"
             local:Trimming.ShowsToolTip="True"
           />
           <ContentControl x:Name="Mode" Grid.Column="1" IsTabStop="False" />
@@ -45,11 +43,11 @@
         />
         <local:WrapPanel
           Orientation="Horizontal"
-          ColumnSpacing="24"
-          RowSpacing="8"
+          ColumnSpacing="{StaticResource Size240}"
+          RowSpacing="{StaticResource Size80}"
           Visibility="{x:Bind Model.FollowsSchedule, Mode=OneWay}"
         >
-          <Grid ColumnSpacing="8" VerticalAlignment="Center">
+          <Grid ColumnSpacing="{StaticResource Size80}" VerticalAlignment="Center">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -61,13 +59,12 @@
             />
             <TextBlock
               Grid.Column="1"
-              TextTrimming="CharacterEllipsis"
               local:Trimming.ShowsToolTip="True"
               Text="{x:Bind Model.Text.Get('settings', 'speed'), Mode=OneWay}"
               Style="{StaticResource TinyTorrentStatusTextStyle}"
             />
           </Grid>
-          <Grid ColumnSpacing="8" VerticalAlignment="Center">
+          <Grid ColumnSpacing="{StaticResource Size80}" VerticalAlignment="Center">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -79,13 +76,12 @@
             />
             <TextBlock
               Grid.Column="1"
-              TextTrimming="CharacterEllipsis"
               local:Trimming.ShowsToolTip="True"
               Text="{x:Bind Model.Text.Get('settings', 'alternative'), Mode=OneWay}"
               Style="{StaticResource TinyTorrentStatusTextStyle}"
             />
           </Grid>
-          <Grid ColumnSpacing="8" VerticalAlignment="Center">
+          <Grid ColumnSpacing="{StaticResource Size80}" VerticalAlignment="Center">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -97,7 +93,6 @@
             />
             <TextBlock
               Grid.Column="1"
-              TextTrimming="CharacterEllipsis"
               local:Trimming.ShowsToolTip="True"
               Text="{x:Bind Model.Text.Get('settings', 'paused'), Mode=OneWay}"
               Style="{StaticResource TinyTorrentStatusTextStyle}"
@@ -110,7 +105,6 @@
           x:Name="Now"
           Visibility="{x:Bind Model.FollowsSchedule, Mode=OneWay}"
           Style="{StaticResource TinyTorrentStatusTextStyle}"
-          TextTrimming="CharacterEllipsis"
           local:Trimming.ShowsToolTip="True"
         />
         <TextBlock
@@ -119,14 +113,12 @@
         />
       </StackPanel>
     </Border>
-    <StackPanel Spacing="8" Visibility="{x:Bind Model.FollowsSchedule, Mode=OneWay}">
+    <StackPanel Spacing="{StaticResource Size80}" Visibility="{x:Bind Model.FollowsSchedule, Mode=OneWay}">
       <local:SettingsRow
-        x:Name="PeriodsRow"
         Header="{x:Bind Model.Text.Get('settings', 'periods'), Mode=OneWay}"
-        Error="{x:Bind Model.PeriodsMessage, Mode=OneWay}"
         BorderThickness="0"
       >
-        <StackPanel Orientation="Horizontal" Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size120}">
           <local:ActionButton
             x:Name="AddPeriod"
             Glyph="{x:Bind shared:Act.Add.Glyph}"
@@ -142,7 +134,7 @@
         Text="{x:Bind Model.Text.Get('settings', 'schedule_hint'), Mode=OneWay}"
         Style="{StaticResource TinyTorrentDescriptionTextStyle}"
       />
-      <StackPanel x:Name="Periods" Spacing="8" />
+      <StackPanel x:Name="Periods" Spacing="{StaticResource Size80}" />
     </StackPanel>
   </StackPanel>
 </UserControl>

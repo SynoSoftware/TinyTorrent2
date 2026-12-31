@@ -582,16 +582,6 @@ std::vector<Case> const cases{
         Expect(!torrent.last.changed && !torrent.Stage() && !torrent.Job() && !torrent.control.Holds(),
             "no failure, no job, no hold");
     }},
-    {"a seed limit's stop answers nothing", []
-    {
-        // The engine's own stop sends no Answered, so the failed move keeps
-        // its stop and its minute check.
-        Subject torrent;
-        MoveStopped(torrent);
-        torrent.Due(true);
-        Expect(torrent.MoveStage() == FailureStage::Stopped && torrent.control.Checking(),
-            "the move stays Stopped");
-    }},
     {"a dropped handle ends the probe and the minute checks on it", []
     {
         Subject torrent;

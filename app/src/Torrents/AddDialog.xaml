@@ -12,8 +12,9 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
-    <Grid ColumnSpacing="12">
+    <Grid ColumnSpacing="{StaticResource Size120}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
@@ -35,7 +36,7 @@
         Visibility="{x:Bind controls:Visibilities.Unless(Model.AddDraft.GettingMetadata), Mode=OneWay}"
       />
       <!-- Left-aligned, so the size follows a short name and a long name trims before it. -->
-      <Grid Grid.Column="1" HorizontalAlignment="Left" ColumnSpacing="12">
+      <Grid Grid.Column="1" HorizontalAlignment="Left" ColumnSpacing="{StaticResource Size120}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
@@ -96,10 +97,10 @@
         <ColumnDefinition x:Name="FilesColumn" Width="3*" />
       </Grid.ColumnDefinitions>
       <ScrollViewer x:Name="Choices" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="12">
+        <StackPanel Spacing="{StaticResource Size120}">
           <Border Style="{StaticResource TinyTorrentSectionStyle}">
-            <StackPanel Spacing="12">
-              <StackPanel Orientation="Horizontal" Spacing="8">
+            <StackPanel Spacing="{StaticResource Size120}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size80}">
                 <FontIcon
                   Style="{StaticResource TinyTorrentGroupIconStyle}"
                   Glyph="{x:Bind icons:Segoe.FolderDown}"
@@ -112,8 +113,8 @@
                   AutomationProperties.HeadingLevel="Level2"
                 />
               </StackPanel>
-              <StackPanel Spacing="4">
-                <Grid ColumnSpacing="8">
+              <StackPanel Spacing="{StaticResource Size40}">
+                <Grid ColumnSpacing="{StaticResource Size80}">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -147,7 +148,7 @@
                 <Grid MinHeight="32">
                   <Grid Visibility="{x:Bind controls:Visibilities.Unless(Model.AddDraft.HasDestinationError), Mode=OneWay}">
                     <Grid
-                      ColumnSpacing="6"
+                      ColumnSpacing="{StaticResource Size60}"
                       Visibility="{x:Bind Model.AddDraft.HasSpace, Mode=OneWay}"
                     >
                       <Grid.ColumnDefinitions>
@@ -179,7 +180,7 @@
                     </Grid>
                   </Grid>
                   <Grid
-                    ColumnSpacing="6"
+                    ColumnSpacing="{StaticResource Size60}"
                     Visibility="{x:Bind Model.AddDraft.HasDestinationError, Mode=OneWay}"
                   >
                     <Grid.ColumnDefinitions>
@@ -211,22 +212,12 @@
                     controls:Trimming.ShowsToolTip="True"
                   />
                 </CheckBox>
-                <!-- An empty TextBlock still takes a line, so the line
-                     collapses until another torrent shares the folder. -->
-                <TextBlock
-                  Text="{x:Bind Model.AddDraft.Shared, Mode=OneWay}"
-                  Style="{StaticResource TinyTorrentBodyTextStyle}"
-                  controls:Trimming.ShowsToolTip="True"
-                  Visibility="{x:Bind Model.AddDraft.IsShared, Mode=OneWay}"
-                  MaxLines="1"
-                  IsTextSelectionEnabled="True"
-                />
               </StackPanel>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource TinyTorrentSectionStyle}">
-            <StackPanel Spacing="12">
-              <StackPanel Orientation="Horizontal" Spacing="8">
+            <StackPanel Spacing="{StaticResource Size120}">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size80}">
                 <FontIcon
                   Style="{StaticResource TinyTorrentGroupIconStyle}"
                   Glyph="{x:Bind icons:Segoe.SlidersHorizontal}"
@@ -320,7 +311,7 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
-              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource Size80}" Margin="0,0,0,12">
                 <FontIcon
                   Style="{StaticResource TinyTorrentGroupIconStyle}"
                   Glyph="{x:Bind icons:Segoe.Link}"
@@ -392,7 +383,7 @@
             >
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:AddSource">
-                  <StackPanel Spacing="4" Padding="0,4">
+                  <StackPanel Spacing="{StaticResource Size40}" Padding="0,4">
                     <TextBlock
                       Text="{x:Bind Name, Mode=OneWay}"
                       TextTrimming="CharacterEllipsis"
@@ -423,6 +414,7 @@
             </ListView>
             <ContentControl
               x:Name="FileHost"
+              IsTabStop="False"
               HorizontalContentAlignment="Stretch"
               VerticalContentAlignment="Stretch"
               Visibility="{x:Bind Model.AddDraft.HasFiles, Mode=OneWay}"
@@ -432,15 +424,28 @@
         </Grid>
       </Border>
     </Grid>
-    <InfoBar
+    <!-- Under both sides, because a narrow window hides the folder's side. An
+         empty TextBlock still takes a line, so the line collapses until
+         another torrent shares the folder. -->
+    <TextBlock
       Grid.Row="2"
-      Margin="0,16,0,0"
+      Margin="0,12,0,0"
+      Text="{x:Bind Model.AddDraft.Shared, Mode=OneWay}"
+      Style="{StaticResource TinyTorrentBodyTextStyle}"
+      controls:Trimming.ShowsToolTip="True"
+      Visibility="{x:Bind Model.AddDraft.IsShared, Mode=OneWay}"
+      MaxLines="1"
+      IsTextSelectionEnabled="True"
+    />
+    <InfoBar
+      Grid.Row="3"
+      Margin="0,12,0,0"
       IsClosable="False"
       IsOpen="{x:Bind Model.AddDraft.HasError, Mode=OneWay}"
       Visibility="{x:Bind Model.AddDraft.HasError, Mode=OneWay}"
       Title="{x:Bind Model.AddDraft.FailureTitle, Mode=OneWay}"
       Message="{x:Bind Model.AddDraft.Message, Mode=OneWay}"
-      Severity="{x:Bind Model.AddDraft.Severity, Mode=OneWay}"
+      Severity="Error"
     >
       <InfoBar.ActionButton>
         <controls:ActionButton

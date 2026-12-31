@@ -160,7 +160,10 @@ missing prerequisites from the verified Microsoft URLs pinned into this
 installer. Runtime installers and shared runtime files are not bundled in the
 release. Internet access is needed when a prerequisite is missing; Microsoft
 prerequisite installers can request administrator approval. Cancelling or a
-failed runtime check stops setup before application files are replaced.
+failed runtime check stops setup before application files are replaced. Setup
+cannot be cancelled while it replaces them. An update started from TinyTorrent
+while a proxy or a network adapter is set downloads no prerequisite: Setup names
+the missing one and its Microsoft address, and stops before TinyTorrent closes.
 While it checks the runtimes, installs one or waits for a running TinyTorrent
 to exit, Setup shows a page that names the step. It checks .NET and the
 running engine in its own code; only the Windows App Runtime check starts
@@ -192,9 +195,10 @@ request Exit instead. A refused Exit still stops installation to protect unfinis
 input. Inno Setup handles remaining file locks through Windows Restart Manager.
 Optional handler or startup registration failures leave the app installed and
 usable, with those choices available again in Settings. Uninstall uses the same
-Exit and registration owners and preserves saved state, downloads, and shared
-runtimes. Missing program files or failed optional registration cleanup do not
-prevent removal. The [installation contract](../docs/contracts/architecture.md#installation-and-updates)
+Exit and registration owners, once the person has confirmed the removal, and
+preserves saved state, downloads, and shared
+runtimes. Missing or damaged program files, or failed optional registration
+cleanup, do not prevent removal. The [installation contract](../docs/contracts/architecture.md#installation-and-updates)
 owns these decisions.
 
 Generating an installer does not publish it or establish product release
