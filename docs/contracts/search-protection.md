@@ -65,7 +65,7 @@ explicit recovery.
 
 ```mermaid
 flowchart TD
-    UI["Automatic work / Fetch / Find / Retry"] --> Feature["Library or Subtitles workflow"]
+    UI["Automatic work / Fetch / Search / Retry"] --> Feature["Library or Subtitles workflow"]
     Feature --> Cache["Feature-owned successful data"]
     Feature --> Policy["RequestPolicy"]
     Feature --> Adapter["Selected adapter"]
@@ -118,7 +118,7 @@ operation participates through the current connection. There is no nested
 The policy provides eligibility and due times; feature workers own queue order
 and wakeups. Presentation reads the same policy as execution.
 
-The shared [AccountDialog](../../app/src/Shared/AccountDialog.cs), plugin access
+The shared [AccountDialog](../../app/src/Shared/AccountDialog.xaml.cs), plugin access
 declarations and `Shared.Credentials` stay the owners of credentials. The dialog
 edits; Library or Subtitles saves/checks; RequestPolicy owns protection. There
 are no provider-specific editors and no second credential store. Library has no

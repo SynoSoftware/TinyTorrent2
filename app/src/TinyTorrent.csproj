@@ -34,9 +34,8 @@
        secrets/keys.json, which git ignores, so a plain Visual Studio build
        reaches TMDB, OMDb, MDBList, OpenSubtitles, SubDL and SubSource. A
        property given on the command line wins. A missing file or key leaves
-       TMDB, OMDb, MDBList and OpenSubtitles unavailable, and SubDL and
-       SubSource needing the person's own key, which the Library and subtitle
-       Settings show. The patterns
+       OpenSubtitles unavailable, and the other five needing the person's own
+       key, which the Library and subtitle Settings show. The patterns
        read tmdb.readAccessToken and the apiKey of omdb, mdblist,
        opensubtitles, subdl and subsource; \x22 is a double quote, which
        MSBuild would otherwise read as an argument delimiter. -->

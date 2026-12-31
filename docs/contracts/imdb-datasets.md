@@ -395,9 +395,8 @@ The folder is `app/src/Library/Imdb/`.
   under its write lock, and Library runs it inside `VideoLookup`'s change,
   so no lookup has the file open at that moment.
 - Installing new data goes through `VideoLookup.Reload`, which replaces the
-  file off the window thread and, when IMDb is the selected provider,
-  recreates it, as saving an API key does, and forgets its failures. Another
-  selected provider keeps its failure. A running batch keeps its waiting
+  file off the window thread and forgets the failure of the IMDb data. The
+  online provider keeps its own failure. A running batch keeps its waiting
   files.
 
 [Search protection](search-protection/local.md#imdb-datasets-and-local-answers) owns
@@ -409,17 +408,11 @@ metadata.
 
 ### Settings
 
-The provider's `ProviderOption` declares that it needs a download, as an API
-provider declares that it needs a key. Settings keeps this configuration
-independent of automatic download intent. Starting automatic downloads offers
-the data setup or key setup that the chosen provider needs:
+The person does not choose the IMDb data in Online provider. It has its own row,
+and it identifies videos whenever it is installed
+([identification](library/providers.md#identification-and-early-enrichment)):
 
-1. Choosing **IMDb** in Provider preserves automatic download intent. Turning
-   **Download automatically** on when `imdb.db` does not exist opens a dialog
-   stating the download size, about 290 MB, and asks **Download** or **Cancel**.
-   Cancel leaves automatic downloads off. The size is
-   fixed text, because it changes slowly and reading it would cost a request.
-2. The **IMDb data** row under Video information (phase 2, point 5) shows each
+1. The **IMDb data** row under Video information (phase 2, point 5) shows each
    file's download as received over declared bytes, then the current
    preparation stage as the [phase table](#import-execution-and-sql-design)
    lists it: an approximate percentage while parsing each source, and an exact
@@ -429,37 +422,29 @@ the data setup or key setup that the chosen provider needs:
    ≈45%". The shared observation supplies Settings and the status bar with
    the same phase and cancellation command. The status bar names IMDb on
    every page. Narrator hears each new
-   stage. When the import is complete, automatic downloads start, unless the
-   person chose another setting meanwhile, because that choice is newer. Only
-   this setup flow turns automatic downloads on; the row's own Download and
-   Update preserve the provider and automatic download setting.
-   Library owns this pending activation. A later accepted provider choice
-   revokes it even when the final setting equals the original one. Installation
-   and conditional activation use the existing serialized provider-change path
-   and preserve accepted API batches. If activation fails after installation,
-   the data stays installed and the activation error is reported.
-3. The row shows the number of titles, the size and the age of the data, for
+   stage. Download and Update leave the provider and the automatic download
+   setting unchanged.
+2. The row shows the number of titles, the size and the age of the data, for
    example "912,345 titles · 438.0 MiB · 1 day old", and has two commands.
    Counting reads the whole titles table, so the count is kept until the file
-   is replaced, and the row adds it when the count arrives:
-   **Update** downloads and replaces the data. It first opens the download
-   dialog of point 1 as Update IMDb data?, which states the data's age,
+   is replaced, and the row adds it when the count arrives.
+   While the data is missing, the row has **Download** instead, which starts at
+   once, because the row already states the size, about 290 MB. The size is
+   fixed text, because it changes slowly and reading it would cost a request.
+   **Update** downloads and replaces the data. It first opens the dialog
+   Update IMDb data?, which states the data's age,
    because the person cannot otherwise judge whether about 290 MB is worth
    transferring. For data less than a day old, the body warns that the person
    likely has the latest data, because IMDb publishes once a day and the
    download would most likely transfer the same files. Data less than a week
    old adds that little has changed. Older data only states its age.
-   That download does not change the provider.
    **Delete data** asks first,
    naming the size, then removes `imdb.db` while preserving the provider,
    automatic download setting and saved video information.
    Delete retained archives before removing the installed file, so an archive
    error leaves the usable data and selected provider intact.
-4. When IMDb is chosen but `imdb.db` is missing, for example after an app
-   update changed the file version, the row's **Download** gets it, because a
-   provider that is already chosen cannot be chosen again. Missing data holds
-   only IMDb's automatic work. Saved information stays visible; a file without
-   metadata shows "No metadata" and Fetch offers online providers and Settings.
+3. When `imdb.db` is missing, for example after an app update changed the file
+   version, the row offers **Download** again. Saved information stays.
 
 ### Ending a download
 
@@ -549,8 +534,7 @@ search snapshot current. The C# read needs none of them:
    size and age, or what the data is for and its size, and has **Download** or
    **Update** and **Delete data**. While the data downloads, the row shows the
    progress and a button that stops it. **Delete data** asks first and preserves
-   the provider and automatic download intent. Starting automatic
-   downloads without the data asks to download it, as phase 1 describes.
+   the provider and automatic download intent.
 
 Library owns this rule, because it applies to every provider.
 

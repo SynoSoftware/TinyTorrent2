@@ -528,9 +528,9 @@ new input and explicit commits during a pending acknowledgement, and schedule
 edits applied on departure. The acknowledgement races change the setting input
 synchronously before the UI thread yields and verify its native display
 afterward; ordinary departure uses native editors. A two-field departure edits
-Download again when Upload starts saving, then verifies that the first navigation
-applies both values. This catches an earlier field being left unsaved after the
-departure loop has passed it. It then selects another peer protocol, encryption
+Download again when Upload starts saving, then verifies that the departure saves
+the value it left with and keeps the newer input as an unsaved edit. This catches
+a reply that discards newer input. It then selects another peer protocol, encryption
 choice and network adapter in their controls, and checks that each saves and
 shows the saved value, and that selecting the current value again saves nothing.
 The ComboBox selections are set on the control without opening its list. The

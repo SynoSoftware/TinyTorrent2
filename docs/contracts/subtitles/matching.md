@@ -80,12 +80,12 @@ subtitle due, so they never delay one. Batch status counts movies across request
 One search serves a movie and language, however many extras are wanted. The
 first subtitle's job searches and ranks the candidates and downloads at once.
 Each extra becomes a pending job that holds its candidate's supplier reference
-and downloads without searching again. Find and automatic acceptance create
+and downloads without searching again. A Search batch and automatic acceptance create
 only first-subtitle jobs, while recorded extra files still follow their movie
 when it moves.
 
 The person's own subtitle work goes first: the Download Subtitle dialog's
-search and download, Find, Scan torrent folders, the account Check and a
+search and download, a Search batch, Scan torrent folders, the account Check and a
 change of the subtitle settings. When
 one waits for a worker's job, that job stops before its next search request,
 and its job stays due without a retry delay, so it runs again right after. A

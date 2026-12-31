@@ -333,9 +333,9 @@ lower of the torrent's limit and the current
 [global limit](engine/settings.md#network-settings) applies. The schedule, alternative limits
 and Pause all therefore need no knowledge of torrent limits, and a torrent
 limit above the global one is valid. The class belongs to the torrent, not to a
-socket type, so a torrent's limits include LAN and loopback peers, as the
-global limits do. libtorrent also writes the limits into resume data; startup
-applies the values in `settings.json` instead, so a resume file older than the
+socket type, so a torrent's limits include LAN and loopback peers, also when
+`limit_lan` takes them out of the global limits. libtorrent also writes the
+limits into resume data; startup applies the values in `settings.json` instead, so a resume file older than the
 choice cannot override it. Snapshots report each torrent's limits, so the
 window shows the engine's choice rather than its own copy.
 

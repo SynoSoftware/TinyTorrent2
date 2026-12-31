@@ -452,8 +452,7 @@ remain visible, because the connection cap decides how fast the running torrents
 download together.
 Advanced reveals listening port and router mapping, peer protocols and discovery,
 connection attempt rate, slow-torrent thresholds, bandwidth accounting,
-allocation, exclusion patterns, and
-storage, checking, refresh, and history tuning. Switch is ordinary when
+exclusion patterns, and storage, checking, refresh, and history tuning. Switch is ordinary when
 another TinyTorrent copy owns startup, because otherwise the visible switch
 cannot select this copy.
 Closing offers confirmation before Exit stops active transfers;

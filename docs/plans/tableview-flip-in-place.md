@@ -1,15 +1,29 @@
 # TableView: flip rows in place (issue 582 and the sort command)
 
-Status, 18 December 2026: request 2, the sort command, is built, and a sort
-click shows its new order in one frame. Its rules moved to contract section 5.3 and the
-implementation map. Fable's review changed four parts of this design:
+Status: both requests are built. The TableView contract, section 5.3, and its
+implementation map hold the rules, and the
+[Peers contract](../contracts/ui/torrents.md#peers-and-connections-map) holds the
+host's rule. Do not build from this plan. It stays only until these platform facts
+stand in the implementation map, "WinUI list behavior the design depends on",
+which is in TableView's own repository:
+
+- A `Replace` notice builds another container, so it costs what an insert costs
+  (section 0, C4).
+- WinUI compares stored items with `PropertyValue::AreEqual`, which compares
+  objects that are not boxed values by identity, and `ContainerFromItem` returns
+  the first container with an equal item (C2, C3).
+- WinUI looks a stored item up in the view with `IndexOf` on a collection reset,
+  which the view never raises, and when UI Automation scrolls to an item (C14).
+
+Questions 5, 6, 8 and 9 of section 8 have no recorded answer.
+
+Fable's review changed four parts of this design:
 `Withdraw` is unchanged; `OnRowsRealizing` does not set `Handled`, so WinUI
 still sets a container's content (the placement) in its own phase and
 `Placement.RowOf` reads the row; a placement is never given out again; and every flip raises one structure-changed event
-while a client listens. Request 1, the peers-pane switch (sections 2.7 and 9),
-is coded on 22 December 2026 and not yet built: the owner ruled "switch
-instantly". Every scope the person chooses flips (A1, B1); a filter that hides a
-selected torrent does not (F1). Every platform fact below comes from WinUI's source in
+while a client listens. Request 1 is the peers-pane switch (sections 2.7 and 9):
+the owner ruled "switch instantly". Every scope the person chooses flips (A1, B1);
+a filter that hides a selected torrent does not (F1). Every platform fact below comes from WinUI's source in
 `3rdParty/microsoft-ui-xaml/src/dxaml/xcp/dxaml/lib` (named "WinUI" with a
 file and a function) or from the table's code in `lib/TableView/src`.
 

@@ -26,7 +26,6 @@ public static class Segoe
     public static FontFamily Font => _font ??= new(Windows11 ? "Segoe Fluent Icons" : "Segoe MDL2 Assets");
 
     public const string Activity = "\uE9D9";
-    public const string AlignHorizontalSpaceBetween = "\uE9A6";
     public const string AlignLeft = "\uE8E4";
     public const string AppWindow = "\uECAA";
     public const string ArrowDown = "\uE74B";
@@ -34,7 +33,6 @@ public static class Segoe
     public const string ArrowDownUp = "\uE8CB";
     public const string ArrowLeft = "\uE72B";
     public const string ArrowLeftRight = "\uE8AB";
-    public const string ArrowRight = "\uE72A";
     public const string ArrowUp = "\uE74A";
     public const string ArrowUpToLine = "\uE898";
     public static readonly string Ban = Windows11 ? "\uE733" : "\uF140";
@@ -52,9 +50,7 @@ public static class Segoe
     public const string ChartLine = "\uE9D2";
     public const string Check = "\uE73E";
     public const string ChevronDown = "\uE70D";
-    public const string ChevronLeft = "\uE76B";
     public const string ChevronRight = "\uE76C";
-    public const string ChevronUp = "\uE70E";
     public const string ChevronsDownUp = "\uF165";
     public const string ChevronsUpDown = "\uECCD";
     public const string CircleCheck = "\uE930";
@@ -90,7 +86,6 @@ public static class Segoe
     public const string EthernetPort = "\uE839";
     public const string ExternalLink = "\uE8A7";
     public const string Eye = "\uE890";
-    public static readonly string EyeOff = Windows11 ? "\uED1A" : "\uE711";
     public const string File = "\uE7C3";
     public static readonly string FileArchive = Windows11 ? "\uF012" : "\uE7B8";
     public const string FileImage = "\uE91B";
@@ -131,7 +126,6 @@ public static class Segoe
     public const string ListMusic = "\uE90B";
     public const string ListOrdered = "\uE8FD";
     public static readonly string ListTodo = Windows11 ? "\uF7EC" : "\uE9D5";
-    public const string ListX = "\uECC9";
     public const string Lock = "\uE72E";
     public const string Magnet = "\uE71B";
     public const string MapPin = "\uE707";
@@ -172,8 +166,6 @@ public static class Segoe
     public const string RotateCcw = "\uE777";
     public const string RotateCw = "\uE72C";
     public const string Route = "\uEF90";
-    public const string RulerDimensionLine = "\uED5E";
-    public const string Save = "\uE74E";
     public const string Scale = "\uE799";
     public const string ScanSearch = "\uE71E";
     public const string ScrollText = "\uF000";
@@ -199,7 +191,6 @@ public static class Segoe
     public const string Turtle = "\uEA79";
     public const string Tv = "\uE7F4";
     public const string Undo2 = "\uE7A7";
-    public const string UnfoldHorizontal = "\uE740";
     public const string Unplug = "\uF384";
     public const string Upload = "\uE898";
     public const string Users = "\uE716";

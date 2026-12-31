@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-// Finding files with gozler, the file index that plan 13 brings, by running
-// its command-line program as plan 13's rules for running it say.
+// Finding files with gozler, the file index, by running its command-line
+// program as "Running gozler.exe" in docs/contracts/library/disk.md says.
 namespace tt::Gozler
 {
 // A file the search asks for: its whole name and its size.

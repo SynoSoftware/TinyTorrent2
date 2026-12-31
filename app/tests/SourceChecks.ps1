@@ -59,14 +59,21 @@ function Require([bool] $Condition, [string] $Failure) {
 }
 
 function Sql([string] $Text, [hashtable] $Values = @{}, $Connection = $null) {
-    $connection = if ($null -ne $Connection) { $Connection } else { $database.GetType().GetField('_connection', $flags).GetValue($database) }
-    $command = $connection.CreateCommand()
+    # A SQLite connection serves one thread at a time, and background work can
+    # use this one, so the command waits for its turn as Database.Run does.
+    $turn = if ($null -eq $Connection) { $database.GetType().GetField('_access', $flags).GetValue($database) }
+    if ($turn -and !$turn.Wait([TimeSpan]::FromSeconds(30))) { throw 'The database was not free for a check within 30 seconds.' }
     try {
-        $command.CommandText = $Text
-        foreach ($key in $Values.Keys) { $command.Parameters.AddWithValue($key, $Values[$key]) | Out-Null }
-        return $command.ExecuteScalar()
+        $connection = if ($null -ne $Connection) { $Connection } else { $database.GetType().GetField('_connection', $flags).GetValue($database) }
+        $command = $connection.CreateCommand()
+        try {
+            $command.CommandText = $Text
+            foreach ($key in $Values.Keys) { $command.Parameters.AddWithValue($key, $Values[$key]) | Out-Null }
+            return $command.ExecuteScalar()
+        }
+        finally { $command.Dispose() }
     }
-    finally { $command.Dispose() }
+    finally { if ($turn) { $turn.Release() | Out-Null } }
 }
 
 $database = New-Value 'Shared.Storage.Database' @($directory)

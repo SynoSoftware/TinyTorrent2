@@ -29,7 +29,8 @@ shows all of it. A download folder ends with a backslash, as
 Every toast ends its buttons with Dismiss, and keeps its close button. A
 failure of something the person just asked for stays until dismissed,
 without a timeout or replacement by later toasts, so the repair instructions
-remain available. When it shows at once in
+remain available. The notice of unfinished tasks below stays in the same way,
+because the work waits for an answer. When a failure shows at once in
 answer to the person's own action, such as a launch, Exit or adding a torrent,
 it takes the focus without a taskbar button, so Tab, Enter and Escape reach
 its buttons; Enter runs Dismiss until another button has the focus. A failure
@@ -88,6 +89,10 @@ not raise that window:
   notice under Notify about problems that names the torrent and the folder,
   with Open folder, once the torrent uses that folder. A follow on the same drive gets none, because the files are
   the same files.
+- **Unfinished tasks.** When [unfinished tasks](files.md#unfinished-tasks) wait
+  for an answer and no window is open, one notice says so, at most once per
+  start. It has no switch, because the work does not continue without the answer.
+  Selecting it opens the window, which asks.
 - **Problems.** Torrents that wait for the person share one notice, so one
   Retry continues them all: torrents whose storage error the engine stopped
   retrying by itself, and torrents whose move to the final folder failed. With

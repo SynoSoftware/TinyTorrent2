@@ -489,8 +489,10 @@ failure is notified as a payload deletion failure is. With `recycle`, a file
 that cannot be recycled stays on disk, by the
 [Recycle Bin rule](engine/files.md#removal-and-moves), and the deletion is
 notified as failed with the detail `unrecyclable_kept`;
-`recycle_or_permanent` deletes it permanently instead. The window
-sends `recycle_or_permanent` only after its dialog said, from
+`recycle_or_permanent` deletes it permanently instead. The .torrent files are
+the exception: with `recycle_or_permanent` they are handled as with `recycle`,
+because the dialog counts only downloaded files as deleted permanently. The
+window sends `recycle_or_permanent` only after its dialog said, from
 `deletion_preview`, how much is deleted permanently.
 
 `delete_files` commits removal and replies with
@@ -537,7 +539,7 @@ The pipe
 passes the engine each request's connection beside the request, so no request field
 can claim another connection's previews.
 
-Toasts use `{type:"toast",kind,torrent_id,name,detail,code,folder,count,switch,condition,questions}` on that
+Toasts use `{type:"toast",kind,torrent_id,name,detail,code,folder,count,switch,condition,recovery,questions}` on that
 same connection while the window is open. For a failed addition, `name` is the
 last part of the source's path or a magnet link's display name, as in the
 engine's popup, because a toast's one line would cut that name off a whole path
@@ -548,8 +550,9 @@ the engine alone decides which switch a toast has. `condition` is null for an
 event, or `{key,change}` for a live storage condition. The stable engine-owned key
 identifies it; `change` is `raised`, `updated` or `resolved`. Updates change an
 existing notice quietly and do not recreate a dismissed one; resolution removes
-it without announcement. A condition is raised only once it has lasted two
-minutes. Key `stopped` counts the torrents that wait for the person's Retry:
+it without announcement. `recovery` is null except for a failed move that
+Download can continue, as `redownload` describes. A condition is raised only once
+it has lasted two minutes. Key `stopped` counts the torrents that wait for the person's Retry:
 with one, `torrent_id`, `name`, `detail`, `folder` and `code` describe it; with
 several, those are empty except `code`, which names the cause they share or is
 empty. The count also includes each removed torrent whose move's give-back
@@ -636,7 +639,8 @@ cannot ask. When `waiting` does not come in time, the engine
 [asks the person itself](engine/lifetime.md#closing-and-shutdown). It then
 refuses a late `waiting` as `invalid_request`, which tells the window not to ask
 as well, and accepts a late `exit_reply` without effect. Activation acknowledgement lets Open wait through an
-old window's close path without losing the request. Current settings changes accept language (`en`, `es`),
+old window's close path without losing the request. Current settings changes accept language (the tag of a
+[shipped catalogue](localisation.md)),
 theme (`system`, `light`, `dark`) and the window's background (`backdrop`:
 `acrylic`, `mica`, `solid`; default `mica`); unknown fields or values are refused. A
 settings acknowledgement confirms the same durable replacement as membership.

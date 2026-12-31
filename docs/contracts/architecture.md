@@ -571,16 +571,16 @@ issues own actionable work and its status.
   does not report these failures itself, because the choice and account
   dialogs show a failure inside the dialog.
 - In `Acquisition`, Check, the choice list, the chosen download, Scan and
-  Find take the operation gate through `TakeForPerson` and end through
+  Search take the operation gate through `TakeForPerson` and end through
   `ReleaseForPerson`, which also wakes the worker. A settings write waits
   through `TakeForPerson` too and releases the gate itself. Check,
   the choice list and the chosen download run through `Ask`: they belong
   to the configuration they started under, so a configuration change ends
-  them. Find and a settings write act on the configuration that is current
+  them. Search and a settings write act on the configuration that is current
   when they run, so a configuration change does not end their wait. A
-  configuration change that arrives while Find runs its own work ends Find
+  configuration change that arrives while Search runs its own work ends it
   with `FindInterruptedException`, and the view reports it as a failure, so
-  the person sees that Find stopped and can select it again; finishing on the
+  the person sees that Search stopped and can select it again; finishing on the
   old configuration could download for languages or a supplier the person
   just changed.
   `Reconfigure` saves a change that changes jobs; the extras count changes
@@ -781,8 +781,9 @@ pin. [Dependencies.ps1](../../engine/src/Dependencies.ps1) owns the pins and cre
   libtorrent's exported compile definitions.
 
 Git ignores `3rdParty/`. It is outside `artifacts/`, so cleaning build output never
-forces the dependencies to be compiled again. On the laptop, only the repository
-owner runs the script, and a build never starts it. GitHub's workflows run it for
+forces the dependencies to be compiled again. On the laptop, the script runs only
+when a pin changes, as the [libtorrent ruling](../../AGENTS.md#working-rules)
+says, and a build never starts it. GitHub's workflows run it for
 [their own copy](../agents/compilation.md#compile-and-check-on-github).
 When `3rdParty/` holds no complete installation,
 the engine build fails and names the script, so a build after `3rdParty/` was moved
@@ -818,12 +819,13 @@ To change a pinned version:
 
 1. Change the source revision, the build options, or a tool's URL and SHA-256 in
    `Dependencies.ps1`.
-2. Run `powershell -ExecutionPolicy Bypass -File engine\src\Dependencies.ps1 -Update`.
+2. Run `pwsh -ExecutionPolicy Bypass -File engine\src\Dependencies.ps1 -Update`.
    It fetches the new version and rebuilds that library and every library built
    against it. The other dependencies stay as they are.
 3. Build the engine and recheck version-sensitive engine assumptions.
 
-To rebuild everything deliberately, delete `3rdParty/` and run the script.
+To rebuild everything deliberately, the repository owner deletes `3rdParty/` and
+runs the script.
 
 ## Installation and updates
 

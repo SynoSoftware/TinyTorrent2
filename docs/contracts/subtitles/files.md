@@ -35,7 +35,7 @@ not a failed download or a completed search with no match. It waits without
 polling; Reset search protection reopens blocked work, including manual jobs.
 A changed supplier or account reconsiders blocked work against the new request
 identity without clearing the old identity's protection. Stop cancels blocked
-work and a new Find accepts it through the usual path. A real download failure
+work and a new Search accepts it through the usual path. A real download failure
 remains failed, and only a completed matching answer can record no match and
 advance the evidence stage. Reset does not restart completed or failed jobs.
 

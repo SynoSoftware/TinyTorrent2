@@ -440,11 +440,12 @@ internal sealed class Dataset(ProviderHttp http, string directory, RequestPolicy
                         connection,
                         // The file is temporary until the replacement, so a crash only
                         // loses a file that the next build deletes. The title
-                        // keys hold the titles as Key gives them, so a search
-                        // can rank exact titles first and RatingsByName can
-                        // find a title from a file name. An episode's numbers
-                        // and its title come from different files, so they are
-                        // two tables, each written in its own key order.
+                        // keys hold the titles as FileName.TitleKey gives them,
+                        // so a search can rank exact titles first and
+                        // RatingsByName can find a title from a file name. An
+                        // episode's numbers and its title come from different
+                        // files, so they are two tables, each written in its own
+                        // key order.
                         """
                         PRAGMA journal_mode=OFF;
                         PRAGMA synchronous=OFF;
