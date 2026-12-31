@@ -41,7 +41,7 @@ public:
     };
 
     // Something the person asked the desktop host to do that failed, such as
-    // the final save on Exit. It always shows, alone, until the person closes
+    // starting the window. It always shows, alone, until the person closes
     // it, because staying silent would leave the person believing it worked.
     struct Failure
     {

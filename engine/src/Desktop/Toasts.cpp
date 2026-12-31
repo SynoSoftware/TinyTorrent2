@@ -20,7 +20,14 @@ bool AcceptsNotifications()
 
 void ShowFolder(std::filesystem::path const& folder)
 {
-    ShellExecuteW(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    // Opening a folder on a network that does not answer would hold this
+    // thread, which runs the tray and every popup, for a minute.
+    SHELLEXECUTEINFOW execution{sizeof(execution)};
+    execution.fMask = SEE_MASK_ASYNCOK;
+    execution.lpVerb = L"open";
+    execution.lpFile = folder.c_str();
+    execution.nShow = SW_SHOWNORMAL;
+    ShellExecuteExW(&execution);
 }
 
 // Torrent problems, which show the error icon and share a popup by kind.
@@ -449,12 +456,13 @@ Popup::Content Toasts::Message(Toast const& toast) const
     }
     else
     {
-        content.title = strings_.Text("notification", ToString(toast.kind));
-        if (toast.kind == ToastKind::Error && (toast.code == "torrent_error" ||
+        // Every error that does not stop its torrent is a move that failed.
+        bool halted = toast.code == "torrent_error" ||
             toast.code == "download_path_missing" || toast.code == "download_path_invalid" ||
             toast.code == "download_path_unavailable" || toast.code == "disk_full" ||
-            toast.code == "drive_stalled" || toast.code == "alias_conflict"))
-            content.title = strings_.Text("notification", "torrent_stopped");
+            toast.code == "drive_stalled" || toast.code == "alias_conflict";
+        content.title = strings_.Text("notification", toast.kind != ToastKind::Error ? ToString(toast.kind) :
+            halted ? "torrent_stopped" : "move_failed");
         content.subject = Wide(toast.name);
         auto problem = toast.code == "torrent_error" && !toast.detail.empty() ?
             std::wstring() : ErrorText(strings_, toast.code, !toast.detail.empty());

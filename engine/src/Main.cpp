@@ -340,11 +340,14 @@ int WINAPI wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ PWSTR, _In_ int)
     catch (tt::desktop::Refusal& refusal)
     {
         // Another launch can start while this one waits for the person.
+        // Closing the lock alone keeps it held while that launch has it open.
+        ReleaseMutex(lock.get());
         lock.reset();
         return Report(std::move(refusal), headless);
     }
     catch (std::exception const& error)
     {
+        ReleaseMutex(lock.get());
         lock.reset();
         return Report({.key = "start", .detail = Describe(error)}, headless);
     }

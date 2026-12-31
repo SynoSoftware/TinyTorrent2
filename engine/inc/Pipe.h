@@ -50,6 +50,9 @@ struct Forwarded
     Forwarding outcome = Forwarding::Refused;
     std::optional<std::filesystem::path> engine;
     OwnedHandle process;
+    // No engine took the request, and this thread now holds the engine lock,
+    // because the engine that held it ended.
+    bool acquired = false;
 };
 
 class Pipe
@@ -105,11 +108,13 @@ public:
     Pipe(Pipe const&) = delete;
     Pipe& operator=(Pipe const&) = delete;
     void Stop();
+    // With `lock`, the engine lock, a wait for an engine to answer also ends
+    // when that lock comes free, because no engine is left to answer.
     // With a store, the request is not sent to an engine that uses another data
     // folder, because it would open or add to that folder's torrents.
     // With a process ID, the request goes only to that engine, such as the one
     // the person chose to exit.
-    static Forwarded Forward(std::wstring const& sid, Json request,
+    static Forwarded Forward(std::wstring const& sid, HANDLE lock, Json request,
         std::optional<std::filesystem::path> const& store = std::nullopt,
         std::optional<DWORD> processId = std::nullopt);
 
